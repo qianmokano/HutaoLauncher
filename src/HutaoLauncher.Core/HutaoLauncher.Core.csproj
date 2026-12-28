@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\external\genshin-fps-unlock\UPSTREAM" LogicalName="UPSTREAM" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('$(StubDll)')">
+    <None Include="$(StubDll)" Link="UnlockerStub.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

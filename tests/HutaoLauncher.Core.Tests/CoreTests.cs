@@ -1,0 +1,71 @@
+namespace HutaoLauncher.Core.Tests;
+
+public sealed class CoreTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("hutao").FullName;
+
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    private GameInstall? Detect(string exe, string? ini)
+    {
+        var path = Path.Combine(_dir, exe);
+        File.WriteAllText(path, "");
+        if (ini is not null)
+            File.WriteAllText(Path.Combine(_dir, "config.ini"), ini);
+        return GameInstall.FromExe(path);
+    }
+
+    [Theory]
+    [InlineData("YuanShen.exe", "[General]\r\nchannel=1\r\ncps=hyp_mihoyo\r\ngame_version=7.3.0", GameRegion.China, "hk4e_cn")]
+    [InlineData("YuanShen.exe", "[General]\r\nchannel=14\r\ncps=bilibili\r\ngame_version=7.3.0", GameRegion.Bilibili, "hk4e_bilibili")]
+    [InlineData("GenshinImpact.exe", "[General]\r\nchannel=1\r\ngame_version=7.3.0", GameRegion.Global, "hk4e_global")]
+    public void Detects_region(string exe, string ini, GameRegion region, string biz)
+    {
+        var game = Detect(exe, ini)!;
+        Assert.Equal(region, game.Region);
+        Assert.Equal("7.3.0", game.Version);
+        Assert.Equal($"starward://playtime/{biz}?pid=42", Starward.PlayTimeUri(game, 42));
+    }
+
+    [Fact]
+    public void Missing_config_still_detects() => Assert.Null(Detect("YuanShen.exe", null)!.Version);
+
+    [Fact]
+    public void Rejects_other_exe() => Assert.Null(Detect("StarRail.exe", null));
+
+    [Theory]
+    [InlineData("7.3.0", false)]
+    [InlineData("7.2.0", false)]
+    [InlineData("7.4.0", true)]
+    [InlineData("8.0.0", true)]
+    [InlineData(null, false)]
+    public void Flags_newer_game(string? version, bool outdated)
+        => Assert.Equal(outdated, new UpstreamInfo("", "", "7.3").IsOutdatedFor(version));
+
+    [Fact]
+    public void Embedded_upstream_info_is_readable() => Assert.Equal(40, UpstreamInfo.Current.Commit.Length);
+
+    [Fact]
+    public void Settings_roundtrip_clamp_and_recover()
+    {
+        var path = Path.Combine(_dir, "sub", "settings.json");
+        var store = new SettingsStore(path);
+        Assert.Equal(120, store.Load().TargetFps);
+
+        store.Save(new LauncherSettings { TargetFps = 9999, WindowMode = WindowMode.Borderless });
+        var loaded = store.Load();
+        Assert.Equal(LauncherSettings.MaxFps, loaded.TargetFps);
+        Assert.Equal(WindowMode.Borderless, loaded.WindowMode);
+
+        File.WriteAllText(path, "{ broken");
+        Assert.Equal(120, store.Load().TargetFps);
+    }
+
+    [Fact]
+    public void Builds_arguments()
+    {
+        Assert.Equal("", new LauncherSettings().BuildArguments());
+        Assert.Equal("-screen-fullscreen 0 -screen-width 1920",
+            new LauncherSettings { WindowMode = WindowMode.Windowed, ExtraArguments = " -screen-width 1920 " }.BuildArguments());
+    }
+}

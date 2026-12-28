@@ -1,0 +1,55 @@
+using HutaoLauncher.ViewModels;
+using Microsoft.UI.Xaml;
+
+namespace HutaoLauncher;
+
+public partial class App : Application
+{
+    private const string InstanceName = @"Local\HutaoLauncher.Activate";
+    private EventWaitHandle? _activate;
+
+    public static MainWindow Window { get; private set; } = null!;
+    public static MainViewModel ViewModel { get; private set; } = null!;
+
+    public App()
+    {
+        InitializeComponent();
+        UnhandledException += (_, e) => Log(e.Exception);
+    }
+
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        // 单实例：第二次打开时唤起已有窗口
+        _activate = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName, out var isFirst);
+        if (!isFirst)
+        {
+            _activate.Set();
+            Exit();
+            return;
+        }
+
+        ViewModel = new MainViewModel();
+        Window = new MainWindow();
+        Window.Activate();
+
+        var thread = new Thread(() =>
+        {
+            while (_activate.WaitOne())
+                Window.DispatcherQueue.TryEnqueue(Window.BringToFront);
+        }) { IsBackground = true };
+        thread.Start();
+    }
+
+    private static void Log(Exception e)
+    {
+        try
+        {
+            var folder = Path.GetDirectoryName(Core.SettingsStore.DefaultPath)!;
+            Directory.CreateDirectory(folder);
+            File.AppendAllText(Path.Combine(folder, "error.log"), $"{DateTime.Now:O} {e}\n");
+        }
+        catch (IOException)
+        {
+        }
+    }
+}

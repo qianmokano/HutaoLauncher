@@ -1,0 +1,285 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using HutaoLauncher.Core;
+using Microsoft.UI.Dispatching;
+
+namespace HutaoLauncher.ViewModels;
+
+public sealed partial class MainViewModel : ObservableObject
+{
+    private readonly SettingsStore _store = new(SettingsStore.DefaultPath);
+    private readonly LauncherSettings _settings;
+    private readonly FpsUnlocker _unlocker = new();
+    private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
+    private readonly DispatcherQueueTimer _saveTimer;
+
+    public MainViewModel()
+    {
+        _settings = _store.Load();
+        _saveTimer = _dispatcher.CreateTimer();
+        _saveTimer.Interval = TimeSpan.FromMilliseconds(400);
+        _saveTimer.IsRepeating = false;
+        _saveTimer.Tick += (_, _) => SaveNow();
+        RefreshGames();
+        BetterGiPath = File.Exists(_settings.BetterGiPath) ? _settings.BetterGiPath : BetterGi.Find() ?? "";
+        IsStarwardReady = Starward.IsProtocolRegistered;
+    }
+
+    // ---- 游戏 ----
+    public ObservableCollection<GameInstall> Games { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasGame), nameof(GamePathText), nameof(IsUnlockOutdated), nameof(OutdatedMessage))]
+    [NotifyCanExecuteChangedFor(nameof(LaunchCommand))]
+    public partial GameInstall? SelectedGame { get; set; }
+
+    public bool HasGame => SelectedGame is not null;
+    public string GamePathText => SelectedGame?.ExePath ?? "没有找到原神，请手动选择游戏程序";
+    public bool IsUnlockOutdated => UnlockFps && UpstreamInfo.Current.IsOutdatedFor(SelectedGame?.Version);
+    public string OutdatedMessage => $"内置组件适配到 {UpstreamInfo.Current.GameVersion}，当前游戏是 {SelectedGame?.Version}，可能无法解锁。可以关闭帧率解锁后启动。";
+
+    partial void OnSelectedGameChanged(GameInstall? value)
+    {
+        if (value is null)
+            return;
+        _settings.GamePath = value.ExePath;
+        QueueSave();
+    }
+
+    private void RefreshGames()
+    {
+        foreach (var game in GameLocator.FindAll())
+            Games.Add(game);
+        if (GameInstall.FromExe(_settings.GamePath) is { } saved && !Games.Contains(saved))
+            Games.Add(saved);
+        SelectedGame = Games.FirstOrDefault(x => x.ExePath.Equals(_settings.GamePath, StringComparison.OrdinalIgnoreCase)) ?? Games.FirstOrDefault();
+    }
+
+    public bool AddGame(string path)
+    {
+        if (GameInstall.FromExe(path) is not { } game)
+            return false;
+        if (!Games.Contains(game))
+            Games.Add(game);
+        SelectedGame = game;
+        return true;
+    }
+
+    // ---- 帧率 ----
+    public bool UnlockFps
+    {
+        get => _settings.UnlockFps;
+        set
+        {
+            if (!SetProperty(_settings.UnlockFps, value, _settings, (s, v) => s.UnlockFps = v))
+                return;
+            OnPropertyChanged(nameof(IsFpsRisky));
+            OnPropertyChanged(nameof(IsUnlockOutdated));
+            ApplyFps();
+        }
+    }
+
+    /// <summary>供 Slider 和 NumberBox 绑定；NumberBox 清空时会传入 NaN。</summary>
+    public double TargetFps
+    {
+        get => _settings.TargetFps;
+        set
+        {
+            if (double.IsNaN(value))
+            {
+                OnPropertyChanged();
+                return;
+            }
+            var fps = Math.Clamp((int)Math.Round(value), LauncherSettings.MinFps, LauncherSettings.MaxFps);
+            if (!SetProperty(_settings.TargetFps, fps, _settings, (s, v) => s.TargetFps = v))
+                return;
+            OnPropertyChanged(nameof(IsFpsRisky));
+            ApplyFps();
+        }
+    }
+
+    public bool PowerSave
+    {
+        get => _settings.PowerSave;
+        set
+        {
+            if (SetProperty(_settings.PowerSave, value, _settings, (s, v) => s.PowerSave = v))
+                ApplyFps();
+        }
+    }
+
+    public bool IsFpsRisky => UnlockFps && _settings.TargetFps > LauncherSettings.SafeFps;
+
+    private void ApplyFps()
+    {
+        _unlocker.Update(_settings);
+        QueueSave();
+    }
+
+    // ---- 联动 ----
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasBetterGi), nameof(BetterGiText))]
+    public partial string BetterGiPath { get; private set; } = "";
+
+    public bool HasBetterGi => BetterGiPath.Length > 0;
+    public string BetterGiText => HasBetterGi ? BetterGiPath : "没有找到 BetterGI，请手动选择";
+
+    public bool StartBetterGi
+    {
+        get => _settings.StartBetterGi;
+        set
+        {
+            if (SetProperty(_settings.StartBetterGi, value, _settings, (s, v) => s.StartBetterGi = v))
+                QueueSave();
+        }
+    }
+
+    public bool SetBetterGi(string path)
+    {
+        if (!Path.GetFileName(path).Equals(BetterGi.ExeName, StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
+            return false;
+        BetterGiPath = _settings.BetterGiPath = path;
+        QueueSave();
+        return true;
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StarwardText))]
+    public partial bool IsStarwardReady { get; private set; }
+
+    public string StarwardText => IsStarwardReady
+        ? "游戏启动后由 Starward 记录本次时长"
+        : "未检测到：请安装 Starward，并在它的设置中开启“URL 协议”";
+
+    public void RefreshIntegrations() => IsStarwardReady = Starward.IsProtocolRegistered;
+
+    public bool RecordPlayTime
+    {
+        get => _settings.RecordPlayTime;
+        set
+        {
+            if (SetProperty(_settings.RecordPlayTime, value, _settings, (s, v) => s.RecordPlayTime = v))
+                QueueSave();
+        }
+    }
+
+    // ---- 其他设置 ----
+    public int WindowModeIndex
+    {
+        get => (int)_settings.WindowMode;
+        set
+        {
+            if (value >= 0 && SetProperty(_settings.WindowMode, (WindowMode)value, _settings, (s, v) => s.WindowMode = v))
+                QueueSave();
+        }
+    }
+
+    public string ExtraArguments
+    {
+        get => _settings.ExtraArguments;
+        set
+        {
+            if (SetProperty(_settings.ExtraArguments, value, _settings, (s, v) => s.ExtraArguments = v))
+                QueueSave();
+        }
+    }
+
+    public bool MinimizeAfterLaunch
+    {
+        get => _settings.MinimizeAfterLaunch;
+        set
+        {
+            if (SetProperty(_settings.MinimizeAfterLaunch, value, _settings, (s, v) => s.MinimizeAfterLaunch = v))
+                QueueSave();
+        }
+    }
+
+    public bool RiskAccepted => _settings.RiskAccepted;
+
+    public void AcceptRisk()
+    {
+        _settings.RiskAccepted = true;
+        SaveNow();
+    }
+
+    public string AppVersion => typeof(MainViewModel).Assembly.GetName().Version!.ToString(3);
+    public string UpstreamText => $"34736384/genshin-fps-unlock · {UpstreamInfo.Current.Commit[..7]}（{UpstreamInfo.Current.Date}）· 适配 {UpstreamInfo.Current.GameVersion}";
+
+    private void QueueSave() => _saveTimer.Start();
+
+    public void SaveNow()
+    {
+        _saveTimer.Stop();
+        try
+        {
+            _store.Save(_settings);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            AddWarning($"设置没有保存：{e.Message}");
+        }
+    }
+
+    // ---- 启动 ----
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPreparing), nameof(LaunchText), nameof(StatusText))]
+    [NotifyCanExecuteChangedFor(nameof(LaunchCommand))]
+    public partial LaunchStage? Stage { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasWarning))]
+    public partial string WarningText { get; private set; } = "";
+
+    public bool HasWarning => WarningText.Length > 0;
+    public bool IsPreparing => Stage is not null and not LaunchStage.Running;
+    public string LaunchText => Stage switch
+    {
+        null => "启动游戏",
+        LaunchStage.Running => "游戏运行中",
+        _ => "正在启动",
+    };
+    public string StatusText => Stage switch
+    {
+        null => "准备就绪",
+        LaunchStage.Starting => "正在启动游戏…",
+        LaunchStage.WaitingForWindow => "等待游戏窗口…",
+        LaunchStage.Unlocking => "正在解锁帧率…",
+        LaunchStage.StartingBetterGi => "正在启动 BetterGI…",
+        _ => "可以在这里实时调整帧率",
+    };
+
+    public void ClearWarning() => WarningText = "";
+
+    private void AddWarning(string text) => WarningText = HasWarning ? $"{WarningText}\n{text}" : text;
+
+    private bool CanLaunch => HasGame && Stage is null;
+
+    [RelayCommand(CanExecute = nameof(CanLaunch))]
+    private async Task LaunchAsync()
+    {
+        ClearWarning();
+        SaveNow();
+        // Task.Run 里的事件不在 UI 线程，统一转回来
+        var session = new GameSession(_unlocker, _settings);
+        session.Warning += x => _dispatcher.TryEnqueue(() => AddWarning(x));
+        session.StageChanged += x =>
+        {
+            Stage = x;
+            if (x == LaunchStage.Running && MinimizeAfterLaunch && !HasWarning)
+                App.Window.Minimize();
+        };
+        try
+        {
+            await session.RunAsync(SelectedGame!);
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            AddWarning($"游戏启动失败：{e.Message}");
+        }
+        finally
+        {
+            Stage = null;
+        }
+    }
+}

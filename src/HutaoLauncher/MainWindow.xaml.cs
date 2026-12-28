@@ -1,0 +1,68 @@
+using HutaoLauncher.Pages;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Windows.Graphics;
+
+namespace HutaoLauncher;
+
+public sealed partial class MainWindow : Window
+{
+    private readonly OverlappedPresenter _presenter;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "App.ico"));
+        _presenter = (OverlappedPresenter)AppWindow.Presenter;
+        Closed += (_, _) => App.ViewModel.SaveNow();
+        Nav.SelectedItem = HomeItem;
+    }
+
+    public void Minimize() => _presenter.Minimize();
+
+    public void BringToFront()
+    {
+        if (_presenter.State == OverlappedPresenterState.Minimized)
+            _presenter.Restore();
+        Activate();
+    }
+
+    private async void Root_Loaded(object sender, RoutedEventArgs e)
+    {
+        // 窗口尺寸按显示缩放换算，并限制在工作区内
+        var scale = Root.XamlRoot.RasterizationScale;
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        var width = Math.Min((int)(860 * scale), area.Width);
+        var height = Math.Min((int)(680 * scale), area.Height);
+        AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - width) / 2, area.Y + (area.Height - height) / 2, width, height));
+        _presenter.PreferredMinimumWidth = Math.Min((int)(600 * scale), area.Width);
+        _presenter.PreferredMinimumHeight = Math.Min((int)(480 * scale), area.Height);
+
+        if (App.ViewModel.RiskAccepted)
+            return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            Title = "使用前请了解风险",
+            Content = new TextBlock
+            {
+                TextWrapping = TextWrapping.Wrap,
+                Text = "帧率解锁会向游戏进程载入第三方组件，BetterGI 属于自动化工具。两者都不是米哈游官方功能，可能违反用户协议，并导致掉线或账号处罚。\n\n"
+                     + "没有任何设置能保证账号安全。是否使用、如何使用由你自行决定并承担后果。",
+            },
+            PrimaryButtonText = "我了解并继续",
+            CloseButtonText = "退出",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            App.ViewModel.AcceptRisk();
+        else
+            Close();
+    }
+
+    private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+        => ContentFrame.Navigate(args.IsSettingsSelected ? typeof(SettingsPage) : typeof(HomePage), null, args.RecommendedNavigationTransitionInfo);
+}

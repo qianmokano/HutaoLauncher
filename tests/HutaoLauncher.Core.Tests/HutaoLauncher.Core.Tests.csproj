@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\HutaoLauncher.Core\HutaoLauncher.Core.csproj" />
+    <EmbeddedResource Include="..\..\external\genshin-fps-unlock\UnlockerStub\dllmain.cpp" LogicalName="dllmain.cpp" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\artifacts\fakegame\FakeGame.exe')">
+    <None Include="..\..\artifacts\fakegame\FakeGame.exe" Link="FakeGame.exe" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
