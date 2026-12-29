@@ -1,3 +1,4 @@
+using HutaoLauncher.Controls;
 using HutaoLauncher.Core.Miyoushe;
 using HutaoLauncher.ViewModels;
 using Microsoft.UI.Xaml;
@@ -26,7 +27,11 @@ public sealed partial class NotePage : Page
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await ViewModel.RefreshAsync();
 
-    private async void Sign_Click(object sender, RoutedEventArgs e) => await ViewModel.SignAsync();
+    private async void Sign_Click(object sender, RoutedEventArgs e) => await ViewModel.SignAsync(ShowCaptchaAsync);
+
+    private async void Verify_Click(object sender, RoutedEventArgs e) => await ViewModel.VerifyAsync(ShowCaptchaAsync);
+
+    private Task<CaptchaResult?> ShowCaptchaAsync(Captcha captcha) => CaptchaDialog.ShowAsync(XamlRoot, captcha);
 
     private async void SignPage_Click(object sender, RoutedEventArgs e)
         => await Windows.System.Launcher.LaunchUriAsync(new Uri(MiyousheService.SignPage));

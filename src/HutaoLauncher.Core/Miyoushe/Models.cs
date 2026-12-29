@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace HutaoLauncher.Core.Miyoushe;
 
 /// <summary>登录凭据。不能写入日志或显示，所以不生成包含内容的 ToString。</summary>
@@ -52,6 +54,24 @@ public sealed record DailyNote(
     }
 }
 
+/// <summary>米游社要求的一次人机验证，由极验提供。</summary>
+public sealed record Captcha(string Gt, string Challenge);
+
+/// <summary>用户完成验证后，极验返回的结果。</summary>
+public sealed record CaptchaResult(string Challenge, string Validate, string Seccode)
+{
+    /// <summary>内容不完整或含有异常字符时返回 null，这些值会放进请求头。</summary>
+    public static CaptchaResult? Parse(JsonElement x)
+    {
+        return Read("geetest_challenge") is { } challenge && Read("geetest_validate") is { } validate && Read("geetest_seccode") is { } seccode
+            ? new CaptchaResult(challenge, validate, seccode)
+            : null;
+
+        string? Read(string name) => x.ValueKind == JsonValueKind.Object && x.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            && value.GetString() is { Length: > 0 and <= 256 } text && text.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '|' or '-') ? text : null;
+    }
+}
+
 public enum SignState
 {
     Signed, AlreadySigned,
@@ -63,4 +83,5 @@ public enum SignState
 
 /// <param name="Days">本月累计签到天数。</param>
 /// <param name="Reward">最近一次签到的奖励，例如“原石 ×20”。</param>
-public sealed record SignResult(SignState State, int Days = 0, string? Reward = null);
+/// <param name="Captcha">需要验证时，官方给出的验证；没有给出时为 null。</param>
+public sealed record SignResult(SignState State, int Days = 0, string? Reward = null, Captcha? Captcha = null);

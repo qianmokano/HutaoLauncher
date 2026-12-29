@@ -137,19 +137,75 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
         }
         var note = force ? null : await Task.Run(() => service.LoadNote(role));
         if (note is null || DateTimeOffset.Now - note.FetchedAt > CacheTime)
-            note = await Task.Run(() => service.GetNoteAsync(role));
-        Resin = ToResin(note);
-        Tiles = ToTiles(note);
-        UpdatedText = $"刷新（更新于 {note.FetchedAt.LocalDateTime:HH:mm}）";
+        {
+            try
+            {
+                note = await Task.Run(() => service.GetNoteAsync(role));
+            }
+            catch (Core.Web.ApiException e) when (MiyousheService.NeedsCaptcha(e))
+            {
+                CanVerify = true;
+                throw;
+            }
+        }
+        ShowNote(note);
         if (signError is not null)
             Show($"签到状态查询失败：{signError.Message}", InfoBarSeverity.Warning);
         // 放在最后，通知出错时便笺仍能显示
         await UpdateRemindersAsync();
     }
 
+    private void ShowNote(DailyNote note)
+    {
+        Resin = ToResin(note);
+        Tiles = ToTiles(note);
+        UpdatedText = $"刷新（更新于 {note.FetchedAt.LocalDateTime:HH:mm}）";
+    }
+
+    // ---- 人机验证 ----
+    /// <summary>当前提示是便笺要求验证。</summary>
+    [ObservableProperty]
+    public partial bool CanVerify { get; private set; }
+
+    public override void ClearMessage()
+    {
+        base.ClearMessage();
+        CanVerify = false;
+    }
+
+    /// <param name="verify">让用户完成验证，取消时返回 null。</param>
+    public Task VerifyAsync(Func<Captcha, Task<CaptchaResult?>> verify) => Role is not { } role ? Task.CompletedTask : RunAsync(async () =>
+    {
+        DailyNote note;
+        try
+        {
+            var captcha = await Task.Run(() => service.CreateCaptchaAsync(role));
+            if (await verify(captcha) is not { } result)
+            {
+                CanVerify = true;
+                Show("没有完成验证，便笺没有更新。", InfoBarSeverity.Warning);
+                return;
+            }
+            note = await Task.Run(() => service.GetNoteAsync(role, result));
+        }
+        catch (Exception e) when (e is Core.Web.ApiException or IOException)
+        {
+            CanVerify = true;
+            throw;
+        }
+        ShowNote(note);
+        await UpdateRemindersAsync();
+    });
+
     // ---- 签到 ----
-    public Task SignAsync() => Role is not { } role ? Task.CompletedTask : RunAsync(async () =>
-        ShowSign(await Task.Run(() => service.SignAsync(role))));
+    /// <param name="verify">官方要求验证时让用户完成，取消时返回 null。</param>
+    public Task SignAsync(Func<Captcha, Task<CaptchaResult?>> verify) => Role is not { } role ? Task.CompletedTask : RunAsync(async () =>
+    {
+        var signed = await Task.Run(() => service.SignAsync(role));
+        if (signed is { State: SignState.NeedVerification, Captcha: { } captcha } && await verify(captcha) is { } result)
+            signed = await Task.Run(() => service.SignAsync(role, result));
+        ShowSign(signed);
+    });
 
     private void ShowSign(SignResult result)
     {
@@ -162,7 +218,7 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
 
     private static string Describe(SignResult x) => x.State switch
     {
-        SignState.NeedVerification => "官方要求人机验证，没有签到成功。请打开签到页手动完成。",
+        SignState.NeedVerification => "官方要求人机验证，没有签到成功。可以在“便笺”页点“签到”完成验证，或打开签到页签到。",
         SignState.NotBound => "请先打开签到页绑定角色。",
         _ => $"今天已签到，本月累计 {x.Days} 天" + (x.Reward is null ? "" : $"，获得 {x.Reward}"),
     };

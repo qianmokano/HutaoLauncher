@@ -136,6 +136,65 @@ public sealed class MiyousheTests : IDisposable
     }
 
     [Fact]
+    public async Task Note_is_loaded_after_captcha()
+    {
+        SignedIn();
+        _routes["createVerification"] = _ => FakeHttp.Ok("""{"challenge":"c1","gt":"g1","new_captcha":1,"success":1,"captcha_version":"","v4":null}""");
+        _routes["verifyVerification"] = _ => FakeHttp.Ok("""{"challenge":"passed"}""");
+        _routes["dailyNote"] = x => x.Headers.TryGetValues("x-rpc-challenge", out var value) && value.Single() == "passed"
+            ? FakeHttp.Ok("""{"current_resin":150,"max_resin":200,"resin_recovery_time":"24000"}""")
+            : FakeHttp.Error(5003, "");
+        var error = await Assert.ThrowsAsync<ApiException>(() => Service.GetNoteAsync(Role));
+        Assert.True(MiyousheService.NeedsCaptcha(error));
+
+        Assert.Equal(new Captcha("g1", "c1"), await Service.CreateCaptchaAsync(Role));
+        Assert.Equal(150, (await Service.GetNoteAsync(Role, new CaptchaResult("c1x", "v", "v|jordan"))).CurrentResin);
+        Assert.Equal(150, Service.LoadNote(Role)!.CurrentResin);
+
+        var (request, body) = Assert.Single(_http.Requests, x => x.Request.Method == HttpMethod.Post);
+        Assert.Equal("""{"geetest_challenge":"c1x","geetest_validate":"v","geetest_seccode":"v|jordan"}""", body);
+        var ds = request.Headers.GetValues("DS").Single().Split(',');
+        Assert.Equal(MiyousheProtocol.Sign(MiyousheProtocol.SaltX4, "", body, long.Parse(ds[0]), ds[1]), string.Join(',', ds));
+        Assert.All(_http.Requests.Where(x => x.Request.Headers.Contains("x-rpc-challenge_path")),
+            x => Assert.EndsWith("/dailyNote", x.Request.Headers.GetValues("x-rpc-challenge_path").Single()));
+    }
+
+    [Fact]
+    public async Task Captcha_is_submitted_once()
+    {
+        SignedIn();
+        _routes["verifyVerification"] = _ => FakeHttp.Ok("""{"challenge":"passed"}""");
+        _routes["dailyNote"] = _ => FakeHttp.Error(5003, "");
+        var error = await Assert.ThrowsAsync<ApiException>(() => Service.GetNoteAsync(Role, new CaptchaResult("c", "v", "v|jordan")));
+        Assert.Contains("已经完成验证", error.Message);
+        Assert.Equal((1, 1), (Count("verifyVerification"), Count("dailyNote")));
+    }
+
+    [Fact]
+    public async Task Sign_continues_after_captcha()
+    {
+        SignedIn();
+        _routes["sign"] = x => x.Headers.Contains("x-rpc-validate")
+            ? FakeHttp.Ok("""{"success":0,"gt":"","challenge":"","is_risk":false}""")
+            : FakeHttp.Ok("""{"success":1,"gt":"g","challenge":"c","risk_code":375,"is_risk":true}""");
+        Assert.Equal(new Captcha("g", "c"), (await Service.SignAsync(Role)).Captcha);
+        Assert.Equal(SignState.Signed, (await Service.SignAsync(Role, new CaptchaResult("c1", "v", "v|jordan"))).State);
+        var headers = _http.Requests.Last(x => x.Request.Method == HttpMethod.Post).Request.Headers;
+        Assert.Equal(("c1", "v", "v|jordan"), (headers.GetValues("x-rpc-challenge").Single(), headers.GetValues("x-rpc-validate").Single(), headers.GetValues("x-rpc-seccode").Single()));
+    }
+
+    [Theory]
+    [InlineData("""{"geetest_challenge":"a1","geetest_validate":"b2","geetest_seccode":"b2|jordan"}""", true)]
+    [InlineData("""{"geetest_challenge":"a1","geetest_validate":"b2"}""", false)]
+    [InlineData("""{"geetest_challenge":"a1\r\nCookie: x","geetest_validate":"b2","geetest_seccode":"b2|jordan"}""", false)]
+    [InlineData("false", false)]
+    public void Captcha_result_is_checked(string json, bool valid)
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        Assert.Equal(valid ? new CaptchaResult("a1", "b2", "b2|jordan") : null, CaptchaResult.Parse(document.RootElement));
+    }
+
+    [Fact]
     public async Task Signs_once_and_reports_reward()
     {
         SignedIn();

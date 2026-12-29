@@ -11,6 +11,7 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
 {
     private const string Passport = "https://passport-api.mihoyo.com/account/";
     private const string Record = "https://api-takumi-record.mihoyo.com/game_record/app/genshin/api/";
+    private const string Card = "https://api-takumi-record.mihoyo.com/game_record/app/card/wapi/";
     private const string Luna = "https://api-takumi.mihoyo.com/event/luna/hk4e/";
 
     private static readonly string LifecycleId = Guid.NewGuid().ToString();
@@ -33,7 +34,9 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
 
     private sealed record SignHome(List<Award>? Awards);
 
-    private sealed record SignData(int Success, string? Gt, bool IsRisk);
+    private sealed record SignData(int Success, string? Gt, string? Challenge, bool IsRisk);
+
+    private sealed record VerifyData(string Challenge);
 
     // ---- 登录 ----
     public Task<QrCode> CreateQrAsync(CancellationToken ct = default)
@@ -83,26 +86,70 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
         return [.. (data.List ?? []).Select(r => new GameRole(r.GameUid, x.Aid, r.Region, r.Nickname, r.Level))];
     }
 
-    public async Task<DailyNote> GetNoteAsync(Credentials x, GameRole role, CancellationToken ct = default)
+    /// <param name="challenge">完成验证后由 <see cref="VerifyCaptchaAsync"/> 得到。</param>
+    public async Task<DailyNote> GetNoteAsync(Credentials x, GameRole role, string? challenge = null, CancellationToken ct = default)
     {
         var query = $"role_id={role.Uid}&server={role.Region}";
         var request = Get($"{Record}dailyNote?{query}", x);
         request.Headers.Add("Referer", "https://webstatic.mihoyo.com/");
         AddWebHeaders(request, "5", P.SaltX4, query, "");
+        if (challenge is not null)
+        {
+            AddChallengeHeaders(request);
+            Add(request, ("x-rpc-challenge", challenge));
+        }
         try
         {
             var note = await SendAsync<DailyNote>(request, ct).ConfigureAwait(false);
             return note with { FetchedAt = DateTimeOffset.Now };
         }
-        catch (ApiException e) when (e.Code is 1034 or 5003 or 10035 or 10041)
+        catch (ApiException e) when (NeedsCaptcha(e))
         {
-            throw new ApiException(e.Code, $"米游社要求验证。请打开米游社 App，查看一次“我的角色”中的实时便笺并完成验证，然后再刷新。（{e.Code}）");
+            throw new ApiException(e.Code, challenge is null
+                ? $"米游社要求验证，完成后才能查看便笺。（{e.Code}）"
+                : $"已经完成验证，但米游社仍然没有返回便笺。请稍后再试，或在米游社 App 里查看一次实时便笺。（{e.Code}）");
         }
         catch (ApiException e) when (e.Code is 10102 or 10104)
         {
             throw new ApiException(e.Code, $"实时便笺没有开启，请在米游社 App 的“我的角色”中开启。（{e.Code}）");
         }
     }
+
+    // ---- 人机验证 ----
+    /// <summary>便笺接口要求验证时的错误码。</summary>
+    public static bool NeedsCaptcha(ApiException e) => e.Code is 1034 or 5003 or 10035 or 10041;
+
+    public async Task<Captcha> CreateCaptchaAsync(Credentials x, CancellationToken ct = default)
+    {
+        const string query = "is_high=true";
+        var request = Get($"{Card}createVerification?{query}", x);
+        request.Headers.Add("Referer", "https://webstatic.mihoyo.com/");
+        AddWebHeaders(request, "5", P.SaltX4, query, "");
+        AddChallengeHeaders(request);
+        var captcha = await SendAsync<Captcha>(request, ct).ConfigureAwait(false);
+        return !string.IsNullOrEmpty(captcha.Gt) && !string.IsNullOrEmpty(captcha.Challenge) ? captcha
+            : throw new ApiException(ApiException.Network, "米游社没有返回可用的验证，请在米游社 App 里完成。");
+    }
+
+    /// <summary>提交验证结果，返回查询便笺时要带上的值。</summary>
+    public async Task<string> VerifyCaptchaAsync(Credentials x, CaptchaResult result, CancellationToken ct = default)
+    {
+        var body = new JsonObject
+        {
+            ["geetest_challenge"] = result.Challenge,
+            ["geetest_validate"] = result.Validate,
+            ["geetest_seccode"] = result.Seccode,
+        }.ToJsonString();
+        var request = new HttpRequestMessage(HttpMethod.Post, $"{Card}verifyVerification") { Content = Json(body) };
+        Add(request, ("User-Agent", P.UserAgent), ("Cookie", x.Cookie), ("x-rpc-device_id", deviceId), ("Referer", "https://webstatic.mihoyo.com/"));
+        AddWebHeaders(request, "5", P.SaltX4, "", body);
+        AddChallengeHeaders(request);
+        return (await SendAsync<VerifyData>(request, ct).ConfigureAwait(false)).Challenge;
+    }
+
+    /// <summary>说明验证是哪个接口触发的，2 是原神。</summary>
+    private static void AddChallengeHeaders(HttpRequestMessage request)
+        => Add(request, ("x-rpc-challenge_game", "2"), ("x-rpc-challenge_path", $"{Record}dailyNote"));
 
     // ---- 签到 ----
     /// <summary>只查询，不会签到。</summary>
@@ -115,7 +162,8 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
     }
 
     /// <summary>签到一次。先查询状态，已签到时不再提交；提交后无论结果如何都不重试。</summary>
-    public async Task<SignResult> SignAsync(Credentials x, GameRole role, CancellationToken ct = default)
+    /// <param name="captcha">上次签到要求的验证的结果。</param>
+    public async Task<SignResult> SignAsync(Credentials x, GameRole role, CaptchaResult? captcha = null, CancellationToken ct = default)
     {
         var info = await GetSignInfoAsync(x, role, ct).ConfigureAwait(false);
         if (info.FirstBind)
@@ -127,6 +175,8 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
         var request = new HttpRequestMessage(HttpMethod.Post, Luna + "sign") { Content = Json(body) };
         AddSignHeaders(request, x);
         AddWebHeaders(request, "2", P.SaltX6, "", body);
+        if (captcha is not null)
+            Add(request, ("x-rpc-challenge", captcha.Challenge), ("x-rpc-validate", captcha.Validate), ("x-rpc-seccode", captcha.Seccode));
         SignData data;
         try
         {
@@ -138,7 +188,8 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
         }
         // 触发风控时 retcode 仍是 0，不能当成签到成功
         if (data.Success != 0 || data.IsRisk || !string.IsNullOrEmpty(data.Gt))
-            return new SignResult(SignState.NeedVerification, info.TotalSignDay);
+            return new SignResult(SignState.NeedVerification, info.TotalSignDay,
+                Captcha: string.IsNullOrEmpty(data.Gt) || string.IsNullOrEmpty(data.Challenge) ? null : new Captcha(data.Gt, data.Challenge));
         var days = info.TotalSignDay + 1;
         return new SignResult(SignState.Signed, days, await GetRewardAsync(x, days, ct).ConfigureAwait(false));
     }

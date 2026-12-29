@@ -64,7 +64,11 @@
                 CloseButtonClick="Message_Close"
                 IsOpen="{x:Bind ViewModel.HasMessage, Mode=OneWay}"
                 Message="{x:Bind ViewModel.Message, Mode=OneWay}"
-                Severity="{x:Bind ViewModel.MessageSeverity, Mode=OneWay}" />
+                Severity="{x:Bind ViewModel.MessageSeverity, Mode=OneWay}">
+                <InfoBar.ActionButton>
+                    <Button Click="Verify_Click" Content="完成验证" Visibility="{x:Bind ViewModel.CanVerify, Mode=OneWay}" />
+                </InfoBar.ActionButton>
+            </InfoBar>
             <ProgressBar IsIndeterminate="{x:Bind ViewModel.IsBusy, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
 
             <StackPanel

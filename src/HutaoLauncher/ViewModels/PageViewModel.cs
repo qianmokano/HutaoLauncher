@@ -23,7 +23,7 @@ public abstract partial class PageViewModel : ObservableObject
 
     public bool HasMessage => Message.Length > 0;
 
-    public void ClearMessage() => Message = "";
+    public virtual void ClearMessage() => Message = "";
 
     protected void Show(string message, InfoBarSeverity severity = InfoBarSeverity.Informational)
     {

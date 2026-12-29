@@ -74,9 +74,25 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
     }
 
     /// <summary>查询便笺并保存，供首页和短时间内重复打开时使用。</summary>
-    public async Task<DailyNote> GetNoteAsync(GameRole role, CancellationToken ct = default)
+    public Task<DailyNote> GetNoteAsync(GameRole role, CancellationToken ct = default) => QueryNoteAsync(role, null, ct);
+
+    /// <summary>用户完成 <see cref="CreateCaptchaAsync"/> 的验证后，提交结果并查询便笺。</summary>
+    public async Task<DailyNote> GetNoteAsync(GameRole role, CaptchaResult captcha, CancellationToken ct = default)
     {
-        var note = await WithCredentialsAsync(role.Aid, x => Client.GetNoteAsync(x, role, ct), ct).ConfigureAwait(false);
+        // 验证结果只能提交一次，不能和查询一起重试
+        var challenge = await WithCredentialsAsync(role.Aid, x => Client.VerifyCaptchaAsync(x, captcha, ct), ct).ConfigureAwait(false);
+        return await QueryNoteAsync(role, challenge, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>查询便笺时出现的错误，可以通过人机验证解决。</summary>
+    public static bool NeedsCaptcha(ApiException e) => MiyousheClient.NeedsCaptcha(e);
+
+    public Task<Captcha> CreateCaptchaAsync(GameRole role, CancellationToken ct = default)
+        => WithCredentialsAsync(role.Aid, x => Client.CreateCaptchaAsync(x, ct), ct);
+
+    private async Task<DailyNote> QueryNoteAsync(GameRole role, string? challenge, CancellationToken ct)
+    {
+        var note = await WithCredentialsAsync(role.Aid, x => Client.GetNoteAsync(x, role, challenge, ct), ct).ConfigureAwait(false);
         store.SaveNote(role.Uid, note);
         return note;
     }
@@ -88,8 +104,9 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
         => WithCredentialsAsync(role.Aid, x => Client.GetSignedAsync(x, role, ct), ct);
 
     /// <summary>凭据失效时接口会拒绝请求，不会签到，所以换新凭据后再试一次是安全的。</summary>
-    public Task<SignResult> SignAsync(GameRole role, CancellationToken ct = default)
-        => WithCredentialsAsync(role.Aid, x => Client.SignAsync(x, role, ct), ct);
+    /// <param name="captcha">上次签到返回 <see cref="SignState.NeedVerification"/> 时，用户完成验证的结果。</param>
+    public Task<SignResult> SignAsync(GameRole role, CaptchaResult? captcha = null, CancellationToken ct = default)
+        => WithCredentialsAsync(role.Aid, x => Client.SignAsync(x, role, captcha, ct), ct);
 
     /// <summary>今天（北京时间）还没有自动签到过时返回 true，并记下今天已经尝试。</summary>
     public bool TryBeginAutoSign(DateTimeOffset now)
