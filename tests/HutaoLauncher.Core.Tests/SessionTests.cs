@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace HutaoLauncher.Core.Tests;
 
@@ -105,6 +106,49 @@ public sealed class SessionTests : IDisposable
         Assert.Contains(_warnings, x => x.StartsWith("帧率未解锁"));
         Assert.Contains(_warnings, x => x.StartsWith("BetterGI 未启动"));
     }
+
+    [Fact]
+    public async Task Incompatible_game_only_warns_and_next_launch_recovers()
+    {
+        var settings = new LauncherSettings
+        {
+            TargetFps = 120, ExtraArguments = "--incompatible",
+            StartBetterGi = true, BetterGiPath = PathOf("BetterGI.exe"),
+        };
+        var run = Run(settings);
+        // 解锁失败不影响后续步骤，游戏保持 60 帧
+        await WaitFor(() => _stages.Contains(LaunchStage.Running), "running");
+        await WaitFor(() => Read("bettergi-args.txt") == "start", "BetterGI start");
+        await WaitFor(() => Read("framerate.txt") == "60", "still 60");
+        var warning = Assert.Single(_warnings);
+        Assert.StartsWith("帧率未解锁", warning);
+        Assert.Contains("不兼容", warning);
+
+        // 不用等用户关闭错误框就能给出提示；关闭后组件才写入 Error 状态
+        using (var game = GameSession.FindRunningGame()!)
+        {
+            var dialog = FpsUnlocker.FindErrorDialog(game.Id);
+            Assert.NotEqual(0, dialog);
+            PostMessageW(dialog, WM_CLOSE, 0, 0);
+            await WaitFor(() => FpsUnlocker.FindErrorDialog(game.Id) == 0, "dialog closed");
+        }
+        await Stop(run);
+
+        // 错误状态不能带到下一次启动
+        settings.ExtraArguments = "";
+        _warnings.Clear();
+        _stages.Clear();
+        var second = Run(settings);
+        await WaitFor(() => Read("framerate.txt") == "120", "second launch");
+        await WaitFor(() => _stages.Contains(LaunchStage.Running), "second running");
+        await Stop(second);
+        Assert.Empty(_warnings);
+    }
+
+    private const uint WM_CLOSE = 0x0010;
+
+    [DllImport("user32.dll")]
+    private static extern bool PostMessageW(nint hWnd, uint message, nint wParam, nint lParam);
 
     public void Dispose()
     {

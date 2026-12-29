@@ -12,6 +12,9 @@ internal static class Native
     public static extern bool EnumWindows(EnumWindowsProc callback, nint lParam);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern nint FindWindowExW(nint parent, nint after, string className, string title);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetClassNameW(nint hWnd, [Out] char[] name, int maxCount);
 
     [DllImport("user32.dll")]

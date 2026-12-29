@@ -5,11 +5,11 @@ namespace HutaoLauncher.Core.Tests;
 /// <summary>同步上游后，如果 IPC 协议变了，这里会失败，提醒同步修改 FpsUnlocker。</summary>
 public class StubContractTests
 {
-    private static readonly string Source = Load();
+    private static readonly string Source = Load("dllmain.cpp");
 
-    private static string Load()
+    private static string Load(string name)
     {
-        using var stream = typeof(StubContractTests).Assembly.GetManifestResourceStream("dllmain.cpp")!;
+        using var stream = typeof(StubContractTests).Assembly.GetManifestResourceStream(name)!;
         return new StreamReader(stream).ReadToEnd();
     }
 
@@ -25,6 +25,10 @@ public class StubContractTests
         Assert.Contains($"\"{FpsUnlocker.WindowClass}\"", Source);
         Assert.Matches($@"__declspec\(dllexport\)[^;{{]*\b{FpsUnlocker.HookExport}\(", Source);
     }
+
+    [Fact]
+    public void ErrorTitle_matches()
+        => Assert.Matches($@"MessageBoxW\([^;]*L""{Regex.Escape(FpsUnlocker.ErrorTitle)}""", Load("Utils.cpp"));
 
     [Fact]
     public void IpcData_layout_matches()

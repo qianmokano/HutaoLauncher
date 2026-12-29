@@ -9,6 +9,7 @@
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\HutaoLauncher.Core\HutaoLauncher.Core.csproj" />
     <EmbeddedResource Include="..\..\external\genshin-fps-unlock\UnlockerStub\dllmain.cpp" LogicalName="dllmain.cpp" />
+    <EmbeddedResource Include="..\..\external\genshin-fps-unlock\UnlockerStub\Utils.cpp" LogicalName="Utils.cpp" />
   </ItemGroup>
   <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\artifacts\fakegame\FakeGame.exe')">
     <None Include="..\..\artifacts\fakegame\FakeGame.exe" Link="FakeGame.exe" CopyToOutputDirectory="PreserveNewest" />

@@ -12,10 +12,11 @@ public sealed class UnlockException(string message, Exception? inner = null) : E
 /// <summary>把上游的 UnlockerStub 载入游戏，并通过共享内存传递目标帧率。</summary>
 public sealed class FpsUnlocker : IDisposable
 {
-    // 以下常量必须和 dllmain.cpp 一致，由 StubContractTests 校验
+    // 以下常量必须和上游源码一致，由 StubContractTests 校验
     internal const string SharedMemoryName = @"Global\2DE95FDC-6AB7-4593-BFE6-760DD4AB422B";
     internal const string WindowClass = "UnityWndClass";
     internal const string HookExport = "WndProc";
+    internal const string ErrorTitle = "[FPS Unlocker] Error";
     internal const int StatusOffset = 0;
     internal const int FramerateOffset = 4;
     internal const int PowerSaveOffset = 8;
@@ -106,14 +107,32 @@ public sealed class FpsUnlocker : IDisposable
             switch (Status)
             {
                 case StatusReady: return;
-                case StatusError: throw new UnlockException("解锁组件与当前游戏版本不兼容，需要等待上游适配。");
+                case StatusError: throw Incompatible();
             }
+            // 组件先弹错误框，用户关闭后才写入 Error；框可能被全屏游戏挡住，所以不等它关闭
+            if (FindErrorDialog(game.Id) != 0)
+                throw Incompatible();
             if (game.HasExited)
                 throw new UnlockException("游戏已退出。");
             if (clock.Elapsed > StubTimeout)
                 throw new UnlockException("解锁组件没有响应。");
             Thread.Sleep(200);
         }
+    }
+
+    private static UnlockException Incompatible() => new("解锁组件与当前游戏版本不兼容，需要等待上游适配。");
+
+    /// <summary>查找组件在游戏进程里弹出的错误框。</summary>
+    internal static nint FindErrorDialog(int processId)
+    {
+        nint dialog = 0;
+        while ((dialog = Native.FindWindowExW(0, dialog, "#32770", ErrorTitle)) != 0)
+        {
+            Native.GetWindowThreadProcessId(dialog, out var pid);
+            if (pid == processId)
+                break;
+        }
+        return dialog;
     }
 
     /// <summary>游戏退出后清除状态，否则下次启动会误以为组件已就绪。</summary>
