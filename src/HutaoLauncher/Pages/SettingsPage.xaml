@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:CommunityToolkit.WinUI.Controls">
     <ScrollViewer Padding="24,20,24,20">
-        <StackPanel MaxWidth="860" Spacing="{StaticResource SettingsCardSpacing}">
+        <StackPanel MaxWidth="1020" Spacing="{StaticResource SettingsCardSpacing}">
             <TextBlock Margin="0,0,0,12" Style="{StaticResource TitleTextBlockStyle}" Text="设置" />
 
             <TextBlock Margin="0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="游戏启动" />

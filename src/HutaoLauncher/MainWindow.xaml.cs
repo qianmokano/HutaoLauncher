@@ -53,8 +53,8 @@ public sealed partial class MainWindow : Window
         // 窗口尺寸按显示缩放换算，并限制在工作区内
         var scale = Root.XamlRoot.RasterizationScale;
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
-        var width = Math.Min((int)(860 * scale), area.Width);
-        var height = Math.Min((int)(680 * scale), area.Height);
+        var width = Math.Min((int)(1200 * scale), area.Width);
+        var height = Math.Min((int)(676 * scale), area.Height);
         AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - width) / 2, area.Y + (area.Height - height) / 2, width, height));
         _presenter.PreferredMinimumWidth = Math.Min((int)(600 * scale), area.Width);
         _presenter.PreferredMinimumHeight = Math.Min((int)(480 * scale), area.Height);

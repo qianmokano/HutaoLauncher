@@ -5,7 +5,7 @@
     xmlns:local="using:HutaoLauncher.Controls"
     xmlns:vm="using:HutaoLauncher.ViewModels">
     <ScrollViewer Padding="24,20,24,20">
-        <StackPanel MaxWidth="860" Spacing="{StaticResource SettingsCardSpacing}">
+        <StackPanel MaxWidth="1020" Spacing="{StaticResource SettingsCardSpacing}">
             <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -47,7 +47,7 @@
             <ItemsControl ItemsSource="{x:Bind ViewModel.Stats, Mode=OneWay}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <local:EqualGrid MaxColumns="3" MinItemWidth="150" Spacing="4" />
+                        <local:EqualGrid FillRows="True" MinItemWidth="156" Spacing="4" />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>

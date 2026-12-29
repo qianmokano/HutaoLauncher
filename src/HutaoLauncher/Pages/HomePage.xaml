@@ -38,7 +38,7 @@
         </VisualStateManager.VisualStateGroups>
 
         <ScrollViewer Padding="24,20,24,20">
-            <StackPanel MaxWidth="860" Spacing="{StaticResource SettingsCardSpacing}">
+            <StackPanel MaxWidth="1020" Spacing="{StaticResource SettingsCardSpacing}">
                 <InfoBar
                     Title="{x:Bind ViewModel.WarningTitle, Mode=OneWay}"
                     IsOpen="{x:Bind ViewModel.HasWarning, Mode=OneWay}"
