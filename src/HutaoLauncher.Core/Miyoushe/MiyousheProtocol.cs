@@ -15,6 +15,8 @@ internal static class MiyousheProtocol
     public const string UserAgent = $"Mozilla/5.0 (Windows NT 10.0; Win64; x64) miHoYoBBS/{AppVersion}";
     public const string PassportAppId = "bll8iq97cem8";
     public const string PassportSdkVersion = "2.44.0";
+    /// <summary>设备标识接口里代表电脑网页。</summary>
+    public const string FingerprintPlatform = "5";
     public const string GameBiz = "hk4e_cn";
     public const string SignActId = "e202311201442471";
     public const string SignPage = $"https://act.mihoyo.com/bbs/event/signin/hk4e/index.html?act_id={SignActId}&bbs_auth_required=true";

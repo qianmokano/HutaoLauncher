@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -13,6 +14,9 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
     private const string Record = "https://api-takumi-record.mihoyo.com/game_record/app/genshin/api/";
     private const string Card = "https://api-takumi-record.mihoyo.com/game_record/app/card/wapi/";
     private const string Luna = "https://api-takumi.mihoyo.com/event/luna/hk4e/";
+
+    /// <summary>为 null 时不发送。</summary>
+    internal string? DeviceFingerprint { get; set; }
 
     private static readonly string LifecycleId = Guid.NewGuid().ToString();
 
@@ -37,6 +41,41 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
     private sealed record SignData(int Success, string? Gt, string? Challenge, bool IsRisk);
 
     private sealed record VerifyData(string Challenge);
+
+    // ---- 设备 ----
+    private sealed record FingerprintData(int Code, string? DeviceFp);
+
+    /// <summary>
+    /// 登记这台设备并取得标识，缺少它时便笺接口会拒绝查询（5003），验证结果也不会被接受（10306）。
+    /// 只提交真实的信息，不冒充手机。
+    /// </summary>
+    public async Task<string> RegisterDeviceAsync(CancellationToken ct = default)
+    {
+        var fields = new JsonObject
+        {
+            ["userAgent"] = P.UserAgent,
+            ["browserTimeZone"] = TimeZoneInfo.TryConvertWindowsIdToIanaId(TimeZoneInfo.Local.Id, out var zone) ? zone : TimeZoneInfo.Local.Id,
+            ["browserLanguage"] = "zh-CN",
+            ["hardwareConcurrency"] = $"{Environment.ProcessorCount}",
+        };
+        var body = new JsonObject
+        {
+            ["device_id"] = deviceId,
+            ["seed_id"] = Guid.NewGuid().ToString(),
+            ["seed_time"] = $"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
+            ["platform"] = P.FingerprintPlatform,
+            // 首次登记用随机值，由服务器换成正式的
+            ["device_fp"] = RandomNumberGenerator.GetHexString(13, lowercase: true),
+            ["app_name"] = "bbs_cn",
+            ["ext_fields"] = fields.ToJsonString(),
+        }.ToJsonString();
+        var request = new HttpRequestMessage(HttpMethod.Post, "https://public-data-api.mihoyo.com/device-fp/api/getFp") { Content = Json(body) };
+        Add(request, ("User-Agent", P.UserAgent));
+        var data = await SendAsync<FingerprintData>(request, ct).ConfigureAwait(false);
+        // 失败时会原样返回随机值，不能使用
+        return data is { Code: 200, DeviceFp: { Length: 13 } value } && value.All(char.IsAsciiHexDigit) ? value
+            : throw new ApiException(ApiException.Network, $"米哈游没有登记这台设备（{data.Code}）");
+    }
 
     // ---- 登录 ----
     public Task<QrCode> CreateQrAsync(CancellationToken ct = default)
@@ -94,10 +133,7 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
         request.Headers.Add("Referer", "https://webstatic.mihoyo.com/");
         AddWebHeaders(request, "5", P.SaltX4, query, "");
         if (challenge is not null)
-        {
-            AddChallengeHeaders(request);
             Add(request, ("x-rpc-challenge", challenge));
-        }
         try
         {
             var note = await SendAsync<DailyNote>(request, ct).ConfigureAwait(false);
@@ -107,7 +143,10 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
         {
             throw new ApiException(e.Code, challenge is null
                 ? $"米游社要求验证，完成后才能查看便笺。（{e.Code}）"
-                : $"已经完成验证，但米游社仍然没有返回便笺。请稍后再试，或在米游社 App 里查看一次实时便笺。（{e.Code}）");
+                : $"已经完成验证，但米游社仍然没有返回便笺。请稍后再试，或在米游社 App 里查看一次实时便笺。（{e.Code}）")
+            {
+                TraceId = e.TraceId,
+            };
         }
         catch (ApiException e) when (e.Code is 10102 or 10104)
         {
@@ -119,20 +158,21 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
     /// <summary>便笺接口要求验证时的错误码。</summary>
     public static bool NeedsCaptcha(ApiException e) => e.Code is 1034 or 5003 or 10035 or 10041;
 
-    public async Task<Captcha> CreateCaptchaAsync(Credentials x, CancellationToken ct = default)
+    /// <param name="traceId">被拒绝的便笺请求的编号，两步要一致。</param>
+    public async Task<Captcha> CreateCaptchaAsync(Credentials x, string? traceId = null, CancellationToken ct = default)
     {
         const string query = "is_high=true";
         var request = Get($"{Card}createVerification?{query}", x);
         request.Headers.Add("Referer", "https://webstatic.mihoyo.com/");
         AddWebHeaders(request, "5", P.SaltX4, query, "");
-        AddChallengeHeaders(request);
+        AddChallengeHeaders(request, traceId);
         var captcha = await SendAsync<Captcha>(request, ct).ConfigureAwait(false);
         return !string.IsNullOrEmpty(captcha.Gt) && !string.IsNullOrEmpty(captcha.Challenge) ? captcha
             : throw new ApiException(ApiException.Network, "米游社没有返回可用的验证，请在米游社 App 里完成。");
     }
 
     /// <summary>提交验证结果，返回查询便笺时要带上的值。</summary>
-    public async Task<string> VerifyCaptchaAsync(Credentials x, CaptchaResult result, CancellationToken ct = default)
+    public async Task<string> VerifyCaptchaAsync(Credentials x, CaptchaResult result, string? traceId = null, CancellationToken ct = default)
     {
         var body = new JsonObject
         {
@@ -141,15 +181,27 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
             ["geetest_seccode"] = result.Seccode,
         }.ToJsonString();
         var request = new HttpRequestMessage(HttpMethod.Post, $"{Card}verifyVerification") { Content = Json(body) };
-        Add(request, ("User-Agent", P.UserAgent), ("Cookie", x.Cookie), ("x-rpc-device_id", deviceId), ("Referer", "https://webstatic.mihoyo.com/"));
+        Add(request, ("User-Agent", P.UserAgent), ("Cookie", x.Cookie), ("Referer", "https://webstatic.mihoyo.com/"));
+        AddDevice(request);
         AddWebHeaders(request, "5", P.SaltX4, "", body);
-        AddChallengeHeaders(request);
-        return (await SendAsync<VerifyData>(request, ct).ConfigureAwait(false)).Challenge;
+        AddChallengeHeaders(request, traceId);
+        try
+        {
+            return (await SendAsync<VerifyData>(request, ct).ConfigureAwait(false)).Challenge;
+        }
+        catch (ApiException e) when (e.Code == 10306)
+        {
+            throw new ApiException(e.Code, $"米游社没有接受这次验证，请再试一次。（{e.Code}）");
+        }
     }
 
-    /// <summary>说明验证是哪个接口触发的，2 是原神。</summary>
-    private static void AddChallengeHeaders(HttpRequestMessage request)
-        => Add(request, ("x-rpc-challenge_game", "2"), ("x-rpc-challenge_path", $"{Record}dailyNote"));
+    /// <summary>说明验证是哪个接口触发的，2 是原神。路径不能带域名，否则提交时会返回 10306。</summary>
+    private static void AddChallengeHeaders(HttpRequestMessage request, string? traceId)
+    {
+        Add(request, ("x-rpc-challenge_game", "2"), ("x-rpc-challenge_path", new Uri(Record + "dailyNote").AbsolutePath), ("x-rpc-page", "/ys"));
+        if (!string.IsNullOrEmpty(traceId))
+            Add(request, ("x-rpc-challenge_trace", traceId));
+    }
 
     // ---- 签到 ----
     /// <summary>只查询，不会签到。</summary>
@@ -232,15 +284,25 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
     private HttpRequestMessage Get(string url, Credentials x)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, url);
-        Add(request, ("User-Agent", P.UserAgent), ("Cookie", x.Cookie), ("x-rpc-device_id", deviceId));
+        Add(request, ("User-Agent", P.UserAgent), ("Cookie", x.Cookie));
+        AddDevice(request);
         return request;
     }
 
     private void AddSignHeaders(HttpRequestMessage request, Credentials x)
     {
         Add(request, ("Referer", "https://act.mihoyo.com/"), ("Origin", "https://act.mihoyo.com"), ("x-rpc-signgame", "hk4e"));
-        if (request.Method == HttpMethod.Post)
-            Add(request, ("User-Agent", P.UserAgent), ("Cookie", x.Cookie), ("x-rpc-device_id", deviceId));
+        if (request.Method != HttpMethod.Post)
+            return;
+        Add(request, ("User-Agent", P.UserAgent), ("Cookie", x.Cookie));
+        AddDevice(request);
+    }
+
+    private void AddDevice(HttpRequestMessage request)
+    {
+        Add(request, ("x-rpc-device_id", deviceId));
+        if (DeviceFingerprint is { } value)
+            Add(request, ("x-rpc-device_fp", value));
     }
 
     private static void AddWebHeaders(HttpRequestMessage request, string clientType, string salt, string query, string body)

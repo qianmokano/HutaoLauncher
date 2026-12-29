@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using HutaoLauncher.Core.Web;
 
 namespace HutaoLauncher.Core.Miyoushe;
@@ -10,7 +11,15 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
     private const int MaxQrCodes = 5;
     private const int Expired = -100;
 
+    private static readonly TimeSpan RegisterRetryDelay = TimeSpan.FromMinutes(5);
+
     private MiyousheClient? _client;
+
+    private readonly SemaphoreSlim _deviceLock = new(1);
+    private DateTime _nextRegister;
+
+    /// <summary>每个角色上次被要求验证的请求编号。</summary>
+    private readonly ConcurrentDictionary<string, string?> _traces = [];
 
     /// <summary>测试用：替换轮询间隔。</summary>
     internal Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = Task.Delay;
@@ -80,7 +89,7 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
     public async Task<DailyNote> GetNoteAsync(GameRole role, CaptchaResult captcha, CancellationToken ct = default)
     {
         // 验证结果只能提交一次，不能和查询一起重试
-        var challenge = await WithCredentialsAsync(role.Aid, x => Client.VerifyCaptchaAsync(x, captcha, ct), ct).ConfigureAwait(false);
+        var challenge = await WithCredentialsAsync(role.Aid, x => Client.VerifyCaptchaAsync(x, captcha, _traces.GetValueOrDefault(role.Uid), ct), ct).ConfigureAwait(false);
         return await QueryNoteAsync(role, challenge, ct).ConfigureAwait(false);
     }
 
@@ -88,13 +97,21 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
     public static bool NeedsCaptcha(ApiException e) => MiyousheClient.NeedsCaptcha(e);
 
     public Task<Captcha> CreateCaptchaAsync(GameRole role, CancellationToken ct = default)
-        => WithCredentialsAsync(role.Aid, x => Client.CreateCaptchaAsync(x, ct), ct);
+        => WithCredentialsAsync(role.Aid, x => Client.CreateCaptchaAsync(x, _traces.GetValueOrDefault(role.Uid), ct), ct);
 
     private async Task<DailyNote> QueryNoteAsync(GameRole role, string? challenge, CancellationToken ct)
     {
-        var note = await WithCredentialsAsync(role.Aid, x => Client.GetNoteAsync(x, role, challenge, ct), ct).ConfigureAwait(false);
-        store.SaveNote(role.Uid, note);
-        return note;
+        try
+        {
+            var note = await WithCredentialsAsync(role.Aid, x => Client.GetNoteAsync(x, role, challenge, ct), ct).ConfigureAwait(false);
+            store.SaveNote(role.Uid, note);
+            return note;
+        }
+        catch (ApiException e) when (NeedsCaptcha(e))
+        {
+            _traces[role.Uid] = e.TraceId;
+            throw;
+        }
     }
 
     /// <summary>上次查询到的便笺，不联网。</summary>
@@ -122,6 +139,7 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
     {
         if (store.LoadCredentials(aid) is not { } credentials)
             throw LoginExpired();
+        await EnsureDeviceAsync(ct).ConfigureAwait(false);
         try
         {
             return await action(credentials).ConfigureAwait(false);
@@ -138,6 +156,33 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
         catch (ApiException e) when (IsExpired(e))
         {
             throw LoginExpired();
+        }
+    }
+
+    /// <summary>首次使用时登记设备，之后一直用同一个标识。登记失败时不影响请求，过一会儿再试。</summary>
+    private async Task EnsureDeviceAsync(CancellationToken ct)
+    {
+        if (Client.DeviceFingerprint is not null)
+            return;
+        await _deviceLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (Client.DeviceFingerprint is not null || DateTime.UtcNow < _nextRegister)
+                return;
+            if (store.DeviceFingerprint is not { Length: > 0 } value)
+            {
+                _nextRegister = DateTime.UtcNow + RegisterRetryDelay;
+                value = await Client.RegisterDeviceAsync(ct).ConfigureAwait(false);
+                store.DeviceFingerprint = value;
+            }
+            Client.DeviceFingerprint = value;
+        }
+        catch (ApiException)
+        {
+        }
+        finally
+        {
+            _deviceLock.Release();
         }
     }
 

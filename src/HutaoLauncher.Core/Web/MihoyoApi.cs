@@ -13,6 +13,9 @@ public sealed class ApiException(int code, string message) : Exception(message)
     public const int Network = int.MinValue;
 
     public int Code { get; } = code;
+
+    /// <summary>接口返回的请求编号，申请人机验证时要带上。</summary>
+    public string? TraceId { get; init; }
 }
 
 /// <summary>米哈游接口共用的 {retcode, message, data} 格式。</summary>
@@ -52,7 +55,10 @@ public static class MihoyoApi
             var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             var envelope = JsonSerializer.Deserialize<Envelope>(body, Options) ?? throw new JsonException();
             if (envelope.Retcode != 0)
-                throw new ApiException(envelope.Retcode, $"{envelope.Message}（{envelope.Retcode}）");
+                throw new ApiException(envelope.Retcode, $"{(string.IsNullOrWhiteSpace(envelope.Message) ? "米哈游接口返回错误" : envelope.Message)}（{envelope.Retcode}）")
+                {
+                    TraceId = response.Headers.TryGetValues("x-trace-id", out var trace) ? trace.FirstOrDefault() : null,
+                };
             return envelope.Data.Deserialize<T>(Options) ?? throw new JsonException();
         }
         catch (JsonException)

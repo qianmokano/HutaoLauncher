@@ -6,6 +6,8 @@ namespace HutaoLauncher.Core.Tests;
 /// <summary>记录请求并返回预设的响应，不访问网络。</summary>
 internal sealed class FakeHttp(Func<HttpRequestMessage, string, string> respond) : HttpMessageHandler
 {
+    public const string TraceId = "trace:test";
+
     public List<(HttpRequestMessage Request, string Body)> Requests { get; } = [];
 
     public HttpClient Client => new(this);
@@ -19,6 +21,6 @@ internal sealed class FakeHttp(Func<HttpRequestMessage, string, string> respond)
         var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct);
         lock (Requests)
             Requests.Add((request, body));
-        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(respond(request, body), Encoding.UTF8, "application/json") };
+        return new HttpResponseMessage(HttpStatusCode.OK) { Headers = { { "x-trace-id", TraceId } }, Content = new StringContent(respond(request, body), Encoding.UTF8, "application/json") };
     }
 }

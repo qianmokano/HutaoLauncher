@@ -9,6 +9,8 @@ public sealed class MiyousheTests : IDisposable
 {
     private static readonly GameRole Role = new("100000001", "42", "cn_gf01", "旅行者", 60);
 
+    private const string Fingerprint = "38d81ef965498";
+
     private readonly string _dir = Directory.CreateTempSubdirectory("hutao").FullName;
     private readonly AccountStore _store;
     private readonly Dictionary<string, Func<HttpRequestMessage, string>> _routes = [];
@@ -20,6 +22,7 @@ public sealed class MiyousheTests : IDisposable
         static byte[] Flip(byte[] data) => [.. data.Select(x => (byte)(x ^ 0xFF))];
         _store = new AccountStore(new Database(Path.Combine(_dir, "data.db"))) { Protect = Flip, Unprotect = Flip };
         _http = new FakeHttp((request, _) => _routes[request.RequestUri!.Segments[^1]](request));
+        _store.DeviceFingerprint = Fingerprint;
         var tokens = 0;
         _routes["exchange"] = _ => FakeHttp.Ok($$$"""{"token":{"token_type":2,"token":"fresh-{{{++tokens}}}"}}""");
         _routes["getUserGameRolesByCookieToken"] = _ => FakeHttp.Ok("""{"list":[{"game_uid":"100000001","region":"cn_gf01","nickname":"旅行者","level":60}]}""");
@@ -139,24 +142,61 @@ public sealed class MiyousheTests : IDisposable
     public async Task Note_is_loaded_after_captcha()
     {
         SignedIn();
+        var service = Service;
         _routes["createVerification"] = _ => FakeHttp.Ok("""{"challenge":"c1","gt":"g1","new_captcha":1,"success":1,"captcha_version":"","v4":null}""");
         _routes["verifyVerification"] = _ => FakeHttp.Ok("""{"challenge":"passed"}""");
         _routes["dailyNote"] = x => x.Headers.TryGetValues("x-rpc-challenge", out var value) && value.Single() == "passed"
             ? FakeHttp.Ok("""{"current_resin":150,"max_resin":200,"resin_recovery_time":"24000"}""")
             : FakeHttp.Error(5003, "");
-        var error = await Assert.ThrowsAsync<ApiException>(() => Service.GetNoteAsync(Role));
+        var error = await Assert.ThrowsAsync<ApiException>(() => service.GetNoteAsync(Role));
         Assert.True(MiyousheService.NeedsCaptcha(error));
 
-        Assert.Equal(new Captcha("g1", "c1"), await Service.CreateCaptchaAsync(Role));
-        Assert.Equal(150, (await Service.GetNoteAsync(Role, new CaptchaResult("c1x", "v", "v|jordan"))).CurrentResin);
-        Assert.Equal(150, Service.LoadNote(Role)!.CurrentResin);
+        Assert.Equal(new Captcha("g1", "c1"), await service.CreateCaptchaAsync(Role));
+        Assert.Equal(150, (await service.GetNoteAsync(Role, new CaptchaResult("c1x", "v", "v|jordan"))).CurrentResin);
+        Assert.Equal(150, service.LoadNote(Role)!.CurrentResin);
 
         var (request, body) = Assert.Single(_http.Requests, x => x.Request.Method == HttpMethod.Post);
         Assert.Equal("""{"geetest_challenge":"c1x","geetest_validate":"v","geetest_seccode":"v|jordan"}""", body);
         var ds = request.Headers.GetValues("DS").Single().Split(',');
         Assert.Equal(MiyousheProtocol.Sign(MiyousheProtocol.SaltX4, "", body, long.Parse(ds[0]), ds[1]), string.Join(',', ds));
-        Assert.All(_http.Requests.Where(x => x.Request.Headers.Contains("x-rpc-challenge_path")),
-            x => Assert.EndsWith("/dailyNote", x.Request.Headers.GetValues("x-rpc-challenge_path").Single()));
+        // 两步的设备、路径和请求编号要一致
+        var steps = _http.Requests.Where(x => x.Request.RequestUri!.AbsolutePath.EndsWith("Verification")).Select(x => x.Request.Headers).ToList();
+        Assert.Equal(2, steps.Count);
+        Assert.All(steps, x =>
+        {
+            Assert.Equal("/game_record/app/genshin/api/dailyNote", x.GetValues("x-rpc-challenge_path").Single());
+            Assert.Equal(FakeHttp.TraceId, x.GetValues("x-rpc-challenge_trace").Single());
+            Assert.Equal(Fingerprint, x.GetValues("x-rpc-device_fp").Single());
+            Assert.Equal(_store.GetDeviceId(), x.GetValues("x-rpc-device_id").Single());
+        });
+    }
+
+    [Fact]
+    public async Task Device_is_registered_once()
+    {
+        _store.DeviceFingerprint = "";
+        SignedIn();
+        _routes["getFp"] = _ => FakeHttp.Ok($$"""{"device_fp":"{{Fingerprint}}","code":200,"msg":"ok"}""");
+        await Service.GetSignedAsync(Role);
+        await Service.GetSignedAsync(Role);
+        Assert.Equal(1, Count("getFp"));
+        Assert.Equal(Fingerprint, _store.DeviceFingerprint);
+        Assert.All(_http.Requests.Where(x => x.Request.RequestUri!.Segments[^1] == "info"), x => Assert.Equal(Fingerprint, x.Request.Headers.GetValues("x-rpc-device_fp").Single()));
+        Assert.DoesNotContain("cookie", string.Concat(_http.Requests.First(x => x.Request.RequestUri!.Segments[^1] == "getFp").Request.Headers.Select(x => x.Key)), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Rejected_registration_does_not_block()
+    {
+        _store.DeviceFingerprint = "";
+        SignedIn();
+        // 失败时接口仍返回成功，并原样返回提交的值
+        _routes["getFp"] = _ => FakeHttp.Ok($$"""{"device_fp":"{{Fingerprint}}","code":403,"msg":"传入的参数有误"}""");
+        var service = Service;
+        Assert.Null(await service.GetSignedAsync(Role));
+        Assert.Null(await service.GetSignedAsync(Role));
+        Assert.Equal(1, Count("getFp"));
+        Assert.DoesNotContain(_http.Requests, x => x.Request.Headers.Contains("x-rpc-device_fp"));
     }
 
     [Fact]

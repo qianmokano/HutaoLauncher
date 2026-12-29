@@ -23,6 +23,13 @@ public sealed class AccountStore(Database database)
         return id;
     }
 
+    /// <summary>米哈游为这台设备签发的标识。验证结果和它绑定，所以取得后固定不变。</summary>
+    internal string? DeviceFingerprint
+    {
+        get => GetValue("device_fp");
+        set => SetValue("device_fp", value ?? "");
+    }
+
     /// <summary>上次自动签到的日期（北京时间）。</summary>
     public string? AutoSignDate
     {
