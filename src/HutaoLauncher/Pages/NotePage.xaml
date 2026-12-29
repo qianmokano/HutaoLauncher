@@ -120,16 +120,18 @@
                     <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.Resin.Detail, Mode=OneWay}" />
                 </StackPanel>
             </Grid>
-            <ItemsRepeater ItemsSource="{x:Bind ViewModel.Tiles, Mode=OneWay}">
-                <ItemsRepeater.Layout>
-                    <UniformGridLayout ItemsStretch="Fill" MaximumRowsOrColumns="3" MinColumnSpacing="8" MinItemHeight="110" MinItemWidth="150" MinRowSpacing="8" />
-                </ItemsRepeater.Layout>
-                <ItemsRepeater.ItemTemplate>
+            <ItemsControl ItemsSource="{x:Bind ViewModel.Tiles, Mode=OneWay}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <local:EqualGrid MinItemWidth="150" Spacing="8" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:NoteTile">
                         <local:StatTile Detail="{x:Bind Detail}" Label="{x:Bind Label}" Percent="{x:Bind Percent}" Unit="{x:Bind Unit}" Value="{x:Bind Value}" />
                     </DataTemplate>
-                </ItemsRepeater.ItemTemplate>
-            </ItemsRepeater>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
 
             <StackPanel Spacing="{StaticResource SettingsCardSpacing}" Visibility="{x:Bind ViewModel.HasRole, Mode=OneWay}">
                 <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="签到" />

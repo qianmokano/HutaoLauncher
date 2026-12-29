@@ -38,7 +38,7 @@
         </VisualStateManager.VisualStateGroups>
 
         <ScrollViewer Padding="24,20,24,20">
-            <StackPanel MaxWidth="1020" Spacing="{StaticResource SettingsCardSpacing}">
+            <StackPanel MaxWidth="1020" Spacing="12">
                 <InfoBar
                     Title="{x:Bind ViewModel.WarningTitle, Mode=OneWay}"
                     IsOpen="{x:Bind ViewModel.HasWarning, Mode=OneWay}"
@@ -54,11 +54,12 @@
 
                 <!-- 横幅底色较深，里面的控件固定用深色样式 -->
                 <Grid
-                    Height="296"
+                    Height="240"
                     Background="{ThemeResource HeroBackgroundBrush}"
                     CornerRadius="10"
                     RequestedTheme="Dark">
-                    <controls:PlumArt HorizontalAlignment="Right" />
+                    <!-- 比横幅高，上下裁掉一点，让梅花撑满右半边 -->
+                <controls:PlumArt Height="300" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     <Grid Padding="24,20,24,16">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*" />
@@ -140,7 +141,7 @@
                     </Grid>
                 </Grid>
 
-                <Grid ColumnSpacing="8" RowSpacing="8">
+                <Grid ColumnSpacing="12" RowSpacing="12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="1.12*" />
                         <ColumnDefinition Width="*" />
@@ -150,7 +151,7 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <StackPanel x:Name="FpsCard" Style="{StaticResource TileStyle}">
+                    <StackPanel x:Name="FpsCard" Padding="16,14" Style="{StaticResource TileStyle}">
                         <Grid>
                             <TextBlock VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="解锁帧率" />
                             <ToggleSwitch
@@ -207,7 +208,7 @@
                         </Grid>
                     </StackPanel>
 
-                    <Grid x:Name="LinkCard" Grid.Column="1" Padding="14,12,14,4" Style="{StaticResource TileGridStyle}">
+                    <Grid x:Name="LinkCard" Grid.Column="1" Padding="16,14,16,6" Style="{StaticResource TileGridStyle}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" MinHeight="56" />
@@ -268,7 +269,7 @@
                     </Grid>
                 </Grid>
 
-                <Grid ColumnSpacing="8">
+                <Grid ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition />
                         <ColumnDefinition />

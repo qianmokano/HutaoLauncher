@@ -12,7 +12,21 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="游戏时长统计" />
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="游戏时长统计" />
+                    <TextBlock
+                        Grid.Column="1"
+                        Margin="0,0,0,5"
+                        VerticalAlignment="Bottom"
+                        Style="{StaticResource TileLabelStyle}"
+                        Text="基于游戏运行时长，不是实际在线时长，仅供参考"
+                        TextTrimming="CharacterEllipsis"
+                        TextWrapping="NoWrap" />
+                </Grid>
                 <ComboBox
                     Grid.Column="1"
                     MinWidth="110"
@@ -37,7 +51,6 @@
                     </Button.Flyout>
                 </Button>
             </Grid>
-            <TextBlock Style="{StaticResource TileLabelStyle}" Text="统计基于游戏运行时长，而不是实际在线时长，仅供参考" />
             <InfoBar
                 CloseButtonClick="Message_Close"
                 IsOpen="{x:Bind ViewModel.HasMessage, Mode=OneWay}"
@@ -66,9 +79,9 @@
                     </StackPanel>
                     <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.BarsTotal, Mode=OneWay}" />
                 </Grid>
-                <Grid Margin="0,20,0,0">
+                <Grid Margin="0,16,0,0">
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="132" />
+                        <RowDefinition Height="100" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
@@ -95,7 +108,7 @@
                             <DataTemplate x:DataType="vm:PlayBar">
                                 <Grid AutomationProperties.Name="{x:Bind Text}" Background="Transparent" ToolTipService.ToolTip="{x:Bind Text}">
                                     <Grid.RowDefinitions>
-                                        <RowDefinition Height="132" />
+                                        <RowDefinition Height="100" />
                                         <RowDefinition Height="18" />
                                     </Grid.RowDefinitions>
                                     <Border MaxWidth="38" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="4" />

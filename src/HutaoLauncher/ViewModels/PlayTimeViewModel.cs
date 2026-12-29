@@ -13,7 +13,7 @@ public sealed record PlayBar(string Label, string Text, double Height);
 
 public sealed partial class PlayTimeViewModel(PlayTimeStore store) : PageViewModel
 {
-    public const double ChartHeight = 132;
+    public const double ChartHeight = 100;
     private const int HeatWeeks = 53;
 
     private static readonly GameRegion[] Regions = Enum.GetValues<GameRegion>();
