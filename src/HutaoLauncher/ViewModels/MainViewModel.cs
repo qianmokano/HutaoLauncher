@@ -119,10 +119,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     // ---- 联动 ----
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasBetterGi), nameof(BetterGiText))]
+    [NotifyPropertyChangedFor(nameof(HasBetterGi), nameof(BetterGiText), nameof(CanToggleBetterGi))]
     public partial string BetterGiPath { get; private set; } = "";
 
     public bool HasBetterGi => BetterGiPath.Length > 0;
+    /// <summary>程序被卸载后仍允许关闭已打开的开关。</summary>
+    public bool CanToggleBetterGi => HasBetterGi || StartBetterGi;
     public string BetterGiText => HasBetterGi ? BetterGiPath : "没有找到 BetterGI，请手动选择";
 
     public bool StartBetterGi
@@ -130,8 +132,10 @@ public sealed partial class MainViewModel : ObservableObject
         get => _settings.StartBetterGi;
         set
         {
-            if (SetProperty(_settings.StartBetterGi, value, _settings, (s, v) => s.StartBetterGi = v))
-                QueueSave();
+            if (!SetProperty(_settings.StartBetterGi, value, _settings, (s, v) => s.StartBetterGi = v))
+                return;
+            OnPropertyChanged(nameof(CanToggleBetterGi));
+            QueueSave();
         }
     }
 
@@ -145,9 +149,11 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StarwardText))]
+    [NotifyPropertyChangedFor(nameof(StarwardText), nameof(CanToggleStarward))]
     public partial bool IsStarwardReady { get; private set; }
 
+    /// <summary>程序被卸载后仍允许关闭已打开的开关。</summary>
+    public bool CanToggleStarward => IsStarwardReady || RecordPlayTime;
     public string StarwardText => IsStarwardReady
         ? "游戏启动后由 Starward 记录本次时长"
         : "未检测到：请安装 Starward，并在它的设置中开启“URL 协议”";
@@ -159,8 +165,10 @@ public sealed partial class MainViewModel : ObservableObject
         get => _settings.RecordPlayTime;
         set
         {
-            if (SetProperty(_settings.RecordPlayTime, value, _settings, (s, v) => s.RecordPlayTime = v))
-                QueueSave();
+            if (!SetProperty(_settings.RecordPlayTime, value, _settings, (s, v) => s.RecordPlayTime = v))
+                return;
+            OnPropertyChanged(nameof(CanToggleStarward));
+            QueueSave();
         }
     }
 
@@ -260,13 +268,24 @@ public sealed partial class MainViewModel : ObservableObject
     {
         ClearWarning();
         SaveNow();
-        // Task.Run 里的事件不在 UI 线程，统一转回来
         var session = new GameSession(_unlocker, _settings);
-        session.Warning += x => _dispatcher.TryEnqueue(() => AddWarning(x));
+        session.Warning += x =>
+        {
+            // 已在 UI 线程时必须立即显示，否则下面判断是否最小化时还看不到警告
+            if (_dispatcher.HasThreadAccess)
+                AddWarning(x);
+            else
+                _dispatcher.TryEnqueue(() => AddWarning(x));
+        };
+        var started = false;
         session.StageChanged += x =>
         {
             Stage = x;
-            if (x == LaunchStage.Running && MinimizeAfterLaunch && !HasWarning)
+            // 运行中补做解锁后会再次进入 Running，那时用户正在操作启动器，不能最小化
+            if (x != LaunchStage.Running || started)
+                return;
+            started = true;
+            if (MinimizeAfterLaunch && !HasWarning)
                 App.Window.Minimize();
         };
         try

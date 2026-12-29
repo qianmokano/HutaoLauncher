@@ -91,6 +91,48 @@ public sealed class SessionTests : IDisposable
     }
 
     [Fact]
+    public async Task Turning_unlock_on_while_running_attaches()
+    {
+        var settings = new LauncherSettings { UnlockFps = false, TargetFps = 120 };
+        var run = Run(settings);
+        await WaitFor(() => _stages.Contains(LaunchStage.Running), "running");
+        await WaitFor(() => Read("framerate.txt") == "60", "still 60");
+        Assert.DoesNotContain(LaunchStage.Unlocking, _stages);
+
+        settings.UnlockFps = true;
+        _unlocker.Update(settings);
+        await WaitFor(() => Read("framerate.txt") == "120", "120 fps");
+        await WaitFor(() => _stages.Count == 4, "running again");
+        await Stop(run);
+        Assert.Empty(_warnings);
+        Assert.Equal([LaunchStage.Starting, LaunchStage.Running, LaunchStage.Unlocking, LaunchStage.Running], _stages);
+    }
+
+    [Fact]
+    public async Task Reopened_launcher_with_unlock_off_restores_default()
+    {
+        var game = GameInstall.FromExe(PathOf("YuanShen.exe"))!;
+        using (var closing = new CancellationTokenSource())
+        using (var previous = new FpsUnlocker())
+        {
+            var first = new GameSession(previous, new LauncherSettings { TargetFps = 120 }).RunAsync(game, closing.Token);
+            await WaitFor(() => Read("framerate.txt") == "120", "120 fps");
+            closing.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        }
+
+        var settings = new LauncherSettings { UnlockFps = false, TargetFps = 120 };
+        var run = Run(settings);
+        await WaitFor(() => Read("framerate.txt") == "60", "restored to 60");
+
+        settings.UnlockFps = true;
+        _unlocker.Update(settings);
+        await WaitFor(() => Read("framerate.txt") == "120", "120 fps again");
+        await Stop(run);
+        Assert.Empty(_warnings);
+    }
+
+    [Fact]
     public async Task Missing_stub_and_BetterGi_only_warn()
     {
         using var broken = new FpsUnlocker(PathOf("missing.dll"));
@@ -132,6 +174,13 @@ public sealed class SessionTests : IDisposable
             PostMessageW(dialog, WM_CLOSE, 0, 0);
             await WaitFor(() => FpsUnlocker.FindErrorDialog(game.Id) == 0, "dialog closed");
         }
+
+        // 运行中重新打开开关会再试一次，仍应提示不兼容，而不是等到超时
+        settings.UnlockFps = false;
+        await Task.Delay(1500);
+        settings.UnlockFps = true;
+        await WaitFor(() => _warnings.Count == 2, "second warning");
+        Assert.Contains("不兼容", _warnings[1]);
         await Stop(run);
 
         // 错误状态不能带到下一次启动

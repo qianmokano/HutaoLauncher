@@ -11,6 +11,11 @@ public enum LaunchStage { Starting, WaitingForWindow, Unlocking, StartingBetterG
 /// </summary>
 public sealed class GameSession(FpsUnlocker unlocker, LauncherSettings settings)
 {
+    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>本次打开开关后是否已尝试解锁。失败后不自动重试，关闭再打开开关才会重试。</summary>
+    private bool _unlockTried;
+
     /// <summary>测试用：替换打开 starward:// 链接的方式。</summary>
     internal Action<string> OpenStarward { get; init; } = uri =>
     {
@@ -36,18 +41,52 @@ public sealed class GameSession(FpsUnlocker unlocker, LauncherSettings settings)
 
         try
         {
+            // 启动器重开前可能已经解锁过，关闭开关时也要接管，才能恢复默认帧率
+            if (!settings.UnlockFps)
+                Try("帧率未恢复", () => unlocker.Adopt(settings));
+
             if (settings.UnlockFps || settings.StartBetterGi)
                 await PrepareAsync(process, ct);
 
             if (!process.HasExited)
                 StageChanged?.Invoke(LaunchStage.Running);
-            await process.WaitForExitAsync(ct);
+
+            var exit = process.WaitForExitAsync(ct);
+            while (await Task.WhenAny(exit, Task.Delay(PollInterval, ct)) != exit)
+                await UnlockIfTurnedOnAsync(process, ct);
+            await exit;
         }
         finally
         {
             if (process.HasExited)
                 unlocker.OnGameExited();
         }
+    }
+
+    /// <summary>游戏运行中才打开解锁开关时，补做附加。</summary>
+    private async Task UnlockIfTurnedOnAsync(Process process, CancellationToken ct)
+    {
+        if (!settings.UnlockFps)
+        {
+            _unlockTried = false;
+            return;
+        }
+        if (_unlockTried || unlocker.IsReady)
+            return;
+        var window = FpsUnlocker.FindGameWindow(process.Id);
+        if (window == 0)
+            return;
+
+        await UnlockAsync(window, process, ct);
+        if (!process.HasExited)
+            StageChanged?.Invoke(LaunchStage.Running);
+    }
+
+    private async Task UnlockAsync(nint window, Process process, CancellationToken ct)
+    {
+        _unlockTried = true;
+        StageChanged?.Invoke(LaunchStage.Unlocking);
+        await Task.Run(() => Try("帧率未解锁", () => unlocker.Attach(window, process, settings)), ct);
     }
 
     private async Task PrepareAsync(Process process, CancellationToken ct)
@@ -58,14 +97,11 @@ public sealed class GameSession(FpsUnlocker unlocker, LauncherSettings settings)
         {
             if (process.HasExited)
                 return;
-            await Task.Delay(500, ct);
+            await Task.Delay(PollInterval, ct);
         }
 
         if (settings.UnlockFps)
-        {
-            StageChanged?.Invoke(LaunchStage.Unlocking);
-            await Task.Run(() => Try("帧率未解锁", () => unlocker.Attach(window, process, settings)), ct);
-        }
+            await UnlockAsync(window, process, ct);
 
         if (settings.StartBetterGi && !process.HasExited)
         {

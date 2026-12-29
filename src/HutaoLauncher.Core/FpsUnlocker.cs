@@ -51,6 +51,30 @@ public sealed class FpsUnlocker : IDisposable
         }
     }
 
+    /// <summary>组件是否正在游戏里运行。</summary>
+    public bool IsReady => Status == StatusReady;
+
+    /// <summary>接管上一个启动器留在游戏里的组件并写入当前设置；没有时不做任何事，也不会载入组件。</summary>
+    public void Adopt(LauncherSettings settings)
+    {
+        lock (_lock)
+        {
+            if (_view is null)
+            {
+                try
+                {
+                    _memory ??= MemoryMappedFile.OpenExisting(SharedMemoryName);
+                }
+                catch (FileNotFoundException)
+                {
+                    return;
+                }
+                _view = _memory.CreateViewAccessor();
+            }
+        }
+        Update(settings);
+    }
+
     /// <summary>阻塞直到组件在游戏内就绪，失败时抛出 <see cref="UnlockException"/>。</summary>
     public void Attach(nint window, Process game, LauncherSettings settings)
     {
@@ -64,6 +88,9 @@ public sealed class FpsUnlocker : IDisposable
         // 启动器重开而游戏没关：组件还在游戏里运行，直接接管
         if (Status == StatusReady)
             return;
+        // 组件在这个游戏进程里已经失败过，它不会再次初始化，重试只会等到超时
+        if (Status == StatusError || FindErrorDialog(game.Id) != 0)
+            throw Incompatible();
         Status = 0;
 
         if (_module == 0)

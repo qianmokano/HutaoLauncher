@@ -92,7 +92,7 @@
                         <Button Click="BrowseBetterGi_Click" Content="浏览" />
                         <ToggleSwitch
                             AutomationProperties.Name="启动 BetterGI 并开始识别"
-                            IsEnabled="{x:Bind ViewModel.HasBetterGi, Mode=OneWay}"
+                            IsEnabled="{x:Bind ViewModel.CanToggleBetterGi, Mode=OneWay}"
                             IsOn="{x:Bind ViewModel.StartBetterGi, Mode=TwoWay}" />
                     </StackPanel>
                 </controls:SettingsCard>
@@ -102,7 +102,7 @@
                     </controls:SettingsCard.HeaderIcon>
                     <ToggleSwitch
                         AutomationProperties.Name="用 Starward 记录时长"
-                        IsEnabled="{x:Bind ViewModel.IsStarwardReady, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.CanToggleStarward, Mode=OneWay}"
                         IsOn="{x:Bind ViewModel.RecordPlayTime, Mode=TwoWay}" />
                 </controls:SettingsCard>
             </StackPanel>
