@@ -96,14 +96,13 @@
                             IsOn="{x:Bind ViewModel.StartBetterGi, Mode=TwoWay}" />
                     </StackPanel>
                 </controls:SettingsCard>
-                <controls:SettingsCard Description="{x:Bind ViewModel.StarwardText, Mode=OneWay}" Header="用 Starward 记录时长">
+
+                <TextBlock Margin="0,20,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="时长" />
+                <controls:SettingsCard Description="{x:Bind ViewModel.PlayTimeText, Mode=OneWay}" Header="记录游戏时长">
                     <controls:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE823;" />
                     </controls:SettingsCard.HeaderIcon>
-                    <ToggleSwitch
-                        AutomationProperties.Name="用 Starward 记录时长"
-                        IsEnabled="{x:Bind ViewModel.CanToggleStarward, Mode=OneWay}"
-                        IsOn="{x:Bind ViewModel.RecordPlayTime, Mode=TwoWay}" />
+                    <ToggleSwitch AutomationProperties.Name="记录游戏时长" IsOn="{x:Bind ViewModel.TrackPlayTime, Mode=TwoWay}" />
                 </controls:SettingsCard>
             </StackPanel>
         </ScrollViewer>

@@ -24,7 +24,7 @@ public sealed class CoreTests : IDisposable
         var game = Detect(exe, ini)!;
         Assert.Equal(region, game.Region);
         Assert.Equal("7.3.0", game.Version);
-        Assert.Equal($"starward://playtime/{biz}?pid=42", Starward.PlayTimeUri(game, 42));
+        Assert.Equal(biz, game.GameBiz);
     }
 
     [Fact]

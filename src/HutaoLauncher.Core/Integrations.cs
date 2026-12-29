@@ -37,24 +37,3 @@ public static class BetterGi
         });
     }
 }
-
-public static class Starward
-{
-    /// <summary>Starward 只有在设置里开启“URL 协议”后才会注册。</summary>
-    public static bool IsProtocolRegistered
-    {
-        get
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Classes\Starward\Shell\Open\Command");
-            return key?.GetValue("") is string { Length: > 0 };
-        }
-    }
-
-    public static string PlayTimeUri(GameInstall game, int processId)
-        => $"starward://playtime/{game.GameBiz}?pid={processId}";
-
-    public static void Open(string uri)
-    {
-        using var _ = Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
-    }
-}

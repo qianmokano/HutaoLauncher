@@ -1,3 +1,5 @@
+using HutaoLauncher.Core.PlayTime;
+using HutaoLauncher.Core.Storage;
 using HutaoLauncher.ViewModels;
 using Microsoft.UI.Xaml;
 
@@ -9,6 +11,8 @@ public partial class App : Application
     private EventWaitHandle? _activate;
 
     public static MainWindow Window { get; private set; } = null!;
+    public static Database Database { get; } = new(Database.DefaultPath);
+    public static PlayTimeStore PlayTime { get; } = new(Database);
     public static MainViewModel ViewModel { get; private set; } = null!;
 
     public App()

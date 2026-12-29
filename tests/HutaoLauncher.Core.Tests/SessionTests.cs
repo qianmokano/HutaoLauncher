@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using HutaoLauncher.Core.PlayTime;
+using HutaoLauncher.Core.Storage;
 
 namespace HutaoLauncher.Core.Tests;
 
@@ -10,12 +12,13 @@ public sealed class SessionTests : IDisposable
     private readonly FpsUnlocker _unlocker = new();
     private readonly List<string> _warnings = [];
     private readonly List<LaunchStage> _stages = [];
-    private readonly List<string> _uris = [];
+    private readonly PlayTimeStore _playTime;
 
     public SessionTests()
     {
         // 防止误把组件载入真游戏
         Assert.Null(GameSession.FindRunningGame());
+        _playTime = new PlayTimeStore(new Database(PathOf("data.db")));
         var fake = Path.Combine(AppContext.BaseDirectory, "FakeGame.exe");
         File.Copy(fake, PathOf("YuanShen.exe"));
         File.Copy(fake, PathOf("BetterGI.exe"));
@@ -41,7 +44,7 @@ public sealed class SessionTests : IDisposable
 
     private Task Run(LauncherSettings settings)
     {
-        var session = new GameSession(_unlocker, settings) { OpenStarward = _uris.Add };
+        var session = new GameSession(_unlocker, settings, _playTime);
         session.StageChanged += _stages.Add;
         session.Warning += _warnings.Add;
         return session.RunAsync(GameInstall.FromExe(PathOf("YuanShen.exe"))!);
@@ -60,14 +63,14 @@ public sealed class SessionTests : IDisposable
         var settings = new LauncherSettings
         {
             TargetFps = 120, StartBetterGi = true, BetterGiPath = PathOf("BetterGI.exe"),
-            RecordPlayTime = true, WindowMode = WindowMode.Windowed,
+            WindowMode = WindowMode.Windowed,
         };
         var run = Run(settings);
         await WaitFor(() => _stages.Contains(LaunchStage.Running), "running");
         await WaitFor(() => Read("framerate.txt") == "120", "120 fps");
         await WaitFor(() => Read("bettergi-args.txt") == "start", "BetterGI start");
         Assert.Equal("-screen-fullscreen 0", Read("game-args.txt"));
-        Assert.StartsWith("starward://playtime/hk4e_cn?pid=", Assert.Single(_uris));
+        Assert.Equal("hk4e_cn", Assert.Single(_playTime.Load()).Biz);
 
         // 运行中改帧率、关闭解锁
         settings.TargetFps = 90;
@@ -87,6 +90,8 @@ public sealed class SessionTests : IDisposable
         await WaitFor(() => _stages.Contains(LaunchStage.Running), "second running");
         await Stop(second);
         Assert.Empty(_warnings);
+        Assert.Equal(2, _playTime.Load().Count);
+        Assert.All(_playTime.Load(), x => Assert.InRange(x.Duration, TimeSpan.FromSeconds(0.5), TimeSpan.FromSeconds(30)));
         Assert.Equal([LaunchStage.Starting, LaunchStage.WaitingForWindow, LaunchStage.Unlocking, LaunchStage.StartingBetterGi, LaunchStage.Running], _stages);
     }
 
@@ -227,12 +232,51 @@ public sealed class SessionTests : IDisposable
         File.Copy(PathOf("YuanShen.exe"), PathOf("GenshinImpact.exe"));
         using var running = Process.Start(PathOf("GenshinImpact.exe"));
         // 界面选中的是国服，实际在运行的是国际服
-        var run = Run(new LauncherSettings { UnlockFps = false, RecordPlayTime = true });
-        await WaitFor(() => _uris.Count == 1, "play time");
+        var run = Run(new LauncherSettings { UnlockFps = false });
+        await WaitFor(() => _playTime.Load().Count == 1, "play time");
         await WaitFor(() => _stages.Contains(LaunchStage.Running), "running");
         await Stop(run);
-        Assert.Equal($"starward://playtime/hk4e_global?pid={running.Id}", _uris[0]);
+        var session = Assert.Single(_playTime.Load());
+        Assert.Equal("hk4e_global", session.Biz);
+        Assert.Equal(running.Id, session.ProcessId);
         Assert.Empty(_warnings);
+    }
+
+    [Fact]
+    public async Task Reopened_launcher_continues_same_play_session()
+    {
+        var game = GameInstall.FromExe(PathOf("YuanShen.exe"))!;
+        var settings = new LauncherSettings { UnlockFps = false };
+        using (var closing = new CancellationTokenSource())
+        {
+            var first = new GameSession(_unlocker, settings, _playTime).RunAsync(game, closing.Token);
+            await WaitFor(() => _playTime.Load().Count == 1, "play time");
+            closing.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        }
+        var before = Assert.Single(_playTime.Load());
+        await Task.Delay(1000);
+        var run = Run(settings);
+        await WaitFor(() => _stages.Contains(LaunchStage.Running), "running");
+        await Stop(run);
+        var after = Assert.Single(_playTime.Load());
+        Assert.Equal(before.Start, after.Start);
+        Assert.True(after.Duration >= before.Duration + TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
+    public async Task Broken_database_only_warns()
+    {
+        Directory.CreateDirectory(PathOf("folder.db"));
+        var broken = new PlayTimeStore(new Database(PathOf("folder.db")));
+        var session = new GameSession(_unlocker, new LauncherSettings { UnlockFps = false }, broken);
+        session.StageChanged += _stages.Add;
+        session.Warning += _warnings.Add;
+        var run = session.RunAsync(GameInstall.FromExe(PathOf("YuanShen.exe"))!);
+        await WaitFor(() => _stages.Contains(LaunchStage.Running), "running");
+        await WaitFor(() => _warnings.Count == 1, "warning");
+        await Stop(run);
+        Assert.StartsWith("时长没有保存", Assert.Single(_warnings));
     }
 
     private const uint WM_CLOSE = 0x0010;

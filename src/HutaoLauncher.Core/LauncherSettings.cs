@@ -20,7 +20,7 @@ public sealed class LauncherSettings
     public string ExtraArguments { get; set; } = "";
     public bool StartBetterGi { get; set; }
     public string BetterGiPath { get; set; } = "";
-    public bool RecordPlayTime { get; set; }
+    public bool TrackPlayTime { get; set; } = true;
     public bool MinimizeAfterLaunch { get; set; } = true;
     public bool RiskAccepted { get; set; }
 

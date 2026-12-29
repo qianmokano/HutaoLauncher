@@ -9,17 +9,21 @@ public sealed record GameInstall(string ExePath, GameRegion Region, string? Vers
     public const string GlobalExe = "GenshinImpact.exe";
     public static readonly string[] ProcessNames = ["YuanShen", "GenshinImpact"];
 
-    public string RegionName => Region switch
+    public string RegionName => NameOf(Region);
+
+    public string DisplayName => Version is null ? RegionName : $"{RegionName} {Version}";
+
+    /// <summary>米哈游使用的区服标识。</summary>
+    public string GameBiz => BizOf(Region);
+
+    public static string NameOf(GameRegion region) => region switch
     {
         GameRegion.China => "国服",
         GameRegion.Bilibili => "B 服",
         _ => "国际服",
     };
 
-    public string DisplayName => Version is null ? RegionName : $"{RegionName} {Version}";
-
-    /// <summary>Starward 使用的区服标识。</summary>
-    public string GameBiz => Region switch
+    public static string BizOf(GameRegion region) => region switch
     {
         GameRegion.China => "hk4e_cn",
         GameRegion.Bilibili => "hk4e_bilibili",

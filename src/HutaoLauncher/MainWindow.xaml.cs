@@ -18,6 +18,20 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "App.ico"));
         _presenter = (OverlappedPresenter)AppWindow.Presenter;
         Closed += (_, _) => App.ViewModel.SaveNow();
+        AppWindow.Closing += (_, e) =>
+        {
+            if (!App.ViewModel.KeepRunningOnClose)
+                return;
+            // 关掉程序就无法继续记录时长，所以先隐藏，游戏退出后再结束
+            e.Cancel = true;
+            App.ViewModel.SaveNow();
+            AppWindow.Hide();
+        };
+        App.ViewModel.SessionEnded += () =>
+        {
+            if (!AppWindow.IsVisible)
+                Close();
+        };
         Nav.SelectedItem = HomeItem;
     }
 
@@ -25,6 +39,7 @@ public sealed partial class MainWindow : Window
 
     public void BringToFront()
     {
+        AppWindow.Show();
         if (_presenter.State == OverlappedPresenterState.Minimized)
             _presenter.Restore();
         Activate();
@@ -64,5 +79,12 @@ public sealed partial class MainWindow : Window
     }
 
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
-        => ContentFrame.Navigate(args.IsSettingsSelected ? typeof(SettingsPage) : typeof(HomePage), null, args.RecommendedNavigationTransitionInfo);
+    {
+        var page = args.IsSettingsSelected ? typeof(SettingsPage) : (args.SelectedItemContainer?.Tag as string) switch
+        {
+            "PlayTime" => typeof(PlayTimePage),
+            _ => typeof(HomePage),
+        };
+        ContentFrame.Navigate(page, null, args.RecommendedNavigationTransitionInfo);
+    }
 }

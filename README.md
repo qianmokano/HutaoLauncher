@@ -4,7 +4,7 @@
 
 - 解锁 60 帧上限，运行中可实时调整
 - 启动 BetterGI 并自动开始识别（`BetterGI.exe start`）
-- 让 Starward 记录本次时长（`starward://playtime`）
+- 记录和统计游戏时长，可以导入 Starward 的历史时长
 
 支持国服、B 服和国际服，自动从米哈游启动器的注册表记录中查找，也可以手动选择。
 

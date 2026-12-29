@@ -1,0 +1,112 @@
+using HutaoLauncher.Core.PlayTime;
+using HutaoLauncher.Core.Storage;
+using Microsoft.Data.Sqlite;
+
+namespace HutaoLauncher.Core.Tests;
+
+public sealed class PlayTimeTests : IDisposable
+{
+    private static readonly TimeZoneInfo Beijing = TimeZoneInfo.CreateCustomTimeZone("test", TimeSpan.FromHours(8), null, null);
+
+    private readonly string _dir = Directory.CreateTempSubdirectory("hutao").FullName;
+    private readonly PlayTimeStore _store;
+
+    public PlayTimeTests() => _store = new PlayTimeStore(new Database(Path.Combine(_dir, "data.db")));
+
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    private static DateTimeOffset At(string time) => DateTimeOffset.Parse(time + "+08:00");
+
+    private static PlaySession Session(string start, string end, string biz = "hk4e_cn", int pid = 1) => new(biz, pid, At(start), At(end));
+
+    [Fact]
+    public void Splits_at_local_midnight_and_merges_overlaps()
+    {
+        var summary = PlayTimeStats.Summarize(
+        [
+            Session("2026-12-28 23:00", "2026-12-29 01:30"),
+            Session("2026-12-29 01:00", "2026-12-29 02:00"),
+            Session("2026-12-22 10:00", "2026-12-22 11:00"),
+            Session("2026-01-01 10:00", "2026-01-01 15:00"),
+        ], At("2026-12-29 12:00"), Beijing);
+
+        Assert.Equal(TimeSpan.FromHours(2), summary.Today);
+        Assert.Equal(TimeSpan.FromHours(3), summary.Last7Days);
+        Assert.Equal(TimeSpan.FromHours(4), summary.Last30Days);
+        Assert.Equal(TimeSpan.FromHours(9), summary.Total);
+        Assert.Equal(PlayTimeStats.ChartDays, summary.Daily.Count);
+        Assert.Equal(new PlayDay(new DateOnly(2026, 12, 28), TimeSpan.FromHours(1)), summary.Daily[^2]);
+    }
+
+    [Theory]
+    [InlineData(0, "0 分钟")]
+    [InlineData(20, "不到 1 分钟")]
+    [InlineData(59 * 60, "59 分钟")]
+    [InlineData(7200, "2 小时")]
+    [InlineData(100 * 3600 + 60, "100 小时 1 分钟")]
+    public void Formats(int seconds, string text) => Assert.Equal(text, PlayTimeStats.Format(TimeSpan.FromSeconds(seconds)));
+
+    [Fact]
+    public void Saving_again_updates_the_same_session()
+    {
+        _store.Save(Session("2026-12-29 10:00", "2026-12-29 10:30"));
+        _store.Save(Session("2026-12-29 10:00", "2026-12-29 11:00"));
+        // 时钟回拨不能让时长变短
+        _store.Save(Session("2026-12-29 10:00", "2026-12-29 10:10"));
+        Assert.Equal(TimeSpan.FromHours(1), Assert.Single(_store.Load()).Duration);
+    }
+
+    [Fact]
+    public void Imports_starward_once_and_skips_overlaps()
+    {
+        var file = CreateStarward(
+            ("hk4e_cn", 1, "2026-12-01 10:00", "2026-12-01 11:00"),
+            ("hk4e_global", 2, "2026-12-29 10:00", "2026-12-29 11:00"),
+            ("hkrpg_cn", 3, "2026-12-02 10:00", "2026-12-02 11:00"),
+            ("hk4e_cn", 4, "2026-12-29 10:00", "2026-12-29 11:00"));
+        // 本地已记录的 B 服会话，在 Starward 里算作国服
+        _store.Save(Session("2026-12-29 10:00", "2026-12-29 11:01", "hk4e_bilibili", 4));
+
+        Assert.Equal(new ImportResult(2, 1), StarwardImporter.Import(file, _store));
+        Assert.Equal(3, _store.Load().Count);
+        Assert.Equal(new ImportResult(0, 3), StarwardImporter.Import(file, _store));
+        Assert.Equal(3, _store.Load().Count);
+    }
+
+    [Fact]
+    public void Old_starward_database_is_explained()
+    {
+        var file = Path.Combine(_dir, "old.db");
+        Run(file, "CREATE TABLE PlayTimeItem (TimeStamp INTEGER)");
+        Assert.Contains("升级", Assert.Throws<InvalidDataException>(() => StarwardImporter.Import(file, _store)).Message);
+    }
+
+    [Fact]
+    public void Newer_database_is_refused_without_changes()
+    {
+        _store.Load();
+        var file = Path.Combine(_dir, "data.db");
+        Run(file, "PRAGMA user_version = 999");
+        Assert.Throws<DatabaseException>(() => new Database(file).Open());
+    }
+
+    private string CreateStarward(params (string Biz, int Pid, string Start, string End)[] rows)
+    {
+        var file = Path.Combine(_dir, StarwardImporter.FileName);
+        // 表结构取自 Starward 的 DatabaseService
+        Run(file, """
+            PRAGMA journal_mode = WAL;
+            CREATE TABLE PlayTimeStats (Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, GameBiz TEXT NOT NULL, Pid INTEGER NOT NULL,
+                StartTime INTEGER NOT NULL, EndTime INTEGER NOT NULL, Interruption INTEGER NOT NULL DEFAULT 0, Type INTEGER NOT NULL DEFAULT 0);
+            """ + string.Concat(rows.Select(x =>
+            $"INSERT INTO PlayTimeStats (GameBiz, Pid, StartTime, EndTime) VALUES ('{x.Biz}', {x.Pid}, {At(x.Start).ToUnixTimeMilliseconds()}, {At(x.End).ToUnixTimeMilliseconds()});")));
+        return file;
+    }
+
+    private static void Run(string file, string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={file};Pooling=False");
+        connection.Open();
+        connection.Execute(sql);
+    }
+}

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using HutaoLauncher.Core.PlayTime;
 
 namespace HutaoLauncher.Core;
 
@@ -9,20 +10,12 @@ public enum LaunchStage { Starting, WaitingForWindow, Unlocking, StartingBetterG
 /// 一次完整的游戏会话：启动游戏 → 记录时长 → 解锁帧率 → 启动 BetterGI → 等待退出。
 /// 附加功能失败只产生警告，不影响游戏运行。
 /// </summary>
-public sealed class GameSession(FpsUnlocker unlocker, LauncherSettings settings)
+public sealed class GameSession(FpsUnlocker unlocker, LauncherSettings settings, PlayTimeStore? playTime = null)
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
 
     /// <summary>本次打开开关后是否已尝试解锁。失败后不自动重试，关闭再打开开关才会重试。</summary>
     private bool _unlockTried;
-
-    /// <summary>测试用：替换打开 starward:// 链接的方式。</summary>
-    internal Action<string> OpenStarward { get; init; } = uri =>
-    {
-        if (!Starward.IsProtocolRegistered)
-            throw new InvalidOperationException("请先在 Starward 的设置中开启“URL 协议”");
-        Starward.Open(uri);
-    };
 
     public event Action<LaunchStage>? StageChanged;
     public event Action<string>? Warning;
@@ -37,15 +30,8 @@ public sealed class GameSession(FpsUnlocker unlocker, LauncherSettings settings)
         var running = FindRunningGame();
         using var process = running ?? StartGame(game);
 
-        if (settings.RecordPlayTime)
-            Try("Starward 时长记录未启动", () =>
-            {
-                // 已在运行的可能不是界面选中的客户端，按实际路径识别，避免记到别的区服
-                var actual = running is null ? game : GameInstall.FromProcess(running.Id);
-                if (actual is null)
-                    throw new InvalidOperationException("无法识别正在运行的客户端");
-                OpenStarward(Starward.PlayTimeUri(actual, process.Id));
-            });
+        // 已在运行的可能不是界面选中的客户端，按实际路径识别，避免记到别的区服
+        var recording = RecordAsync(running is null ? game : GameInstall.FromProcess(running.Id), process, ct);
 
         try
         {
@@ -66,9 +52,24 @@ public sealed class GameSession(FpsUnlocker unlocker, LauncherSettings settings)
         }
         finally
         {
+            await recording;
             if (process.HasExited)
                 unlocker.OnGameExited();
         }
+    }
+
+    private Task RecordAsync(GameInstall? game, Process process, CancellationToken ct)
+    {
+        if (playTime is null)
+            return Task.CompletedTask;
+        if (game is null)
+        {
+            if (settings.TrackPlayTime)
+                Warning?.Invoke("时长没有记录：无法识别正在运行的客户端");
+            return Task.CompletedTask;
+        }
+        var recorder = new PlayTimeRecorder(playTime, settings) { Warn = x => Warning?.Invoke(x) };
+        return Task.Run(() => recorder.RunAsync(game.GameBiz, process, ct), CancellationToken.None);
     }
 
     /// <summary>游戏运行中才打开解锁开关时，补做附加。</summary>

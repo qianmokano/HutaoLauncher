@@ -12,7 +12,7 @@ public sealed partial class HomePage : Page
 
     public HomePage() => InitializeComponent();
 
-    protected override void OnNavigatedTo(NavigationEventArgs e) => ViewModel.RefreshIntegrations();
+    protected override async void OnNavigatedTo(NavigationEventArgs e) => await ViewModel.RefreshPlayTimeAsync();
 
     private void Warning_Close(InfoBar sender, object args) => ViewModel.ClearWarning();
 

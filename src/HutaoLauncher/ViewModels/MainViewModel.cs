@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
+using System.Data.Common;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using HutaoLauncher.Core;
+using HutaoLauncher.Core.PlayTime;
 using Microsoft.UI.Dispatching;
 
 namespace HutaoLauncher.ViewModels;
@@ -25,7 +27,6 @@ public sealed partial class MainViewModel : ObservableObject
         _saveTimer.Tick += (_, _) => SaveNow();
         RefreshGames();
         BetterGiPath = File.Exists(_settings.BetterGiPath) ? _settings.BetterGiPath : BetterGi.Find() ?? "";
-        IsStarwardReady = Starward.IsProtocolRegistered;
     }
 
     // ---- 游戏 ----
@@ -149,29 +150,40 @@ public sealed partial class MainViewModel : ObservableObject
         return true;
     }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StarwardText), nameof(CanToggleStarward))]
-    public partial bool IsStarwardReady { get; private set; }
-
-    /// <summary>程序被卸载后仍允许关闭已打开的开关。</summary>
-    public bool CanToggleStarward => IsStarwardReady || RecordPlayTime;
-    public string StarwardText => IsStarwardReady
-        ? "游戏启动后由 Starward 记录本次时长"
-        : "未检测到：请安装 Starward，并在它的设置中开启“URL 协议”";
-
-    public void RefreshIntegrations() => IsStarwardReady = Starward.IsProtocolRegistered;
-
-    public bool RecordPlayTime
+    // ---- 时长 ----
+    public bool TrackPlayTime
     {
-        get => _settings.RecordPlayTime;
+        get => _settings.TrackPlayTime;
         set
         {
-            if (!SetProperty(_settings.RecordPlayTime, value, _settings, (s, v) => s.RecordPlayTime = v))
-                return;
-            OnPropertyChanged(nameof(CanToggleStarward));
-            QueueSave();
+            if (SetProperty(_settings.TrackPlayTime, value, _settings, (s, v) => s.TrackPlayTime = v))
+                QueueSave();
         }
     }
+
+    [ObservableProperty]
+    public partial string PlayTimeText { get; private set; } = PlayTimeHint;
+
+    private const string PlayTimeHint = "游戏运行时关闭启动器会在后台继续记录，游戏退出后自动结束";
+
+    public async Task RefreshPlayTimeAsync()
+    {
+        try
+        {
+            var summary = PlayTimeStats.Summarize(await Task.Run(App.PlayTime.Load), DateTimeOffset.Now);
+            PlayTimeText = $"今日 {PlayTimeStats.Format(summary.Today)}，累计 {PlayTimeStats.Format(summary.Total)}。{PlayTimeHint}";
+        }
+        catch (DbException e)
+        {
+            PlayTimeText = e.Message;
+        }
+    }
+
+    /// <summary>关闭窗口时是否要留在后台，直到游戏退出。</summary>
+    public bool KeepRunningOnClose => Stage is not null && TrackPlayTime;
+
+    /// <summary>游戏退出或没能启动。</summary>
+    public event Action? SessionEnded;
 
     // ---- 其他设置 ----
     public int WindowModeIndex
@@ -278,7 +290,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         ClearWarning();
         SaveNow();
-        var session = new GameSession(_unlocker, _settings);
+        var session = new GameSession(_unlocker, _settings, App.PlayTime);
         session.Warning += x =>
         {
             // 已在 UI 线程时必须立即显示，否则下面判断是否最小化时还看不到警告
@@ -312,5 +324,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             Stage = null;
         }
+        SessionEnded?.Invoke();
+        await RefreshPlayTimeAsync();
     }
 }
