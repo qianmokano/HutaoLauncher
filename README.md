@@ -1,5 +1,9 @@
 # HutaoLauncher
 
+[![构建](https://github.com/qianmokano/HutaoLauncher/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/qianmokano/HutaoLauncher/actions/workflows/build.yml)
+[![最新版本](https://img.shields.io/github/v/release/qianmokano/HutaoLauncher?label=%E7%89%88%E6%9C%AC)](https://github.com/qianmokano/HutaoLauncher/releases/latest)
+[![许可证](https://img.shields.io/github/license/qianmokano/HutaoLauncher?label=%E8%AE%B8%E5%8F%AF%E8%AF%81)](LICENSE)
+
 原神 PC 端启动器（WinUI 3）。直接启动游戏，并按需：
 
 - 解锁 60 帧上限，运行中可实时调整
@@ -127,6 +131,12 @@ tools/sync-upstream.sh 7.4   # 参数是上游已适配的游戏版本
 
 抽卡页的“up!”标记靠常驻角色名单判断。官方把新角色加入常驻后，需要在 `src/HutaoLauncher.Core/Gacha/GachaUp.cs` 补上，否则会被误标为 UP。
 
+## 参与贡献
+
+提交问题或代码前请看[贡献指南](CONTRIBUTING.md)，安全漏洞请按[安全策略](SECURITY.md)私下报告。
+
 ## 许可证
 
-第三方组件见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+本项目的代码使用 [MIT 许可证](LICENSE)。第三方组件使用各自的许可证，见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+
+本项目是非官方的爱好者作品，与米哈游没有关联。《原神》及相关名称、图像的权利归米哈游所有。

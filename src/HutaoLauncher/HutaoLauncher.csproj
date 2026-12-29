@@ -26,6 +26,7 @@
     <Content Include="Assets\Toast.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Captcha\index.html" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\licenses\Apache-2.0.txt" Link="licenses\Apache-2.0.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- 许可证直接取自 NuGet 包，升级依赖时不会过期 -->
