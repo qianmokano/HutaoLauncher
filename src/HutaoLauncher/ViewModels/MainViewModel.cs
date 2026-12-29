@@ -185,6 +185,23 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>游戏退出或没能启动。</summary>
     public event Action? SessionEnded;
 
+    // ---- 自动签到 ----
+    public bool AutoSign
+    {
+        get => _settings.AutoSign;
+        set
+        {
+            if (SetProperty(_settings.AutoSign, value, _settings, (s, v) => s.AutoSign = v))
+                QueueSave();
+        }
+    }
+
+    public async Task AutoSignAsync()
+    {
+        if (await App.Note.AutoSignAsync() is { } problem)
+            AddWarning(problem);
+    }
+
     // ---- 其他设置 ----
     public int WindowModeIndex
     {

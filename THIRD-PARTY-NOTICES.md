@@ -65,8 +65,8 @@ SOFTWARE.
 
 ## .NET 运行时、.NET Community Toolkit、Windows Community Toolkit
 
-- 来源：https://github.com/dotnet/runtime 、https://github.com/CommunityToolkit/dotnet 、https://github.com/CommunityToolkit/Windows
-- 用途：随程序发布的运行时、MVVM 组件和设置卡片控件
+- 来源：https://github.com/dotnet/runtime 、https://github.com/dotnet/efcore （Microsoft.Data.Sqlite）、https://github.com/CommunityToolkit/dotnet 、https://github.com/CommunityToolkit/Windows
+- 用途：随程序发布的运行时、SQLite 访问、MVVM 组件和设置卡片控件
 - 许可证：MIT
 - 其中包含的第三方组件：`licenses/CommunityToolkit.Mvvm-ThirdPartyNotices.txt`；.NET 运行时见 https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT
 
@@ -95,6 +95,50 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## QRCoder
+
+- 来源：https://github.com/Shane32/QRCoder
+- 用途：显示登录二维码
+- 许可证：MIT
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2013-2025 Raffael Herrmann
+Copyright (c) 2024-2025 Shane Krueger
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## SQLitePCLRaw / SQLite
+
+- 来源：https://github.com/ericsink/SQLitePCL.raw 、https://sqlite.org
+- 用途：本地数据库
+- 许可证：SQLitePCLRaw 为 Apache License 2.0，Copyright 2014-2024 SourceGear, LLC，全文见 `licenses/Apache-2.0.txt`；SQLite 属于公有领域
+
+## 米游社和祈愿记录接口的参考实现
+
+接口地址、参数和签名方式参考了以下项目，均为 MIT 许可证：
+
+- https://github.com/Scighost/Starward （Copyright (c) 2023 Scighost）
+- https://github.com/BTMuli/TeyvatGuide （Copyright (C) 2023-present BTMuli）
+- https://github.com/bcmdy/mihoyo-bbs-tools-rs （Copyright (c) 2021-2022 Womsxd，Copyright (c) 2026 bcmdy and MihoyoBBSTools RS contributors）
 
 ## Windows App SDK
 

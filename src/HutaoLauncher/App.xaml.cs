@@ -1,4 +1,5 @@
 using HutaoLauncher.Core.Gacha;
+using HutaoLauncher.Core.Miyoushe;
 using HutaoLauncher.Core.PlayTime;
 using HutaoLauncher.Core.Storage;
 using HutaoLauncher.Core.Web;
@@ -17,6 +18,7 @@ public partial class App : Application
     public static PlayTimeStore PlayTime { get; } = new(Database);
     public static HttpClient Http { get; } = MihoyoApi.CreateClient();
     public static GachaViewModel Gacha { get; private set; } = null!;
+    public static NoteViewModel Note { get; private set; } = null!;
     public static MainViewModel ViewModel { get; private set; } = null!;
 
     public App()
@@ -39,6 +41,7 @@ public partial class App : Application
         ViewModel = new MainViewModel();
         var gacha = new GachaStore(Database);
         Gacha = new GachaViewModel(gacha, new GachaClient(Http, gacha));
+        Note = new NoteViewModel(new MiyousheService(Http, new AccountStore(Database)));
         Window = new MainWindow();
         Window.Activate();
 

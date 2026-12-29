@@ -21,6 +21,7 @@ public sealed class LauncherSettings
     public bool StartBetterGi { get; set; }
     public string BetterGiPath { get; set; } = "";
     public bool TrackPlayTime { get; set; } = true;
+    public bool AutoSign { get; set; }
     public bool MinimizeAfterLaunch { get; set; } = true;
     public bool RiskAccepted { get; set; }
 

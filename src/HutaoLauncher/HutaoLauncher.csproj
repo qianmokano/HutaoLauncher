@@ -18,8 +18,10 @@
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" GeneratePathProperty="true" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" GeneratePathProperty="true" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261208" />
+    <PackageReference Include="QRCoder" Version="1.10.0" />
     <ProjectReference Include="..\HutaoLauncher.Core\HutaoLauncher.Core.csproj" />
     <Content Include="Assets\App.ico" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\licenses\Apache-2.0.txt" Link="licenses\Apache-2.0.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- 许可证直接取自 NuGet 包，升级依赖时不会过期 -->

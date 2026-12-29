@@ -57,7 +57,10 @@ public sealed partial class MainWindow : Window
         _presenter.PreferredMinimumHeight = Math.Min((int)(480 * scale), area.Height);
 
         if (App.ViewModel.RiskAccepted)
+        {
+            await App.ViewModel.AutoSignAsync();
             return;
+        }
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
@@ -84,6 +87,7 @@ public sealed partial class MainWindow : Window
         {
             "PlayTime" => typeof(PlayTimePage),
             "Gacha" => typeof(GachaPage),
+            "Note" => typeof(NotePage),
             _ => typeof(HomePage),
         };
         ContentFrame.Navigate(page, null, args.RecommendedNavigationTransitionInfo);
