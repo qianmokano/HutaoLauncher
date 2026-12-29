@@ -250,48 +250,20 @@ public sealed partial class MainViewModel : ObservableObject
             if (value < 0 || !SetProperty(_settings.WindowMode, (WindowMode)value, _settings, (s, v) => s.WindowMode = v))
                 return;
             OnPropertyChanged(nameof(IsWindowed));
-            OnPropertyChanged(nameof(CanEditWindowSize));
             QueueSave();
         }
     }
 
     /// <summary>只有窗口模式才能指定窗口大小。</summary>
     public bool IsWindowed => _settings.WindowMode == WindowMode.Windowed;
-    public bool CanEditWindowSize => IsWindowed && SetWindowSize;
 
-    public bool SetWindowSize
+    /// <summary>0 为跟随游戏设置，之后依次对应 <see cref="LauncherSettings.WindowSizes"/>。</summary>
+    public int WindowSizeIndex
     {
-        get => _settings.SetWindowSize;
+        get => LauncherSettings.WindowSizes.ToList().IndexOf(_settings.WindowSize) + 1;
         set
         {
-            if (!SetProperty(_settings.SetWindowSize, value, _settings, (s, v) => s.SetWindowSize = v))
-                return;
-            OnPropertyChanged(nameof(CanEditWindowSize));
-            QueueSave();
-        }
-    }
-
-    /// <summary>供 NumberBox 绑定；清空时会传入 NaN，这时恢复原来的值。</summary>
-    public double WindowWidth
-    {
-        get => _settings.WindowWidth;
-        set
-        {
-            if (double.IsNaN(value))
-                OnPropertyChanged();
-            else if (SetProperty(_settings.WindowWidth, Math.Clamp((int)Math.Round(value), LauncherSettings.MinWindowWidth, LauncherSettings.MaxWindowWidth), _settings, (s, v) => s.WindowWidth = v))
-                QueueSave();
-        }
-    }
-
-    public double WindowHeight
-    {
-        get => _settings.WindowHeight;
-        set
-        {
-            if (double.IsNaN(value))
-                OnPropertyChanged();
-            else if (SetProperty(_settings.WindowHeight, Math.Clamp((int)Math.Round(value), LauncherSettings.MinWindowHeight, LauncherSettings.MaxWindowHeight), _settings, (s, v) => s.WindowHeight = v))
+            if (value >= 0 && SetProperty(_settings.WindowSize, value == 0 ? "" : LauncherSettings.WindowSizes[value - 1], _settings, (s, v) => s.WindowSize = v))
                 QueueSave();
         }
     }

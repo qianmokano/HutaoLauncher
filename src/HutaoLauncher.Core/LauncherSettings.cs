@@ -12,20 +12,17 @@ public sealed class LauncherSettings
     /// <summary>超过该值时服务器可能以 10310-4001 断开连接。</summary>
     public const int SafeFps = 120;
     public const int MaxResin = 200;
-    public const int MinWindowWidth = 640;
-    public const int MaxWindowWidth = 7680;
-    public const int MinWindowHeight = 360;
-    public const int MaxWindowHeight = 4320;
+    /// <summary>可选的窗口大小，顺序与设置页的选项一致。</summary>
+    public static readonly IReadOnlyList<string> WindowSizes =
+        ["1280x720", "1366x768", "1600x900", "1920x1080", "2560x1080", "2560x1440", "3440x1440"];
 
     public string GamePath { get; set; } = "";
     public bool UnlockFps { get; set; } = true;
     public int TargetFps { get; set; } = SafeFps;
     public bool PowerSave { get; set; }
     public WindowMode WindowMode { get; set; }
-    /// <summary>窗口模式为 <see cref="WindowMode.Windowed"/> 时，用下面的宽高启动游戏。</summary>
-    public bool SetWindowSize { get; set; }
-    public int WindowWidth { get; set; } = 1600;
-    public int WindowHeight { get; set; } = 900;
+    /// <summary><see cref="WindowSizes"/> 中的一项，只用于 <see cref="WindowMode.Windowed"/>；为空时跟随游戏设置。</summary>
+    public string WindowSize { get; set; } = "";
     public string ExtraArguments { get; set; } = "";
     public bool StartBetterGi { get; set; }
     public string BetterGiPath { get; set; } = "";
@@ -48,10 +45,10 @@ public sealed class LauncherSettings
             WindowMode.Fullscreen => "-screen-fullscreen 1 -window-mode exclusive",
             WindowMode.Borderless => "-screen-fullscreen 1 -window-mode borderless",
             // 附加参数里已经指定大小时以附加参数为准，避免重复
-            WindowMode.Windowed when SetWindowSize
+            WindowMode.Windowed when WindowSize.Split('x') is [var width, var height]
                 && !ExtraArguments.Contains("-screen-width", StringComparison.OrdinalIgnoreCase)
                 && !ExtraArguments.Contains("-screen-height", StringComparison.OrdinalIgnoreCase)
-                => $"-screen-fullscreen 0 -screen-width {WindowWidth} -screen-height {WindowHeight}",
+                => $"-screen-fullscreen 0 -screen-width {width} -screen-height {height}",
             WindowMode.Windowed => "-screen-fullscreen 0",
             _ => "",
         };
@@ -62,8 +59,8 @@ public sealed class LauncherSettings
     {
         TargetFps = Math.Clamp(TargetFps, MinFps, MaxFps);
         ResinReminderAt = Math.Clamp(ResinReminderAt, 1, MaxResin);
-        WindowWidth = Math.Clamp(WindowWidth, MinWindowWidth, MaxWindowWidth);
-        WindowHeight = Math.Clamp(WindowHeight, MinWindowHeight, MaxWindowHeight);
+        if (WindowSize is null || !WindowSizes.Contains(WindowSize))
+            WindowSize = "";
         GamePath ??= "";
         ExtraArguments ??= "";
         BetterGiPath ??= "";

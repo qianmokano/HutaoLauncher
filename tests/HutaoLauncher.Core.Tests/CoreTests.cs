@@ -101,7 +101,7 @@ public sealed class CoreTests : IDisposable
     [Fact]
     public void Window_size_applies_only_in_windowed_mode()
     {
-        var settings = new LauncherSettings { SetWindowSize = true, WindowWidth = 1920, WindowHeight = 1080 };
+        var settings = new LauncherSettings { WindowSize = "1920x1080" };
         Assert.Equal("", settings.BuildArguments());
         settings.WindowMode = WindowMode.Borderless;
         Assert.DoesNotContain("-screen-width", settings.BuildArguments());
@@ -113,18 +113,21 @@ public sealed class CoreTests : IDisposable
         Assert.Equal("-screen-fullscreen 0 -screen-height 720 -screen-width 1280", settings.BuildArguments());
 
         settings.ExtraArguments = "";
-        settings.SetWindowSize = false;
+        settings.WindowSize = "";
         Assert.Equal("-screen-fullscreen 0", settings.BuildArguments());
     }
 
     [Fact]
-    public void Window_size_is_saved_and_clamped()
+    public void Window_size_is_saved_and_validated()
     {
         var store = new SettingsStore(Path.Combine(_dir, "size", "settings.json"));
-        store.Save(new LauncherSettings { SetWindowSize = true, WindowWidth = 1, WindowHeight = 99999 });
-        var loaded = store.Load();
-        Assert.True(loaded.SetWindowSize);
-        Assert.Equal(LauncherSettings.MinWindowWidth, loaded.WindowWidth);
-        Assert.Equal(LauncherSettings.MaxWindowHeight, loaded.WindowHeight);
+        foreach (var size in LauncherSettings.WindowSizes)
+        {
+            store.Save(new LauncherSettings { WindowMode = WindowMode.Windowed, WindowSize = size });
+            Assert.Equal(size, store.Load().WindowSize);
+            Assert.Matches(@"^-screen-fullscreen 0 -screen-width \d+ -screen-height \d+$", store.Load().BuildArguments());
+        }
+        store.Save(new LauncherSettings { WindowSize = "1x1 -other" });
+        Assert.Equal("", store.Load().WindowSize);
     }
 }
