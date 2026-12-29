@@ -32,8 +32,10 @@ public sealed class GachaTests : IDisposable
 
     private string Respond(Uri uri)
     {
+        if (uri.AbsolutePath.EndsWith(".png"))
+            return "RIFF-image";
         if (uri.AbsolutePath.EndsWith("/platsimulator/config"))
-            return FakeHttp.Ok("""{"all_avatar":[{"id":10000002,"name":"神里绫华","level":5}],"all_weapon":[{"id":11301,"name":"冷刃","level":3}]}""");
+            return FakeHttp.Ok("""{"all_avatar":[{"id":10000002,"name":"神里绫华","level":5,"icon":"https://act-webstatic.mihoyo.com/a.png"}],"all_weapon":[{"id":11301,"name":"冷刃","level":3,"icon":"https://evil.example/b.png"}]}""");
         var query = HttpUtility.ParseQueryString(uri.Query);
         int pool = int.Parse(query["gacha_type"]!), page = int.Parse(query["page"]!);
         if (_fail(pool, page) is { } error)
@@ -137,6 +139,60 @@ public sealed class GachaTests : IDisposable
         // 最早一个五星的抽数不完整，不计入平均
         Assert.Equal(2, stats[0].Average);
         Assert.Equal((1, true, null), (stats[1].Pity, stats[1].PityIsLowerBound, stats[1].Average));
+    }
+
+    [Theory]
+    [InlineData("10000002", "2026-12-29 10:00:00", 301, true)]
+    [InlineData("10000016", "2026-12-29 10:00:00", 400, false)]
+    [InlineData("10000042", "2021-02-20 10:00:00", 301, true)]
+    [InlineData("10000042", "2021-03-02 16:00:00", 301, false)]
+    [InlineData("10000069", "2022-09-27 17:59:59", 301, true)]
+    [InlineData("10000069", "2022-09-27 18:00:00", 301, false)]
+    [InlineData("10000016", "2026-12-29 10:00:00", 200, null)]
+    [InlineData("", "2026-12-29 10:00:00", 301, null)]
+    public void Marks_up_characters(string id, string time, int type, bool? up)
+        => Assert.Equal(up, GachaStats.Analyze([Item(1, five: true, type) with { ItemId = id, Time = time }])[0].FiveStars[0].IsUp);
+
+    [Fact]
+    public void Up_average_includes_lost_five_stars()
+    {
+        GachaItem Lost(long id) => Item(id, five: true) with { ItemId = "10000016", Name = "迪卢克" };
+        // 第一个抽数不完整，不计入；之后 2 抽歪、3 抽 UP，再 1 抽 UP
+        var stats = Assert.Single(GachaStats.Analyze([Item(1, five: true), Item(2), Lost(3), Item(4), Item(5), Item(6, five: true), Item(7, five: true)]));
+        Assert.Equal((2, 3), (stats.Average, stats.UpAverage));
+        Assert.Null(Assert.Single(GachaStats.Analyze([Item(1, five: true, 302), Item(2, five: true, 302)])).UpAverage);
+    }
+
+    [Fact]
+    public void Lists_four_stars_with_their_own_pity()
+    {
+        GachaItem Four(long id) => Item(id) with { Rank = 4, Name = "香菱", ItemId = "10000023" };
+        var stats = Assert.Single(GachaStats.Analyze([Item(1), Four(2), Item(3, five: true), Item(4), Four(5) with { Time = "2026-12-30 10:00:00" }]));
+        Assert.Equal([(3, false), (2, true)], stats.FourStars.Select(x => (x.Pulls, x.IsLowerBound)));
+        Assert.Equal(0, stats.FourStarPity);
+        Assert.Equal((5, 1, 2), (stats.Total, stats.FiveStars.Count, stats.ThreeStarCount));
+        Assert.Equal(("2026-12-29 10:00:00", "2026-12-30 10:00:00"), (stats.FirstTime, stats.LastTime));
+    }
+
+    [Fact]
+    public async Task Icons_are_downloaded_once_from_official_host()
+    {
+        // 旧数据库里的对照表没有头像地址，会更新一次
+        _store.SaveMetadata([new GachaMetaItem("10000002", "神里绫华", "角色", 5)]);
+        var folder = Path.Combine(_dir, "icons");
+        var icons = new GachaIcons(_http.Client, _store, Client, folder);
+        var file = await icons.GetAsync("10000002");
+        Assert.Equal("RIFF-image", File.ReadAllText(file!));
+        Assert.Equal(file, await icons.GetAsync("10000002"));
+        Assert.Equal(2, _http.Requests.Count);
+
+        // 非官方地址、未知物品和不安全的 ID 都不下载
+        Assert.Null(await icons.GetAsync("11301"));
+        Assert.Null(await icons.GetAsync("99999"));
+        Assert.Null(await icons.GetAsync("../x"));
+        Assert.Equal(2, _http.Requests.Count);
+        Assert.Equal(file, await new GachaIcons(_http.Client, _store, Client, folder).GetAsync("10000002"));
+        Assert.Single(Directory.GetFiles(folder));
     }
 
     [Fact]

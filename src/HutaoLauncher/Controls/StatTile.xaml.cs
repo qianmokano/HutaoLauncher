@@ -16,6 +16,9 @@ public sealed partial class StatTile : UserControl
     public static readonly DependencyProperty PercentProperty =
         DependencyProperty.Register(nameof(Percent), typeof(double), typeof(StatTile), new PropertyMetadata(NoPercent));
 
+    public static readonly DependencyProperty ValueSizeProperty =
+        DependencyProperty.Register(nameof(ValueSize), typeof(double), typeof(StatTile), new PropertyMetadata(22.0));
+
     public StatTile() => InitializeComponent();
 
     public string Label
@@ -46,6 +49,13 @@ public sealed partial class StatTile : UserControl
     {
         get => (double)GetValue(PercentProperty);
         set => SetValue(PercentProperty, value);
+    }
+
+    /// <summary>数值的字号。</summary>
+    public double ValueSize
+    {
+        get => (double)GetValue(ValueSizeProperty);
+        set => SetValue(ValueSizeProperty, value);
     }
 
     private Visibility HasPercent(double percent) => percent < 0 ? Visibility.Collapsed : Visibility.Visible;

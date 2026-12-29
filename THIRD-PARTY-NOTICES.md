@@ -136,9 +136,13 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 接口地址、参数和签名方式参考了以下项目，均为 MIT 许可证：
 
-- https://github.com/Scighost/Starward （Copyright (c) 2023 Scighost）
+- https://github.com/Scighost/Starward （Copyright (c) 2023 Scighost），另外参考了时长和祈愿记录页面的设计，并使用了其中的常驻角色名单
 - https://github.com/BTMuli/TeyvatGuide （Copyright (C) 2023-present BTMuli）
 - https://github.com/bcmdy/mihoyo-bbs-tools-rs （Copyright (c) 2021-2022 Womsxd，Copyright (c) 2026 bcmdy and MihoyoBBSTools RS contributors）
+
+## 角色和武器头像
+
+头像由米哈游官方接口提供，版权归米哈游所有，不随程序分发，只在使用时下载到本机。
 
 ## Windows App SDK
 

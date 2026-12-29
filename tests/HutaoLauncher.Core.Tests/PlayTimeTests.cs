@@ -51,13 +51,58 @@ public sealed class PlayTimeTests : IDisposable
     [InlineData(59, "59", "分钟", 1)]
     [InlineData(72, "1.2", "小时", 2)]
     [InlineData(300, "5", "小时", 6)]
-    [InlineData(1200, "20", "小时", 24)]
-    [InlineData(29190, "486", "小时", 24)]
+    [InlineData(1200, "20", "小时", 20)]
+    [InlineData(29190, "486", "小时", 800)]
     public void Short_numbers_and_axis(int minutes, string value, string unit, int axis)
     {
         var time = TimeSpan.FromMinutes(minutes);
         Assert.Equal((value, unit), PlayTimeStats.Short(time));
-        Assert.Equal(axis, PlayTimeStats.AxisHours([new PlayDay(default, time)]));
+        Assert.Equal(axis, PlayTimeStats.AxisHours([time]));
+    }
+
+    [Fact]
+    public void Records_longest_streak_session_and_day()
+    {
+        List<PlaySession> sessions =
+        [
+            Session("2026-12-01 10:00", "2026-12-01 11:00"),
+            Session("2026-12-10 23:00", "2026-12-11 01:00"),
+            Session("2026-12-12 08:00", "2026-12-12 09:30"),
+            Session("2026-12-12 20:00", "2026-12-12 21:30"),
+            Session("2026-12-20 10:00", "2026-12-20 10:30"),
+        ];
+        var records = PlayTimeStats.Records(sessions, PlayTimeStats.ByDay(sessions, Beijing));
+        Assert.Equal((TimeSpan.FromHours(6.5), 5, 5, TimeSpan.FromHours(1.3)), (records.Total, records.Sessions, records.PlayedDays, records.AverageDay));
+        // 跨零点的一次算两天
+        Assert.Equal((new DateOnly(2026, 12, 10), 3), (records.LongestStreak!.Start, records.LongestStreak.Days));
+        Assert.Equal(sessions[1], records.LongestSession);
+        Assert.Equal(new PlayDay(new DateOnly(2026, 12, 12), TimeSpan.FromHours(3)), records.LongestDay);
+        Assert.Equal(sessions[4], records.Last);
+
+        var empty = PlayTimeStats.Records([], []);
+        Assert.Equal((TimeSpan.Zero, null, null), (empty.AverageDay, empty.LongestStreak, empty.Last));
+    }
+
+    [Fact]
+    public void Groups_by_day_week_and_month()
+    {
+        var today = new DateOnly(2026, 12, 29);
+        var hour = TimeSpan.FromHours(1);
+        var byDay = new SortedDictionary<DateOnly, TimeSpan>
+        {
+            [new(2025, 12, 31)] = hour, [new(2026, 1, 1)] = hour, [new(2026, 12, 14)] = hour,
+            [new(2026, 12, 15)] = hour, [new(2026, 12, 27)] = hour, [new(2026, 12, 28)] = hour, [today] = hour,
+        };
+        List<PlayBucket> Group(PlayRange range) => PlayTimeStats.Group(byDay, range, today);
+
+        var days = Group(PlayRange.Days15);
+        Assert.Equal((15, new DateOnly(2026, 12, 15), today), (days.Count, days[0].Start, days[^1].End));
+        Assert.Equal(4 * hour, new TimeSpan(days.Sum(x => x.Duration.Ticks)));
+        // 2026-12-28 是周一
+        var weeks = Group(PlayRange.Weeks12);
+        Assert.Equal((12, new DateOnly(2026, 12, 28), 2 * hour, hour), (weeks.Count, weeks[^1].Start, weeks[^1].Duration, weeks[^2].Duration));
+        var months = Group(PlayRange.Months12);
+        Assert.Equal((12, new DateOnly(2026, 1, 1), hour, 5 * hour), (months.Count, months[0].Start, months[0].Duration, months[^1].Duration));
     }
 
     [Fact]

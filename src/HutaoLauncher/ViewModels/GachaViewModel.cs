@@ -3,58 +3,84 @@ using HutaoLauncher.Core;
 using HutaoLauncher.Core.Gacha;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace HutaoLauncher.ViewModels;
 
-/// <param name="BarWidth">抽数短线的长度，最多 <see cref="FullBar"/>。</param>
-public sealed record GachaFiveStarRow(string Name, string Pulls, string Tip, double BarWidth, Style PullsStyle, Style BarStyle)
+/// <summary>五星或四星列表中的一行；没有物品 ID 的是“已垫”。</summary>
+public sealed partial class GachaRow(string itemId, string name, string pulls, string tip) : ObservableObject
 {
-    public const double FullBar = 112;
+    public string ItemId => itemId;
+    public string Name => name;
+    public string Pulls => pulls;
+    public string Tip => tip;
 
-    public static GachaFiveStarRow From(GachaFiveStar x, int? limit)
-    {
-        var ratio = Math.Min(1, (double)x.Pulls / (limit ?? 90));
-        // 抽数不完整时不评价早晚
-        var kind = x.IsLowerBound ? "" : ratio <= 0.45 ? "Early" : ratio >= 0.82 ? "Late" : "";
-        return new GachaFiveStarRow(x.Name, x.IsLowerBound ? $"≥{x.Pulls}" : $"{x.Pulls}",
-            x.IsLowerBound ? $"{x.Name}，至少 {x.Pulls} 抽（更早的记录缺失），{x.Time}" : $"{x.Name}，{x.Pulls} 抽，{x.Time}",
-            FullBar * ratio, Find($"Pulls{kind}Style"), Find($"PullsBar{kind}Style"));
-    }
+    /// <summary>名字背后的色条占整行的比例。</summary>
+    public GridLength Filled { get; init; } = new(0, GridUnitType.Star);
+    public GridLength Rest { get; init; } = new(1, GridUnitType.Star);
+    public Style BarStyle { get; init; } = Find("PityEarlyStyle");
+    public bool IsPity { get; init; }
+    public bool IsUp { get; init; }
+
+    [ObservableProperty]
+    public partial ImageSource? Icon { get; set; }
+
+    /// <summary>鼠标指向同名物品时高亮。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TextStyle))]
+    public partial bool IsActive { get; set; }
+
+    public Style TextStyle => Find(IsActive ? "GachaActiveTextStyle" : "GachaTextStyle");
 
     private static Style Find(string key) => (Style)Application.Current.Resources[key];
+
+    public static GachaRow FourStar(GachaPull x) => new(x.ItemId, x.Name, x.IsLowerBound ? $"≥{x.Pulls}" : $"{x.Pulls}", Describe(x));
+
+    public static GachaRow FiveStar(GachaPull x, int pool) => WithBar(
+        x.ItemId, x.Name, x.IsLowerBound ? $"≥{x.Pulls}" : $"{x.Pulls}", Describe(x), x.Pulls, pool, isPity: false, x.IsUp == true);
+
+    public static GachaRow Pity(GachaPoolStats x) => WithBar("", "已垫", x.PityIsLowerBound ? $"≥{x.Pity}" : $"{x.Pity}",
+        $"最多再抽 {Math.Max(0, GachaPools.HardPityOf(x.Pool)!.Value - x.Pity)} 次必出五星", x.Pity, x.Pool, isPity: true, isUp: false);
+
+    private static GachaRow WithBar(string itemId, string name, string pulls, string tip, int count, int pool, bool isPity, bool isUp)
+    {
+        var ratio = Math.Min(1, (double)count / (GachaPools.HardPityOf(pool) ?? 90));
+        return new GachaRow(itemId, name, pulls, tip)
+        {
+            Filled = new GridLength(ratio, GridUnitType.Star),
+            Rest = new GridLength(1 - ratio, GridUnitType.Star),
+            BarStyle = Find(count < GachaPools.SoftPityOf(pool) ? "PityEarlyStyle" : "PityLateStyle"),
+            IsPity = isPity,
+            IsUp = isUp,
+        };
+    }
+
+    private static string Describe(GachaPull x) => $"{x.Name}，{x.Time}" + (x.IsLowerBound ? $"，至少 {x.Pulls} 抽（更早的记录缺失）" : $"，{x.Pulls} 抽")
+        + (x.IsUp == false ? "，不是当期 UP" : "");
 }
 
-/// <param name="PityPercent">负数表示这个卡池没有保底进度。</param>
-public sealed record GachaPoolRow(string Name, string Summary, string PityLabel, string Pity, string Limit, double PityPercent, IReadOnlyList<GachaFiveStarRow> FiveStars)
+public sealed record GachaPoolCard(string Name, string Total, string Period, string AverageLabel, string Average,
+    string FiveStar, string FourStar, string ThreeStar, IReadOnlyList<GachaRow> FiveStars, IReadOnlyList<GachaRow> FourStars)
 {
-    public bool HasLimit => PityPercent >= 0;
-
-    public static GachaPoolRow From(GachaPoolStats x)
+    public static GachaPoolCard From(GachaPoolStats x)
     {
-        var limit = GachaPools.HardPityOf(x.Pool);
-        return new GachaPoolRow(
-            GachaPools.NameOf(x.Pool),
-            $"共 {x.Total} 抽" + (x.Average is { } average ? $" · 平均 {average:0.0} 抽一个五星" : ""),
-            x.PityIsLowerBound ? "至少已垫" : "已垫", $"{x.Pity}", limit is null ? " 抽" : $" / {limit}",
-            limit is null ? -1 : Math.Min(100, 100.0 * x.Pity / limit.Value),
-            [.. x.FiveStars.Select(s => GachaFiveStarRow.From(s, limit))]);
+        var hasUp = x.FiveStars.Any(s => s.IsUp is not null);
+        var beginner = GachaPools.HardPityOf(x.Pool) is null;
+        return new GachaPoolCard(GachaPools.NameOf(x.Pool), $"{x.Total}", $"{Day(x.FirstTime)} - {Day(x.LastTime)}",
+            hasUp ? "5★ 平均 / UP" : "5★ 平均", hasUp ? $"{Number(x.Average)} / {Number(x.UpAverage)}" : Number(x.Average),
+            Share(x.FiveStars.Count), Share(x.FourStars.Count), Share(x.ThreeStarCount),
+            // 新手祈愿抽完就结束，不显示已垫
+            [.. beginner ? [] : new[] { GachaRow.Pity(x) }, .. x.FiveStars.Select(s => GachaRow.FiveStar(s, x.Pool))],
+            [.. beginner ? [] : new[] { new GachaRow("", "已垫", $"{x.FourStarPity}", "距离上一个四星的抽数") { IsPity = true } }, .. x.FourStars.Select(GachaRow.FourStar)]);
+
+        string Share(int count) => $"{count} [{100.0 * count / x.Total:0.00}%]";
+        static string Number(double? value) => value is null ? "—" : $"{value:0.00}";
+        static string Day(string time) => time[..10].Replace('-', '/');
     }
 }
 
-public sealed record GachaTotals(string Total, string FiveStars, string Average, string AverageUnit, string Latest)
-{
-    public static GachaTotals From(IReadOnlyList<GachaPoolStats> pools)
-    {
-        var fives = pools.SelectMany(x => x.FiveStars).ToList();
-        var complete = fives.Where(x => !x.IsLowerBound).ToList();
-        return new GachaTotals($"{pools.Sum(x => x.Total)}", $"{fives.Count}",
-            complete.Count == 0 ? "—" : $"{complete.Average(x => x.Pulls):0.0}", complete.Count == 0 ? "" : "抽",
-            // 时间格式固定，可以直接按文本比较
-            fives.MaxBy(x => x.Time, StringComparer.Ordinal)?.Name ?? "—");
-    }
-}
-
-public sealed partial class GachaViewModel(GachaStore store, GachaClient client) : PageViewModel
+public sealed partial class GachaViewModel(GachaStore store, GachaClient client, GachaIcons icons) : PageViewModel
 {
     [ObservableProperty]
     public partial IReadOnlyList<string> Uids { get; private set; } = [];
@@ -70,17 +96,16 @@ public sealed partial class GachaViewModel(GachaStore store, GachaClient client)
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     private partial bool IsLoaded { get; set; }
 
-    [ObservableProperty]
-    public partial IReadOnlyList<GachaPoolRow> Pools { get; private set; } = [];
+    private readonly Dictionary<string, ImageSource?> _images = [];
 
     [ObservableProperty]
-    public partial GachaTotals Totals { get; private set; } = GachaTotals.From([]);
+    public partial IReadOnlyList<GachaPoolCard> Pools { get; private set; } = [];
 
     [ObservableProperty]
     public partial string Progress { get; private set; } = "";
 
     public string SourceText => App.ViewModel.SelectedGame is { } game
-        ? $"先在游戏内打开祈愿历史记录，再点击同步（{game.RegionName}）"
+        ? $"先在游戏内打开祈愿历史记录，再更新记录（{game.RegionName}）"
         : "请先在“启动”页选择游戏客户端";
 
     async partial void OnUidChanged(string? value)
@@ -92,13 +117,38 @@ public sealed partial class GachaViewModel(GachaStore store, GachaClient client)
             // 快速切换账号时丢弃过期的结果
             if (value != Uid)
                 return;
-            var stats = GachaStats.Analyze(items);
-            Totals = GachaTotals.From(stats);
-            Pools = [.. stats.Select(GachaPoolRow.From)];
+            Pools = [.. GachaStats.Analyze(items).Select(GachaPoolCard.From)];
+            await LoadIconsAsync(Pools);
         }
         catch (System.Data.Common.DbException e)
         {
             Show(e.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    /// <summary>高亮所有卡池中的同名物品；null 表示取消。</summary>
+    public void Highlight(string? name)
+    {
+        foreach (var row in Pools.SelectMany(x => x.FiveStars.Concat(x.FourStars)))
+            row.IsActive = row.Name == name && !row.IsPity;
+    }
+
+    /// <summary>先显示文字，头像陆续补上；切换账号后停止。</summary>
+    private async Task LoadIconsAsync(IReadOnlyList<GachaPoolCard> pools)
+    {
+        var rows = pools.SelectMany(x => x.FiveStars).Concat(pools.SelectMany(x => x.FourStars)).Where(x => x.ItemId.Length > 0).ToLookup(x => x.ItemId);
+        foreach (var group in rows)
+        {
+            if (!_images.TryGetValue(group.Key, out var image))
+            {
+                var file = await Task.Run(() => icons.GetAsync(group.Key));
+                image = file is null ? null : new BitmapImage(new Uri(file)) { DecodePixelType = DecodePixelType.Logical, DecodePixelWidth = 28 };
+                _images[group.Key] = image;
+            }
+            if (Pools != pools)
+                return;
+            foreach (var row in group)
+                row.Icon = image;
         }
     }
 

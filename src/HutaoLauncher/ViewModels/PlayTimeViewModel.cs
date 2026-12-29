@@ -1,37 +1,25 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using HutaoLauncher.Controls;
 using HutaoLauncher.Core;
 using HutaoLauncher.Core.PlayTime;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace HutaoLauncher.ViewModels;
 
+public sealed record PlayStat(string Label, string Value, string Detail);
+
 /// <param name="Height">柱高，纵轴上限对应整个图表。</param>
-public sealed record PlayDayBar(string Text, double Height, double Opacity);
-
-/// <param name="BarWidth">时长下方短线的长度，列表中最长的一次为 <see cref="PlayTimeViewModel.RowBarWidth"/>。</param>
-/// <param name="Line">与上一行之间的分隔线。</param>
-public sealed record PlaySessionRow(string Time, string Region, string Duration, double BarWidth, Thickness Line);
-
-/// <summary>大号数字和单位。</summary>
-public sealed record Amount(string Value, string Unit)
-{
-    public static Amount From(TimeSpan time)
-    {
-        var (value, unit) = PlayTimeStats.Short(time);
-        return new Amount(value, unit);
-    }
-}
+public sealed record PlayBar(string Label, string Text, double Height);
 
 public sealed partial class PlayTimeViewModel(PlayTimeStore store) : PageViewModel
 {
-    public const double ChartHeight = 130;
-    public const double RowBarWidth = 110;
-    private const int RecentCount = 50;
+    public const double ChartHeight = 132;
+    private const int HeatWeeks = 53;
 
     private static readonly GameRegion[] Regions = Enum.GetValues<GameRegion>();
 
-    private List<PlaySession> _sessions = [];
+    private List<PlaySession> _all = [];
+    private SortedDictionary<DateOnly, TimeSpan> _byDay = [];
 
     public IReadOnlyList<string> RegionNames { get; } = ["全部区服", .. Regions.Select(GameInstall.NameOf)];
 
@@ -39,40 +27,29 @@ public sealed partial class PlayTimeViewModel(PlayTimeStore store) : PageViewMod
     public partial int RegionIndex { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Today), nameof(Last7Days), nameof(Last30Days), nameof(Total), nameof(Bars), nameof(FirstDay), nameof(AxisTop), nameof(AxisMiddle), nameof(AverageMargin), nameof(HasAverage), nameof(ChartHint))]
-    public partial PlaySummary Summary { get; private set; } = PlayTimeStats.Summarize([], DateTimeOffset.Now);
+    public partial PlayRange Range { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEmpty))]
-    public partial IReadOnlyList<PlaySessionRow> Recent { get; private set; } = [];
+    public partial IReadOnlyList<PlayStat> Stats { get; private set; } = [];
 
-    public bool IsEmpty => Recent.Count == 0;
-    public Amount Today => Amount.From(Summary.Today);
-    public Amount Last7Days => Amount.From(Summary.Last7Days);
-    public Amount Last30Days => Amount.From(Summary.Last30Days);
-    public Amount Total => Amount.From(Summary.Total);
-    public string FirstDay => $"{Summary.Daily[0].Date:M 月 d 日}";
-    public string ChartHint => $"近 {PlayTimeStats.ChartDays} 天，日均 {PlayTimeStats.Format(Average)}";
+    [ObservableProperty]
+    public partial IReadOnlyList<PlayBar> Bars { get; private set; } = [];
 
-    private TimeSpan Average => Summary.Last30Days / PlayTimeStats.ChartDays;
-    private int AxisHours => PlayTimeStats.AxisHours(Summary.Daily);
-    public string AxisTop => $"{AxisHours} 小时";
-    public string AxisMiddle => $"{AxisHours / 2.0:0.#}";
-    public Thickness AverageMargin => new(0, 0, 0, HeightOf(Average));
-    public bool HasAverage => Average > TimeSpan.Zero;
+    [ObservableProperty]
+    public partial string BarsTotal { get; private set; } = "";
 
-    private double HeightOf(TimeSpan time) => ChartHeight * time.TotalHours / AxisHours;
+    [ObservableProperty]
+    public partial string AxisTop { get; private set; } = "";
 
-    // 没有游戏的日期也留一条细线，方便看出位置；最后一根是今天，用实色突出
-    public IReadOnlyList<PlayDayBar> Bars =>
-    [
-        .. Summary.Daily.Select((x, i) => new PlayDayBar(
-            $"{x.Date:M 月 d 日}：{PlayTimeStats.Format(x.Duration)}",
-            Math.Max(2, HeightOf(x.Duration)),
-            i == Summary.Daily.Count - 1 ? 1 : 0.45)),
-    ];
+    [ObservableProperty]
+    public partial string AxisMiddle { get; private set; } = "";
+
+    [ObservableProperty]
+    public partial IReadOnlyList<HeatDay>? Heat { get; private set; }
 
     partial void OnRegionIndexChanged(int value) => Update();
+
+    partial void OnRangeChanged(PlayRange value) => UpdateBars();
 
     public Task RefreshAsync() => RunAsync(LoadAsync);
 
@@ -85,22 +62,71 @@ public sealed partial class PlayTimeViewModel(PlayTimeStore store) : PageViewMod
 
     private async Task LoadAsync()
     {
-        _sessions = await Task.Run(store.Load);
+        _all = await Task.Run(store.Load);
         Update();
     }
 
     private void Update()
     {
-        var sessions = RegionIndex <= 0 ? _sessions
-            : [.. _sessions.Where(x => x.Biz == GameInstall.BizOf(Regions[RegionIndex - 1]))];
-        Summary = PlayTimeStats.Summarize(sessions, DateTimeOffset.Now);
-        var recent = sessions.Take(RecentCount).ToList();
-        var longest = recent.Count == 0 ? 1 : Math.Max(1, recent.Max(x => x.Duration.Ticks));
-        Recent = [.. recent.Select((x, i) => new PlaySessionRow(
-            $"{x.Start.LocalDateTime:yyyy-MM-dd HH:mm} – {x.End.LocalDateTime:HH:mm}",
-            GameInstall.NameOf(Regions.First(r => GameInstall.BizOf(r) == x.Biz)),
-            PlayTimeStats.Format(x.Duration),
-            RowBarWidth * Math.Max(0, x.Duration.Ticks) / longest,
-            new Thickness(0, i == 0 ? 0 : 1, 0, 0)))];
+        // 切换区服时下拉框可能短暂变为 -1
+        var sessions = RegionIndex <= 0 ? _all : [.. _all.Where(x => x.Biz == GameInstall.BizOf(Regions[RegionIndex - 1]))];
+        _byDay = PlayTimeStats.ByDay(sessions);
+        var x = PlayTimeStats.Records(sessions, _byDay);
+        Stats =
+        [
+            new("总游戏时长", PlayTimeStats.Format(x.Total), $"已启动 {x.Sessions} 次"),
+            new("平均每天时长", PlayTimeStats.Format(x.AverageDay), $"已游玩 {x.PlayedDays} 天"),
+            new("最长连续天数", $"{x.LongestStreak?.Days ?? 0} 天", x.LongestStreak is { } s ? $"{s.Start:yyyy-MM-dd} ~ {s.End:MM-dd}" : "—"),
+            new("最长单次时长", PlayTimeStats.Format(x.LongestSession?.Duration ?? default), At(x.LongestSession)),
+            new("最长单日时长", PlayTimeStats.Format(x.LongestDay?.Duration ?? default), x.LongestDay is { } d ? $"{d.Date:yyyy-MM-dd}" : "—"),
+            new("上次启动", PlayTimeStats.Format(x.Last?.Duration ?? default), At(x.Last)),
+        ];
+        UpdateBars();
+        UpdateHeat();
+
+        static string At(PlaySession? session) => session is null ? "—" : $"{session.Start.LocalDateTime:yyyy-MM-dd HH:mm}";
     }
+
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+
+    private void UpdateBars()
+    {
+        var buckets = PlayTimeStats.Group(_byDay, Range, Today);
+        var axis = PlayTimeStats.AxisHours(buckets.Select(x => x.Duration));
+        AxisTop = $"{axis} 小时";
+        AxisMiddle = $"{axis / 2.0:0.#}";
+        BarsTotal = $"总计 {PlayTimeStats.Format(new TimeSpan(buckets.Sum(x => x.Duration.Ticks)))}";
+        Bars =
+        [
+            .. buckets.Select(x => new PlayBar(
+                Range == PlayRange.Months12 ? $"{x.Start.Month} 月" : $"{x.Start.Month}/{x.Start.Day}",
+                $"{Describe(x)}：{Played(x.Duration)}",
+                x.Duration == TimeSpan.Zero ? 0 : Math.Max(3, ChartHeight * x.Duration.TotalHours / axis))),
+        ];
+
+        string Describe(PlayBucket x) => Range switch
+        {
+            PlayRange.Days15 => $"{x.Start:M 月 d 日 ddd}",
+            PlayRange.Weeks12 => $"{x.Start:M 月 d 日} – {x.End:M 月 d 日}",
+            _ => $"{x.Start:yyyy 年 M 月}",
+        };
+    }
+
+    private void UpdateHeat()
+    {
+        var today = Today;
+        var start = today.AddDays(-(int)today.DayOfWeek - 7 * (HeatWeeks - 1));
+        Heat =
+        [
+            .. Enumerable.Range(0, today.DayNumber - start.DayNumber + 1).Select(i =>
+            {
+                var date = start.AddDays(i);
+                var time = _byDay.GetValueOrDefault(date);
+                var level = time == TimeSpan.Zero ? 0 : Math.Min(4, 1 + (int)time.TotalHours);
+                return new HeatDay(date, level, $"{date:yyyy 年 M 月 d 日}：{Played(time)}");
+            }),
+        ];
+    }
+
+    private static string Played(TimeSpan time) => time == TimeSpan.Zero ? "没有玩" : PlayTimeStats.Format(time);
 }

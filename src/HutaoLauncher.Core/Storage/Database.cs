@@ -58,6 +58,7 @@ public sealed class Database(string path)
             value TEXT NOT NULL
         );
         """,
+        "ALTER TABLE gacha_meta ADD COLUMN icon TEXT NOT NULL DEFAULT ''",
     ];
 
     private readonly Lock _lock = new();

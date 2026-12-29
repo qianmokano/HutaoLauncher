@@ -2,7 +2,8 @@ using HutaoLauncher.Core.Storage;
 
 namespace HutaoLauncher.Core.Gacha;
 
-public sealed record GachaMetaItem(string ItemId, string Name, string ItemType, int Rank);
+/// <param name="Icon">头像地址，可能为空。</param>
+public sealed record GachaMetaItem(string ItemId, string Name, string ItemType, int Rank, string Icon = "");
 
 /// <summary>物品名称与 ID 的对照。</summary>
 public sealed class GachaMetadata(IEnumerable<GachaMetaItem> items)
@@ -23,6 +24,8 @@ public sealed class GachaMetadata(IEnumerable<GachaMetaItem> items)
             Rank = item.Rank > 0 ? item.Rank : meta.Rank,
         };
     }
+
+    internal string IconOf(string itemId) => _byId.GetValueOrDefault(itemId)?.Icon ?? "";
 
     public List<GachaItem> Complete(IEnumerable<GachaItem> items) => [.. items.Select(Complete)];
 
@@ -82,8 +85,8 @@ public sealed class GachaStore(Database database)
     internal GachaMetadata LoadMetadata()
     {
         using var connection = database.Open();
-        return new GachaMetadata(connection.Query("SELECT item_id, name, item_type, rank FROM gacha_meta",
-            x => new GachaMetaItem(x.GetString(0), x.GetString(1), x.GetString(2), x.GetInt32(3))));
+        return new GachaMetadata(connection.Query("SELECT item_id, name, item_type, rank, icon FROM gacha_meta",
+            x => new GachaMetaItem(x.GetString(0), x.GetString(1), x.GetString(2), x.GetInt32(3), x.GetString(4))));
     }
 
     internal void SaveMetadata(IEnumerable<GachaMetaItem> items)
@@ -91,8 +94,8 @@ public sealed class GachaStore(Database database)
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
         foreach (var x in items)
-            connection.Execute("INSERT OR REPLACE INTO gacha_meta (item_id, name, item_type, rank) VALUES ($id, $name, $type, $rank)",
-                ("$id", x.ItemId), ("$name", x.Name), ("$type", x.ItemType), ("$rank", x.Rank));
+            connection.Execute("INSERT OR REPLACE INTO gacha_meta (item_id, name, item_type, rank, icon) VALUES ($id, $name, $type, $rank, $icon)",
+                ("$id", x.ItemId), ("$name", x.Name), ("$type", x.ItemType), ("$rank", x.Rank), ("$icon", x.Icon));
         transaction.Commit();
     }
 }

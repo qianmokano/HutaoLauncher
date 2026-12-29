@@ -12,7 +12,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="时长" />
+                <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="游戏时长统计" />
                 <ComboBox
                     Grid.Column="1"
                     MinWidth="110"
@@ -37,131 +37,104 @@
                     </Button.Flyout>
                 </Button>
             </Grid>
+            <TextBlock Style="{StaticResource TileLabelStyle}" Text="统计基于游戏运行时长，而不是实际在线时长，仅供参考" />
             <InfoBar
                 CloseButtonClick="Message_Close"
                 IsOpen="{x:Bind ViewModel.HasMessage, Mode=OneWay}"
                 Message="{x:Bind ViewModel.Message, Mode=OneWay}"
                 Severity="{x:Bind ViewModel.MessageSeverity, Mode=OneWay}" />
 
-            <Grid ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition />
-                    <ColumnDefinition />
-                    <ColumnDefinition />
-                    <ColumnDefinition />
-                </Grid.ColumnDefinitions>
-                <local:StatTile Grid.Column="0" Label="今日" Unit="{x:Bind ViewModel.Today.Unit, Mode=OneWay}" Value="{x:Bind ViewModel.Today.Value, Mode=OneWay}" />
-                <local:StatTile Grid.Column="1" Label="近 7 天" Unit="{x:Bind ViewModel.Last7Days.Unit, Mode=OneWay}" Value="{x:Bind ViewModel.Last7Days.Value, Mode=OneWay}" />
-                <local:StatTile Grid.Column="2" Label="近 30 天" Unit="{x:Bind ViewModel.Last30Days.Unit, Mode=OneWay}" Value="{x:Bind ViewModel.Last30Days.Value, Mode=OneWay}" />
-                <local:StatTile Grid.Column="3" Label="累计" Unit="{x:Bind ViewModel.Total.Unit, Mode=OneWay}" Value="{x:Bind ViewModel.Total.Value, Mode=OneWay}" />
-            </Grid>
+            <ItemsControl ItemsSource="{x:Bind ViewModel.Stats, Mode=OneWay}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <local:EqualGrid MaxColumns="3" MinItemWidth="150" Spacing="4" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PlayStat">
+                        <local:StatTile Detail="{x:Bind Detail}" Label="{x:Bind Label}" Value="{x:Bind Value}" ValueSize="18" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
 
-            <Grid Padding="16,12" Style="{StaticResource TileGridStyle}">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="130" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="52" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Grid Grid.ColumnSpan="2" Margin="0,0,0,14">
-                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="每日时长" />
-                    <!-- 鼠标移到某一天时改为显示当天的时长 -->
-                    <TextBlock
-                        x:Name="ChartText"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Center"
-                        Style="{StaticResource TileLabelStyle}"
-                        Text="{x:Bind ViewModel.ChartHint, Mode=OneWay}" />
+            <StackPanel Padding="16,14" Style="{StaticResource TileStyle}">
+                <Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <ToggleButton Click="Range_Click" Content="最近 15 天" IsChecked="{x:Bind IsRange(ViewModel.Range, 0), Mode=OneWay}" Style="{StaticResource SegmentStyle}" Tag="0" />
+                        <ToggleButton Click="Range_Click" Content="最近 12 周" IsChecked="{x:Bind IsRange(ViewModel.Range, 1), Mode=OneWay}" Style="{StaticResource SegmentStyle}" Tag="1" />
+                        <ToggleButton Click="Range_Click" Content="最近 12 月" IsChecked="{x:Bind IsRange(ViewModel.Range, 2), Mode=OneWay}" Style="{StaticResource SegmentStyle}" Tag="2" />
+                    </StackPanel>
+                    <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.BarsTotal, Mode=OneWay}" />
                 </Grid>
+                <Grid Margin="0,20,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="132" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="52" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Margin="0,-8,0,0" Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.AxisTop, Mode=OneWay}" />
+                    <TextBlock VerticalAlignment="Center" Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.AxisMiddle, Mode=OneWay}" />
+                    <TextBlock Margin="0,0,0,-8" VerticalAlignment="Bottom" Style="{StaticResource TileLabelStyle}" Text="0" />
+                    <Rectangle Grid.Column="1" Height="1" VerticalAlignment="Top" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                    <Rectangle Grid.Column="1" Height="1" VerticalAlignment="Center" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                    <Rectangle Grid.Column="1" Height="1" VerticalAlignment="Bottom" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                    <ItemsControl
+                        Grid.RowSpan="2"
+                        Grid.Column="1"
+                        AutomationProperties.Name="时长柱状图"
+                        ItemsSource="{x:Bind ViewModel.Bars, Mode=OneWay}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <local:EqualGrid Spacing="6" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PlayBar">
+                                <Grid AutomationProperties.Name="{x:Bind Text}" Background="Transparent" ToolTipService.ToolTip="{x:Bind Text}">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="132" />
+                                        <RowDefinition Height="18" />
+                                    </Grid.RowDefinitions>
+                                    <Border MaxWidth="38" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="4" />
+                                    <Border
+                                        Height="{x:Bind Height}"
+                                        MaxWidth="38"
+                                        VerticalAlignment="Bottom"
+                                        Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                        CornerRadius="4,4,0,0" />
+                                    <TextBlock
+                                        Grid.Row="1"
+                                        Margin="-6,4,-6,0"
+                                        HorizontalAlignment="Center"
+                                        FontSize="10"
+                                        Style="{StaticResource TileLabelStyle}"
+                                        Text="{x:Bind Label}"
+                                        TextWrapping="NoWrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </StackPanel>
 
-                <TextBlock Grid.Row="1" Margin="0,-8,0,0" Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.AxisTop, Mode=OneWay}" />
-                <TextBlock Grid.Row="1" VerticalAlignment="Center" Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.AxisMiddle, Mode=OneWay}" />
-                <TextBlock Grid.Row="1" Margin="0,0,0,-8" VerticalAlignment="Bottom" Style="{StaticResource TileLabelStyle}" Text="0" />
-                <Rectangle Grid.Row="1" Grid.Column="1" Height="1" VerticalAlignment="Top" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                <Rectangle Grid.Row="1" Grid.Column="1" Height="1" VerticalAlignment="Center" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                <Rectangle Grid.Row="1" Grid.Column="1" Height="1" VerticalAlignment="Bottom" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
-
-                <ItemsRepeater Grid.Row="1" Grid.Column="1" AutomationProperties.Name="近 30 天每日时长" ItemsSource="{x:Bind ViewModel.Bars, Mode=OneWay}">
-                    <ItemsRepeater.Layout>
-                        <UniformGridLayout ItemsJustification="SpaceBetween" ItemsStretch="Fill" MaximumRowsOrColumns="30" MinItemHeight="130" MinItemWidth="8" />
-                    </ItemsRepeater.Layout>
-                    <ItemsRepeater.ItemTemplate>
-                        <DataTemplate x:DataType="vm:PlayDayBar">
-                            <Grid
-                                Height="130"
-                                AutomationProperties.Name="{x:Bind Text}"
-                                Background="Transparent"
-                                PointerEntered="Bar_Entered"
-                                PointerExited="Bar_Exited"
-                                Tag="{x:Bind Text}">
-                                <Border
-                                    Height="{x:Bind Height}"
-                                    Margin="1.5,0"
-                                    VerticalAlignment="Bottom"
-                                    Background="{ThemeResource AccentFillColorDefaultBrush}"
-                                    CornerRadius="3,3,0,0"
-                                    Opacity="{x:Bind Opacity}" />
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsRepeater.ItemTemplate>
-                </ItemsRepeater>
-                <Line
-                    Grid.Row="1"
-                    Grid.Column="1"
-                    Margin="{x:Bind ViewModel.AverageMargin, Mode=OneWay}"
-                    VerticalAlignment="Bottom"
-                    IsHitTestVisible="False"
-                    Stretch="Fill"
-                    Stroke="{ThemeResource AccentFillColorDefaultBrush}"
-                    StrokeDashArray="4,3"
-                    StrokeThickness="1"
-                    Visibility="{x:Bind ViewModel.HasAverage, Mode=OneWay}"
-                    X2="1" />
-                <TextBlock Grid.Row="2" Grid.Column="1" Margin="0,6,0,0" Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.FirstDay, Mode=OneWay}" />
-                <TextBlock Grid.Row="2" Grid.Column="1" Margin="0,6,0,0" HorizontalAlignment="Right" Style="{StaticResource TileLabelStyle}" Text="今天" />
-            </Grid>
-
-            <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="最近记录" />
-            <TextBlock
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="还没有记录。用启动器启动游戏后会自动记录，也可以从右上角的菜单导入 Starward 的历史时长。"
-                TextWrapping="Wrap"
-                Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}" />
-            <Grid Style="{StaticResource TileGridStyle}" Visibility="{x:Bind Not(ViewModel.IsEmpty), Mode=OneWay}">
-                <ItemsRepeater ItemsSource="{x:Bind ViewModel.Recent, Mode=OneWay}">
-                    <ItemsRepeater.ItemTemplate>
-                        <DataTemplate x:DataType="vm:PlaySessionRow">
-                            <Grid
-                                Padding="16,10"
-                                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-                                BorderThickness="{x:Bind Line}"
-                                ColumnSpacing="16">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition />
-                                    <ColumnDefinition Width="56" />
-                                    <ColumnDefinition Width="130" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock VerticalAlignment="Center" Text="{x:Bind Time}" />
-                                <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource TileLabelStyle}" Text="{x:Bind Region}" />
-                                <StackPanel Grid.Column="2" HorizontalAlignment="Right" Spacing="3">
-                                    <TextBlock HorizontalAlignment="Right" Text="{x:Bind Duration}" />
-                                    <Rectangle
-                                        Width="{x:Bind BarWidth}"
-                                        Height="2"
-                                        HorizontalAlignment="Right"
-                                        Fill="{ThemeResource AccentFillColorDefaultBrush}"
-                                        Opacity="0.5"
-                                        RadiusX="1"
-                                        RadiusY="1" />
-                                </StackPanel>
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsRepeater.ItemTemplate>
-                </ItemsRepeater>
-            </Grid>
+            <StackPanel Padding="16,14" Style="{StaticResource TileStyle}">
+                <Grid Margin="0,0,0,12">
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="近一年" />
+                    <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal" Spacing="3">
+                        <TextBlock Style="{StaticResource TileLabelStyle}" Text="少" />
+                        <Rectangle Width="9" Height="9" Style="{StaticResource HeatEmptyStyle}" />
+                        <Rectangle Width="9" Height="9" Opacity="0.25" Style="{StaticResource HeatStyle}" />
+                        <Rectangle Width="9" Height="9" Opacity="0.5" Style="{StaticResource HeatStyle}" />
+                        <Rectangle Width="9" Height="9" Opacity="0.75" Style="{StaticResource HeatStyle}" />
+                        <Rectangle Width="9" Height="9" Style="{StaticResource HeatStyle}" />
+                        <TextBlock Style="{StaticResource TileLabelStyle}" Text="多" />
+                    </StackPanel>
+                </Grid>
+                <local:CalendarHeatmap AutomationProperties.Name="近一年每天的时长" Days="{x:Bind ViewModel.Heat, Mode=OneWay}" />
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </Page>

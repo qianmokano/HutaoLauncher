@@ -7,22 +7,48 @@ public sealed record PlayDay(DateOnly Date, TimeSpan Duration);
 /// <param name="Daily">最近 30 天，从早到晚，没有游戏的日期为 0。</param>
 public sealed record PlaySummary(TimeSpan Today, TimeSpan Last7Days, TimeSpan Last30Days, TimeSpan Total, IReadOnlyList<PlayDay> Daily);
 
+/// <param name="Sessions">启动次数。</param>
+/// <param name="AverageDay">玩过的日子里平均每天的时长。</param>
+/// <param name="LongestSession">没有记录时为 null，下同。</param>
+public sealed record PlayRecords(TimeSpan Total, int Sessions, int PlayedDays, TimeSpan AverageDay, PlayStreak? LongestStreak,
+    PlaySession? LongestSession, PlayDay? LongestDay, PlaySession? Last);
+
+/// <summary>连续每天都玩的一段日期，包含首尾。</summary>
+public sealed record PlayStreak(DateOnly Start, DateOnly End)
+{
+    public int Days => End.DayNumber - Start.DayNumber + 1;
+}
+
+public enum PlayRange { Days15, Weeks12, Months12 }
+
+/// <summary>柱状图的一根，日期包含首尾。</summary>
+public sealed record PlayBucket(DateOnly Start, DateOnly End, TimeSpan Duration);
+
 public static class PlayTimeStats
 {
     public const int ChartDays = 30;
 
     public static PlaySummary Summarize(IEnumerable<PlaySession> sessions, DateTimeOffset now, TimeZoneInfo? zone = null)
     {
+        var byDay = ByDay(sessions, zone);
+        var today = DateOf(now, zone);
+        var daily = Enumerable.Range(0, ChartDays)
+            .Select(x => today.AddDays(x - ChartDays + 1))
+            .Select(x => new PlayDay(x, byDay.GetValueOrDefault(x)))
+            .ToList();
+        return new PlaySummary(daily[^1].Duration, Sum(daily.TakeLast(7)), Sum(daily), Sum(byDay.Values), daily);
+    }
+
+    /// <summary>每天的时长，只包含玩过的日期。重叠的会话只算一次，跨零点的会话按本地日期拆开。</summary>
+    public static SortedDictionary<DateOnly, TimeSpan> ByDay(IEnumerable<PlaySession> sessions, TimeZoneInfo? zone = null)
+    {
         zone ??= TimeZoneInfo.Local;
-        var byDay = new Dictionary<DateOnly, TimeSpan>();
-        var total = TimeSpan.Zero;
+        var byDay = new SortedDictionary<DateOnly, TimeSpan>();
         foreach (var (start, end) in Merge(sessions))
         {
-            total += end - start;
-            // 跨零点的会话按本地日期拆开
             for (var from = start; from < end;)
             {
-                var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(from, zone).DateTime);
+                var day = DateOf(from, zone);
                 var midnight = day.AddDays(1).ToDateTime(TimeOnly.MinValue);
                 var next = new DateTimeOffset(midnight, zone.GetUtcOffset(midnight));
                 var to = next < end ? next : end;
@@ -30,14 +56,41 @@ public static class PlayTimeStats
                 from = to;
             }
         }
-
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
-        var daily = Enumerable.Range(0, ChartDays)
-            .Select(x => today.AddDays(x - ChartDays + 1))
-            .Select(x => new PlayDay(x, byDay.GetValueOrDefault(x)))
-            .ToList();
-        return new PlaySummary(daily[^1].Duration, Sum(daily.TakeLast(7)), Sum(daily), total, daily);
+        return byDay;
     }
+
+    public static PlayRecords Records(IReadOnlyCollection<PlaySession> sessions, SortedDictionary<DateOnly, TimeSpan> byDay)
+    {
+        var total = Sum(byDay.Values);
+        PlayStreak? longest = null, current = null;
+        foreach (var day in byDay.Keys)
+        {
+            current = current is not null && current.End.AddDays(1) == day ? current with { End = day } : new PlayStreak(day, day);
+            if (longest is null || current.Days > longest.Days)
+                longest = current;
+        }
+        return new PlayRecords(total, sessions.Count, byDay.Count, byDay.Count == 0 ? TimeSpan.Zero : total / byDay.Count, longest,
+            sessions.MaxBy(x => x.Duration),
+            byDay.Count == 0 ? null : byDay.Select(x => new PlayDay(x.Key, x.Value)).MaxBy(x => x.Duration),
+            sessions.MaxBy(x => x.Start));
+    }
+
+    /// <summary>最近一段时间按天、周（周一开始）或月分组，从早到晚，最后一组包含今天。</summary>
+    public static List<PlayBucket> Group(SortedDictionary<DateOnly, TimeSpan> byDay, PlayRange range, DateOnly today)
+    {
+        var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        var month = new DateOnly(today.Year, today.Month, 1);
+        var periods = range switch
+        {
+            PlayRange.Days15 => Enumerable.Range(-14, 15).Select(x => (Start: today.AddDays(x), End: today.AddDays(x))),
+            PlayRange.Weeks12 => Enumerable.Range(-11, 12).Select(x => (Start: monday.AddDays(7 * x), End: monday.AddDays(7 * x + 6))),
+            _ => Enumerable.Range(-11, 12).Select(x => (Start: month.AddMonths(x), End: month.AddMonths(x + 1).AddDays(-1))),
+        };
+        return [.. periods.Select(p => new PlayBucket(p.Start, p.End, Sum(byDay.Where(x => x.Key >= p.Start && x.Key <= p.End).Select(x => x.Value))))];
+    }
+
+    public static DateOnly DateOf(DateTimeOffset time, TimeZoneInfo? zone = null)
+        => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time, zone ?? TimeZoneInfo.Local).DateTime);
 
     public static string Format(TimeSpan time) => time.TotalMinutes < 1
         ? time > TimeSpan.Zero ? "不到 1 分钟" : "0 分钟"
@@ -51,13 +104,15 @@ public static class PlayTimeStats
         : (time.TotalHours < 100 ? time.TotalHours.ToString("0.#", CultureInfo.InvariantCulture) : $"{(int)time.TotalHours}", "小时");
 
     /// <summary>图表纵轴的上限，单位小时。</summary>
-    public static int AxisHours(IEnumerable<PlayDay> days)
+    public static int AxisHours(IEnumerable<TimeSpan> values)
     {
-        var max = days.Max(x => x.Duration.TotalHours);
-        return new[] { 1, 2, 4, 6, 8, 12, 16 }.FirstOrDefault(x => x >= max, 24);
+        var max = values.Max().TotalHours;
+        return new[] { 1, 2, 4, 6, 8, 12, 16, 20, 30, 40, 60, 80, 120, 160, 200, 300, 400 }.FirstOrDefault(x => x >= max, 800);
     }
 
-    private static TimeSpan Sum(IEnumerable<PlayDay> days) => new(days.Sum(x => x.Duration.Ticks));
+    private static TimeSpan Sum(IEnumerable<PlayDay> days) => Sum(days.Select(x => x.Duration));
+
+    private static TimeSpan Sum(IEnumerable<TimeSpan> values) => new(values.Sum(x => x.Ticks));
 
     /// <summary>合并重叠的区间，避免同一段时间计算两次。</summary>
     private static List<(DateTimeOffset Start, DateTimeOffset End)> Merge(IEnumerable<PlaySession> sessions)

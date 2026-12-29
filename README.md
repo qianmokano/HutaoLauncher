@@ -5,7 +5,7 @@
 - 解锁 60 帧上限，运行中可实时调整
 - 启动 BetterGI 并自动开始识别（`BetterGI.exe start`）
 - 记录和统计游戏时长，可以导入 Starward 的历史时长
-- 同步祈愿记录，统计保底，支持 [UIGF v4](https://uigf.org) 导入和导出
+- 同步祈愿记录，统计保底和 UP，支持 [UIGF v4](https://uigf.org) 导入和导出
 - 查看实时便笺、米游社签到（只支持国服，用米游社 App 扫码登录）
 - 启动页概览今日时长、树脂和已垫抽数（只读本地数据，不联网）
 
@@ -27,6 +27,7 @@
 |---|---|
 | `settings.json` | 设置 |
 | `data.db` | 时长、祈愿记录、米游社账号和上次查询的便笺（SQLite） |
+| `icons` | 角色和武器头像，从米哈游官方地址下载后缓存，可以随时删除 |
 | `error.log` | 程序异常，不含登录凭据 |
 
 - 米游社凭据用 Windows DPAPI 加密，只有当前 Windows 用户能解开，而且只会发送给米哈游的域名。在“便笺”页退出账号会删除凭据。
@@ -73,6 +74,10 @@ tools/sync-upstream.sh 7.4   # 参数是上游已适配的游戏版本
 ## 米游社接口失效时
 
 版本号、salt 和活动 ID 都在 `src/HutaoLauncher.Core/Miyoushe/MiyousheProtocol.cs`，可以对照其中注明的项目更新。
+
+## 有新的常驻五星角色时
+
+抽卡页的“up!”标记靠常驻角色名单判断。官方把新角色加入常驻后，需要在 `src/HutaoLauncher.Core/Gacha/GachaUp.cs` 补上，否则会被误标为 UP。
 
 ## 许可证
 

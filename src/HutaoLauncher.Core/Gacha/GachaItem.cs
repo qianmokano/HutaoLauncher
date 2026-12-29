@@ -24,6 +24,9 @@ public static class GachaPools
         _ => 90,
     };
 
+    /// <summary>从第几抽起算出金偏晚。官方没有公布概率从哪一抽开始提高，这是玩家统计的经验值。</summary>
+    public static int SoftPityOf(int pool) => pool == 302 ? 63 : 74;
+
     public static string NameOf(int pool) => pool switch
     {
         301 => "角色活动祈愿",

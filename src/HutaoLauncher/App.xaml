@@ -7,6 +7,32 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="Star5Brush" Color="#A86500" />
+                    <SolidColorBrush x:Key="Star4Brush" Color="#9440B0" />
+                    <SolidColorBrush x:Key="Star3Brush" Color="#2F78B8" />
+                    <SolidColorBrush x:Key="StarAverageBrush" Color="#1F7D55" />
+                    <SolidColorBrush x:Key="PityEarlyBrush" Color="#6100C46A" />
+                    <SolidColorBrush x:Key="PityLateBrush" Color="#61C83C23" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="Star5Brush" Color="#FFA500" />
+                    <SolidColorBrush x:Key="Star4Brush" Color="#D383E8" />
+                    <SolidColorBrush x:Key="Star3Brush" Color="#5EAAED" />
+                    <SolidColorBrush x:Key="StarAverageBrush" Color="#4FBD8B" />
+                    <SolidColorBrush x:Key="PityEarlyBrush" Color="#6100C46A" />
+                    <SolidColorBrush x:Key="PityLateBrush" Color="#61C83C23" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="Star5Brush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="Star4Brush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="Star3Brush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="StarAverageBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="PityEarlyBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="PityLateBrush" Color="Transparent" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
             <x:Double x:Key="SettingsCardSpacing">8</x:Double>
             <CornerRadius x:Key="TileCornerRadius">8</CornerRadius>
 
@@ -42,22 +68,35 @@
                 <Setter Property="LineHeight" Value="28" />
             </Style>
 
-            <!-- 抽卡：红绿表示出金早晚，不跟随主题色 -->
-            <Style x:Key="PullsStyle" BasedOn="{StaticResource BodyStrongTextBlockStyle}" TargetType="TextBlock" />
-            <Style x:Key="PullsEarlyStyle" BasedOn="{StaticResource PullsStyle}" TargetType="TextBlock">
-                <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+            <Style x:Key="SegmentStyle" BasedOn="{StaticResource DefaultToggleButtonStyle}" TargetType="ToggleButton">
+                <Setter Property="Padding" Value="10,4" />
+                <Setter Property="FontSize" Value="12" />
             </Style>
-            <Style x:Key="PullsLateStyle" BasedOn="{StaticResource PullsStyle}" TargetType="TextBlock">
-                <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+            <Style x:Key="HeatStyle" TargetType="Rectangle">
+                <Setter Property="Fill" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                <Setter Property="RadiusX" Value="2" />
+                <Setter Property="RadiusY" Value="2" />
             </Style>
-            <Style x:Key="PullsBarStyle" TargetType="Rectangle">
-                <Setter Property="Fill" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+            <Style x:Key="HeatEmptyStyle" TargetType="Rectangle">
+                <Setter Property="Fill" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+                <Setter Property="RadiusX" Value="2" />
+                <Setter Property="RadiusY" Value="2" />
             </Style>
-            <Style x:Key="PullsBarEarlyStyle" TargetType="Rectangle">
-                <Setter Property="Fill" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+
+            <!-- 抽卡：星级和出金早晚的颜色有含义，不跟随主题色 -->
+            <Style x:Key="GachaTextStyle" BasedOn="{StaticResource BodyTextBlockStyle}" TargetType="TextBlock">
+                <Setter Property="TextWrapping" Value="NoWrap" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                <Setter Property="VerticalAlignment" Value="Center" />
             </Style>
-            <Style x:Key="PullsBarLateStyle" TargetType="Rectangle">
-                <Setter Property="Fill" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+            <Style x:Key="GachaActiveTextStyle" BasedOn="{StaticResource GachaTextStyle}" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource Star5Brush}" />
+            </Style>
+            <Style x:Key="PityEarlyStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource PityEarlyBrush}" />
+            </Style>
+            <Style x:Key="PityLateStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource PityLateBrush}" />
             </Style>
         </ResourceDictionary>
     </Application.Resources>

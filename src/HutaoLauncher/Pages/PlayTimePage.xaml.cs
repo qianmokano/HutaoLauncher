@@ -2,7 +2,7 @@ using HutaoLauncher.Core.PlayTime;
 using HutaoLauncher.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Navigation;
 using Microsoft.Windows.Storage.Pickers;
 
@@ -18,11 +18,15 @@ public sealed partial class PlayTimePage : Page
 
     private void Message_Close(InfoBar sender, object args) => ViewModel.ClearMessage();
 
-    private void Bar_Entered(object sender, PointerRoutedEventArgs e) => ChartText.Text = (string)((FrameworkElement)sender).Tag;
+    private void Range_Click(object sender, RoutedEventArgs e)
+    {
+        var button = (ToggleButton)sender;
+        ViewModel.Range = (PlayRange)int.Parse((string)button.Tag);
+        // 点击已选中的一项时会被取消选中，需要恢复
+        button.IsChecked = true;
+    }
 
-    private void Bar_Exited(object sender, PointerRoutedEventArgs e) => ChartText.Text = ViewModel.ChartHint;
-
-    private Visibility Not(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
+    private bool? IsRange(PlayRange range, double index) => (int)range == index;
 
     private async void Import_Click(object sender, RoutedEventArgs e)
     {

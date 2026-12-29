@@ -41,7 +41,8 @@ public partial class App : Application
 
         ViewModel = new MainViewModel();
         var gacha = new GachaStore(Database);
-        Gacha = new GachaViewModel(gacha, new GachaClient(Http, gacha));
+        var client = new GachaClient(Http, gacha);
+        Gacha = new GachaViewModel(gacha, client, new GachaIcons(Http, gacha, client, GachaIcons.DefaultFolder));
         var miyoushe = new MiyousheService(Http, new AccountStore(Database));
         Note = new NoteViewModel(miyoushe);
         Home = new HomeViewModel(PlayTime, gacha, miyoushe);

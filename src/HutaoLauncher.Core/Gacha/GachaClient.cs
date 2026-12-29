@@ -12,7 +12,7 @@ public sealed class GachaClient(HttpClient http, GachaStore store)
 
     private sealed record Result(List<Entry> List);
 
-    private sealed record MetaEntry(string Id, string Name, int Level);
+    private sealed record MetaEntry(string Id, string Name, int Level, string? Icon);
 
     private sealed record MetaResult(List<MetaEntry> AllAvatar, List<MetaEntry> AllWeapon);
 
@@ -91,18 +91,23 @@ public sealed class GachaClient(HttpClient http, GachaStore store)
             return metadata;
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, "https://api-takumi.mihoyo.com/event/platsimulator/config?gids=2&game=hk4e");
-            var result = await MihoyoApi.SendAsync<MetaResult>(http, request, ct).ConfigureAwait(false);
-            store.SaveMetadata(
-            [
-                .. result.AllAvatar.Select(x => new GachaMetaItem(x.Id, x.Name, "角色", x.Level)),
-                .. result.AllWeapon.Select(x => new GachaMetaItem(x.Id, x.Name, "武器", x.Level)),
-            ]);
-            return store.LoadMetadata();
+            return await UpdateMetadataAsync(ct).ConfigureAwait(false);
         }
         catch (ApiException)
         {
             return metadata;
         }
+    }
+
+    internal async Task<GachaMetadata> UpdateMetadataAsync(CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api-takumi.mihoyo.com/event/platsimulator/config?gids=2&game=hk4e");
+        var result = await MihoyoApi.SendAsync<MetaResult>(http, request, ct).ConfigureAwait(false);
+        store.SaveMetadata(
+        [
+            .. result.AllAvatar.Select(x => new GachaMetaItem(x.Id, x.Name, "角色", x.Level, x.Icon ?? "")),
+            .. result.AllWeapon.Select(x => new GachaMetaItem(x.Id, x.Name, "武器", x.Level, x.Icon ?? "")),
+        ]);
+        return store.LoadMetadata();
     }
 }

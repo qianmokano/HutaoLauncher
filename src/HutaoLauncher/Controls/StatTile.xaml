@@ -6,7 +6,7 @@
     VerticalAlignment="Stretch">
     <StackPanel Style="{StaticResource TileStyle}">
         <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind Label, Mode=OneWay}" />
-        <TextBlock Style="{StaticResource TileValueStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
+        <TextBlock FontSize="{x:Bind ValueSize, Mode=OneWay}" Style="{StaticResource TileValueStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
             <Run Text="{x:Bind Value, Mode=OneWay}" /><Run FontSize="13" Text=" " /><Run
                 FontSize="13"
                 FontWeight="Normal"
