@@ -231,7 +231,40 @@ public sealed class GachaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("v2.2", "100000001", "", "2026-12-29 10:00:00")]
+    [InlineData("v2.3", "600000001", "", "2026-12-29 10:00:00")]
+    [InlineData("v2.4", "600000001", "\"region_time_zone\":-5,", "2026-12-29 10:00:00")]
+    [InlineData("v3.0", "600000001", "\"region_time_zone\":8,", "2026-12-28 21:00:00")]
+    [InlineData("v3.0", "700000001", "\"region_time_zone\":\"8\",", "2026-12-29 03:00:00")]
+    public void Uigf_reads_legacy_versions(string version, string uid, string zone, string expected)
+    {
+        var content = Uigf.Parse($$"""
+            {"info":{"uid":"{{uid}}","lang":"zh-cn",{{zone}}"export_time":"2026-12-29 12:00:00","export_app":"x","export_app_version":"1","uigf_version":"{{version}}"},
+             "list":[{"uigf_gacha_type":"301","gacha_type":"400","item_id":"","count":"1","time":"2026-12-29 10:00:00","name":"神里绫华","item_type":"角色","rank_type":"5","id":"1000000000000000001"}]}
+            """);
+        Assert.False(content.HasOtherGames);
+        Assert.Equal(new GachaItem(uid, 1000000000000000001, 400, "", "神里绫华", "角色", 5, expected), Assert.Single(content.Items));
+    }
+
+    [Fact]
+    public async Task Uigf_legacy_records_can_be_exported_as_v4()
+    {
+        var content = Uigf.Parse("""
+            {"info":{"uid":"100000001","uigf_version":"v2.0"},
+             "list":[{"gacha_type":"301","item_id":"","time":"2026-12-29 10:00:00","name":"神里绫华","item_type":"角色","rank_type":"5","id":"1000000000000000001"}]}
+            """);
+        var items = (await Client.TryLoadMetadataAsync(content.Items)).Complete(content.Items);
+        Assert.Equal("10000002", Assert.Single(items).ItemId);
+        Assert.Equal(items, Uigf.Parse(Uigf.Export("100000001", items, "0.3.0", DateTimeOffset.Now)).Items);
+    }
+
+    [Theory]
     [InlineData("not json")]
+    [InlineData("null")]
+    [InlineData("""{"info":{"srgf_version":"v1.0","uid":"100000001"},"list":[{"id":"1"}]}""")]
+    [InlineData("""{"info":{"uid":"100000001","uigf_version":"v1.0"},"list":[]}""")]
+    [InlineData("""{"info":{"uigf_version":"v3.0"},"list":[{"gacha_type":"301","item_id":"1","time":"2026-12-29 10:00:00","id":"1"}]}""")]
+    [InlineData("""{"info":{"uid":"100000001","uigf_version":"v3.0"},"list":[{"gacha_type":"301","item_id":"1","time":"2026-12-29 10:00:00","id":""}]}""")]
     [InlineData("""{"info":{"uigf_version":"v3.0"},"list":[]}""")]
     [InlineData("""{"info":{"version":"v4.0"},"hk4e":[]}""")]
     [InlineData("""{"info":{"version":"v4.0"},"hk4e":[{"uid":"100000001","timezone":8,"list":[{"gacha_type":"999","item_id":"1","time":"2026-12-29 10:00:00","id":"1"}]}]}""")]

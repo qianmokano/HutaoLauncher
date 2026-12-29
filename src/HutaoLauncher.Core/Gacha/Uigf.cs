@@ -9,7 +9,10 @@ namespace HutaoLauncher.Core.Gacha;
 /// <param name="HasOtherGames">文件里还有其他游戏或千星奇域的记录，没有读取。</param>
 public sealed record UigfContent(IReadOnlyList<GachaItem> Items, bool HasOtherGames);
 
-/// <summary>统一可交换抽卡记录标准 v4，见 https://uigf.org/zh/standards/uigf.html 。只处理原神（hk4e）。</summary>
+/// <summary>
+/// 统一可交换抽卡记录标准，只处理原神。导出 v4（https://uigf.org/zh/standards/uigf.html ），
+/// 导入还支持 v2 和 v3（https://uigf.org/zh/standards/uigf-legacy-v3.0.html ）。
+/// </summary>
 public static class Uigf
 {
     private const string Version = "v4.2";
@@ -17,6 +20,7 @@ public static class Uigf
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        NumberHandling = JsonNumberHandling.AllowReadingFromString,
         Converters = { new FlexibleStringConverter() },
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
@@ -31,6 +35,12 @@ public static class Uigf
 
     private sealed record Info(string? ExportTimestamp, string? ExportApp, string? ExportAppVersion, string? Version);
 
+    /// <summary>v2 和 v3：一个文件只有一个账号，账号信息在 info 里。</summary>
+    private sealed record LegacyDocument(LegacyInfo? Info, List<Entry>? List);
+
+    /// <param name="RegionTimeZone">v2.4 才加入；没有时按 UID 所在的服务器算。</param>
+    private sealed record LegacyInfo(string? Uid, string? UigfVersion, int? RegionTimeZone);
+
     private sealed record Account(string? Uid, int Timezone, string? Lang, List<Entry>? List);
 
     private sealed record Entry(string? UigfGachaType, string? GachaType, string? ItemId, string? Count, string? Time,
@@ -39,17 +49,11 @@ public static class Uigf
     /// <summary>读取并校验整个文件，有任何一条无效就拒绝，不会导入一半。</summary>
     public static UigfContent Parse(string json)
     {
-        Document? document;
-        try
-        {
-            document = JsonSerializer.Deserialize<Document>(json, Options);
-        }
-        catch (JsonException)
-        {
-            throw new InvalidDataException("文件不是有效的 UIGF v4 格式。");
-        }
+        if (Read<LegacyDocument>(json) is { Info.UigfVersion: { } version } legacy)
+            return ParseLegacy(legacy, version);
+        var document = Read<Document>(json);
         if (document?.Info?.Version?.StartsWith("v4.", StringComparison.Ordinal) != true)
-            throw new InvalidDataException("只支持 UIGF v4 格式，请在原来的工具中重新导出为 v4。");
+            throw Unsupported();
 
         var items = (document.Genshin ?? []).SelectMany(ToItems).ToList();
         var others = document.Others?.Values.Any(x => x.ValueKind == JsonValueKind.Array && x.GetArrayLength() > 0) == true;
@@ -57,6 +61,32 @@ public static class Uigf
             throw new InvalidDataException("文件里没有原神的抽卡记录。");
         return new UigfContent(items, others);
     }
+
+    private static UigfContent ParseLegacy(LegacyDocument document, string version)
+    {
+        if (!version.StartsWith("v2.", StringComparison.Ordinal) && !version.StartsWith("v3.", StringComparison.Ordinal))
+            throw Unsupported();
+        var uid = document.Info!.Uid ?? "";
+        var zone = document.Info.RegionTimeZone ?? (uid.Length > 0 ? GachaTime.ZoneOf(uid) : 0);
+        var items = ToItems(new Account(uid, zone, null, document.List)).ToList();
+        if (items.Count == 0)
+            throw new InvalidDataException("文件里没有原神的抽卡记录。");
+        return new UigfContent(items, HasOtherGames: false);
+    }
+
+    private static T? Read<T>(string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<T>(json, Options);
+        }
+        catch (JsonException)
+        {
+            throw new InvalidDataException("文件不是有效的 UIGF 格式。");
+        }
+    }
+
+    private static InvalidDataException Unsupported() => new("只支持 UIGF v2、v3 和 v4 格式的原神抽卡记录。");
 
     private static IEnumerable<GachaItem> ToItems(Account account)
     {

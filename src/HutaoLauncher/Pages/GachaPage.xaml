@@ -48,7 +48,7 @@
                         <MenuFlyout Placement="BottomEdgeAlignedRight">
                             <MenuFlyoutItem Click="FullSync_Click" Text="全部更新" ToolTipService.ToolTip="重新读取官方能查到的全部记录，用于补上遗漏" />
                             <MenuFlyoutSeparator />
-                            <MenuFlyoutItem Click="Import_Click" Text="导入 UIGF v4 文件" />
+                            <MenuFlyoutItem Click="Import_Click" Text="导入 UIGF 文件" />
                             <MenuFlyoutItem Click="Export_Click" IsEnabled="{x:Bind ViewModel.HasUid, Mode=OneWay}" Text="导出 UIGF v4 文件" />
                             <MenuFlyoutItem Click="Uigf_Click" Text="了解 UIGF 格式" />
                         </MenuFlyout>
