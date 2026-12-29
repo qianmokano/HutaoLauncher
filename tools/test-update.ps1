@@ -22,7 +22,9 @@ function Test-Update($name, [bool]$broken) {
     # The same failure as a publish that misses the compiled XAML
     if ($broken) { Set-Content "$new\HutaoLauncher.pri" 'broken' }
 
-    $updater = Start-Process "$new\HutaoLauncher.exe" '--apply-update 0' -WorkingDirectory $new -PassThru
+    # Stands in for the old launcher, which is still closing when the updater starts
+    $old = Start-Process powershell.exe '-NoProfile -Command Start-Sleep 5' -WindowStyle Hidden -PassThru
+    $updater = Start-Process "$new\HutaoLauncher.exe" "--apply-update $($old.Id)" -WorkingDirectory $new -PassThru
     if (-not $updater.WaitForExit(180000)) { throw "${name}: updater did not exit" }
     Start-Sleep 3
     $running = @(Get-Process HutaoLauncher -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$target\HutaoLauncher.exe" })
