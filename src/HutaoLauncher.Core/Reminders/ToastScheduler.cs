@@ -29,6 +29,8 @@ public sealed class ToastScheduler(string appId, string iconPath)
             var notifier = ToastNotificationManager.CreateToastNotifier(appId);
             foreach (var old in notifier.GetScheduledToastNotifications())
                 notifier.RemoveFromSchedule(old);
+            if (reminders.Count > 0 && !IsKnown(notifier))
+                Introduce(notifier);
             foreach (var x in reminders)
             {
                 if (x.At > DateTimeOffset.Now + MinDelay)
@@ -44,15 +46,32 @@ public sealed class ToastScheduler(string appId, string iconPath)
     /// <summary>用户在 Windows 设置里关闭了通知；系统无法判断时返回 false。</summary>
     public bool IsBlocked()
     {
+        var notifier = ToastNotificationManager.CreateToastNotifier(appId);
+        return IsKnown(notifier) && notifier.Setting != NotificationSetting.Enabled;
+    }
+
+    /// <summary>从没发过通知的程序，查询设置时会报“找不到元素”。</summary>
+    private static bool IsKnown(ToastNotifier notifier)
+    {
         try
         {
-            return ToastNotificationManager.CreateToastNotifier(appId).Setting != NotificationSetting.Enabled;
+            _ = notifier.Setting;
+            return true;
         }
         catch (Exception e) when (e is COMException or UnauthorizedAccessException)
         {
-            // 从没发过通知的程序查询时会报“找不到元素”
             return false;
         }
+    }
+
+    /// <summary>
+    /// 发一条不弹出的通知再删掉。没有发过通知的程序，定时通知到时间会被系统直接丢弃，而且没有任何错误。
+    /// </summary>
+    private void Introduce(ToastNotifier notifier)
+    {
+        const string tag = "introduce";
+        notifier.Show(new ToastNotification(ToXml(new Reminder(tag, "HutaoLauncher", "", default))) { Tag = tag, Group = tag, SuppressPopup = true });
+        ToastNotificationManager.History.Remove(tag, tag, appId);
     }
 
     private void Register()
