@@ -12,7 +12,8 @@ internal sealed class PlayTimeRecorder(PlayTimeStore store, LauncherSettings set
     public required Action<string> Warn { get; init; }
 
     /// <summary>记录到游戏退出或取消为止，不会抛出异常。运行中可以随时开关。</summary>
-    public async Task RunAsync(string biz, Process process, CancellationToken ct)
+    /// <param name="exit">游戏退出时完成，与调用方共用。</param>
+    public async Task RunAsync(string biz, Process process, Task exit, CancellationToken ct)
     {
         DateTimeOffset start;
         try
@@ -25,7 +26,6 @@ internal sealed class PlayTimeRecorder(PlayTimeStore store, LauncherSettings set
             return;
         }
 
-        var exit = process.WaitForExitAsync(ct);
         do
             Save();
         while (await Task.WhenAny(exit, Task.Delay(Interval, ct)) != exit && !ct.IsCancellationRequested);

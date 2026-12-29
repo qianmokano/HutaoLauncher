@@ -29,9 +29,11 @@ public sealed class GameSession(FpsUnlocker unlocker, LauncherSettings settings,
         StageChanged?.Invoke(LaunchStage.Starting);
         var running = FindRunningGame();
         using var process = running ?? StartGame(game);
+        // 只能登记一次：两个线程同时调用 WaitForExitAsync 时，其中一个可能永远等不到游戏退出
+        var exit = process.WaitForExitAsync(ct);
 
         // 已在运行的可能不是界面选中的客户端，按实际路径识别，避免记到别的区服
-        var recording = RecordAsync(running is null ? game : GameInstall.FromProcess(running.Id), process, ct);
+        var recording = RecordAsync(running is null ? game : GameInstall.FromProcess(running.Id), process, exit, ct);
 
         try
         {
@@ -45,7 +47,6 @@ public sealed class GameSession(FpsUnlocker unlocker, LauncherSettings settings,
             if (!process.HasExited)
                 StageChanged?.Invoke(LaunchStage.Running);
 
-            var exit = process.WaitForExitAsync(ct);
             while (await Task.WhenAny(exit, Task.Delay(PollInterval, ct)) != exit)
                 await UnlockIfTurnedOnAsync(process, ct);
             await exit;
@@ -58,7 +59,7 @@ public sealed class GameSession(FpsUnlocker unlocker, LauncherSettings settings,
         }
     }
 
-    private Task RecordAsync(GameInstall? game, Process process, CancellationToken ct)
+    private Task RecordAsync(GameInstall? game, Process process, Task exit, CancellationToken ct)
     {
         if (playTime is null)
             return Task.CompletedTask;
@@ -69,7 +70,7 @@ public sealed class GameSession(FpsUnlocker unlocker, LauncherSettings settings,
             return Task.CompletedTask;
         }
         var recorder = new PlayTimeRecorder(playTime, settings) { Warn = x => Warning?.Invoke(x) };
-        return Task.Run(() => recorder.RunAsync(game.GameBiz, process, ct), CancellationToken.None);
+        return Task.Run(() => recorder.RunAsync(game.GameBiz, process, exit, ct), CancellationToken.None);
     }
 
     /// <summary>游戏运行中才打开解锁开关时，补做附加。</summary>
