@@ -19,7 +19,11 @@ tools/build.ps1 -Test      # 编译上游组件并运行测试
 tools/build.ps1 -Publish   # 输出到 artifacts/publish/HutaoLauncher
 ```
 
-端到端测试使用 `tests/FakeGame` 里的假游戏，不会启动真游戏。它需要管理员权限和已登录的桌面，在 SSH 会话里会因为窗口不可见而超时。
+端到端测试使用 `tests/FakeGame` 里的假游戏，不会启动真游戏。它需要管理员权限和已登录的桌面，在 SSH 会话里会因为窗口不可见而超时。通过 SSH 测试时改用下面的脚本，它会在已登录的桌面会话里运行：
+
+```powershell
+tools/test-interactive.ps1
+```
 
 ## 结构
 
