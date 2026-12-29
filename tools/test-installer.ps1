@@ -12,16 +12,54 @@ $shortcut = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\HutaoLaunche
 $log = Join-Path $root 'artifacts\setup.log'
 
 if (-not (Test-Path $setup)) { throw 'Run tools/build.ps1 -Publish -Installer first' }
-if ((Test-Path $target) -or (Test-Path $key)) { throw 'HutaoLauncher is already installed on this computer' }
+if ((Test-Path $target) -or (Test-Path 'D:\HutaoLauncher') -or (Test-Path $key)) { throw 'HutaoLauncher is already installed on this computer' }
 if (Get-Process HutaoLauncher -ErrorAction SilentlyContinue) { throw 'Close HutaoLauncher first' }
 
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+$theme = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+$oldTheme = (Get-ItemProperty $theme -ErrorAction SilentlyContinue).AppsUseLightTheme
+
 function Assert($condition, $message) { if (-not $condition) { throw $message } }
-function Invoke-Setup($path) {
-    $process = Start-Process $path '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"" -PassThru
+function Invoke-Setup($path, $folder = $target) {
+    $process = Start-Process $path '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"", "/DIR=`"$folder`"" -PassThru
     # Reading the handle keeps the exit code available
     $null = $process.Handle
     if (-not $process.WaitForExit(300000)) { throw "$path did not exit" }
     $process.ExitCode
+}
+function Open-Setup($arguments) {
+    $process = Start-Process $setup $arguments -PassThru
+    for ($i = 0; $i -lt 60 -and -not (Get-Element $process 'PrimaryButton'); $i++) { Start-Sleep -Milliseconds 500 }
+    Assert (Get-Element $process 'PrimaryButton') 'window did not open'
+    $process
+}
+function Get-Element($process, $id) {
+    $process.Refresh()
+    if ($process.HasExited -or $process.MainWindowHandle -eq 0) { return }
+    $condition = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::AutomationIdProperty), $id
+    [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle).FindFirst('Descendants', $condition)
+}
+function Invoke-Button($process) {
+    (Get-Element $process 'PrimaryButton').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+function Wait-Done($process, $name) {
+    Start-Sleep 1
+    # The button is hidden while files are copied
+    for ($i = 0; $i -lt 180; $i++) {
+        $button = Get-Element $process 'PrimaryButton'
+        if ($button -and -not $button.Current.IsOffscreen) { break }
+        Start-Sleep 1
+    }
+    $problem = Get-Element $process 'ErrorText'
+    if ($problem -and $problem.Current.Name) { throw "${name}: $($problem.Current.Name)" }
+    Assert ($i -lt 180) "${name}: did not finish"
+}
+function Save-Screen($name) {
+    $size = [Windows.Forms.Screen]::PrimaryScreen.Bounds.Size
+    $image = New-Object Drawing.Bitmap $size.Width, $size.Height
+    $graphics = [Drawing.Graphics]::FromImage($image)
+    $graphics.CopyFromScreen(0, 0, 0, 0, $size)
+    $image.Save("$root\artifacts\$name.png")
 }
 function Stop-Launcher {
     $running = @(Get-Process HutaoLauncher -ErrorAction SilentlyContinue)
@@ -100,11 +138,78 @@ try {
     for ($i = 0; $i -lt 60 -and (Test-Path $target); $i++) { Start-Sleep 1 }
     Assert (-not (Test-Path $target)) 'clean: folder is left'
     Write-Host 'uninstall: passed'
+
+    # The window: installs to drive D when there is one, and locks the folder down
+    $drive = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='D:'"
+    $first = if ($drive.DriveType -eq 3 -and $drive.FileSystem -eq 'NTFS') { 'D:\HutaoLauncher' } else { $target }
+    # Start-Process does not accept empty arguments
+    $ui = Open-Setup '/UI'
+    Assert ((Get-Element $ui 'PathText').Current.Name -eq $first) 'window: wrong default location'
+    Save-Screen 'setup-1-options'
+    Invoke-Button $ui
+    Start-Sleep -Milliseconds 2500
+    Save-Screen 'setup-2-progress'
+    Wait-Done $ui 'window'
+    Save-Screen 'setup-3-done'
+    Assert ((Get-ItemProperty $key).InstallLocation.TrimEnd('\') -eq $first) 'window: installed somewhere else'
+    if ($first -ne $target) {
+        Assert (Get-Acl $first).AreAccessRulesProtected 'window: folder inherits permissions'
+        $write = [Security.AccessControl.FileSystemRights]'Write, Delete, ChangePermissions, TakeOwnership'
+        foreach ($item in $first, "$first\HutaoLauncher.exe") {
+            $open = (Get-Acl $item).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) |
+                Where-Object { $_.IdentityReference.Value -notin 'S-1-5-18', 'S-1-5-32-544' -and ($_.FileSystemRights -band $write) }
+            Assert (-not $open) "window: others can change $item"
+        }
+    }
+    # The button now opens the launcher
+    Invoke-Button $ui
+    Start-Sleep 8
+    Assert (@(Get-Process HutaoLauncher -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$first\HutaoLauncher.exe" }).Count -eq 1) 'window: launcher was not opened'
+    Write-Host 'window: passed'
+
+    # Another location: nothing is removed while the launcher is open, then the old one goes away
+    Set-ItemProperty $theme AppsUseLightTheme 0
+    $second = if ($first -ne $target) { $target } else { "$env:ProgramFiles\Test Folder\HutaoLauncher" }
+    $ui = Open-Setup "/DIR=`"$second`""
+    Invoke-Button $ui
+    Start-Sleep 5
+    Assert (Get-Element $ui 'ErrorText').Current.Name 'move: no error while the launcher is open'
+    Assert (Test-Path "$first\HutaoLauncher.exe") 'move: removed while the launcher is open'
+    Save-Screen 'setup-4-error-dark'
+    Stop-Launcher
+    Invoke-Button $ui
+    Wait-Done $ui 'move'
+    Save-Screen 'setup-5-moved-dark'
+    Assert (-not (Test-Path $first)) 'move: old folder is left'
+    Assert (Test-Path "$second\HutaoLauncher.exe") 'move: not installed'
+    Assert ((Get-ItemProperty $key).InstallLocation.TrimEnd('\') -eq $second) 'move: wrong location is registered'
+    $ui | Stop-Process
+    $null = Invoke-Setup "$second\unins000.exe"
+    for ($i = 0; $i -lt 60 -and (Test-Path $second); $i++) { Start-Sleep 1 }
+    Assert (-not (Test-Path $second)) 'move: uninstall left files'
+    Write-Host 'move: passed'
+
+    # Folders with other files are not touched
+    $taken = "$env:SystemDrive\setup-test\HutaoLauncher"
+    New-Item -ItemType Directory -Force $taken | Out-Null
+    Set-Content "$taken\user.txt" 'user'
+    $ui = Open-Setup "/DIR=$taken"
+    Assert (-not (Get-Element $ui 'PrimaryButton').Current.IsEnabled) 'taken: can be selected'
+    Save-Screen 'setup-6-taken-dark'
+    $ui | Stop-Process
+    Assert ((Invoke-Setup $setup $taken) -ne 0) 'taken: setup did not stop'
+    Assert (-not (Get-Acl $taken).AreAccessRulesProtected) 'taken: permissions were changed'
+    Assert ((Get-ChildItem $taken).Name -eq 'user.txt') 'taken: files were changed'
+    Remove-Item "$env:SystemDrive\setup-test" -Recurse
+    Write-Host 'taken: passed'
 }
 catch {
     if (Test-Path $log) { Get-Content $log -Tail 40 }
     throw
 }
 finally {
+    Get-Process 'HutaoLauncher-*-Setup' -ErrorAction SilentlyContinue | Stop-Process -Force
+    if ($null -ne $oldTheme) { Set-ItemProperty $theme AppsUseLightTheme $oldTheme }
+    else { Remove-ItemProperty $theme AppsUseLightTheme -ErrorAction SilentlyContinue }
     Stop-Launcher
 }
