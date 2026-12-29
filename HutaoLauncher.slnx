@@ -2,5 +2,6 @@
   <Configurations><Platform Name="x64" /></Configurations>
   <Project Path="src/HutaoLauncher.Core/HutaoLauncher.Core.csproj" />
   <Project Path="src/HutaoLauncher/HutaoLauncher.csproj" />
+  <Project Path="installer/HutaoLauncher.Setup/HutaoLauncher.Setup.csproj" />
   <Project Path="tests/HutaoLauncher.Core.Tests/HutaoLauncher.Core.Tests.csproj" />
 </Solution>

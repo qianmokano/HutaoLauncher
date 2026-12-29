@@ -40,5 +40,8 @@ if ($Publish) {
         $version = ([xml](Get-Content "$root\Directory.Build.props")).SelectSingleNode('//Version').InnerText
         & $iscc /Qp "/DAppVersion=$version" "$root\installer\HutaoLauncher.iss"
         Check 'Installer build'
+        & $DotNet build "$root\installer\HutaoLauncher.Setup\HutaoLauncher.Setup.csproj" -c Release "-p:Payload=$out\obj\setup\package.exe" -o "$out\obj\setup\ui"
+        Check 'Installer UI build'
+        Copy-Item "$out\obj\setup\ui\HutaoLauncher.Setup.exe" "$out\HutaoLauncher-$version-Setup.exe" -Force
     }
 }

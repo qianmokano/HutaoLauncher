@@ -1,4 +1,4 @@
-﻿; 安装程序脚本，由 tools/build.ps1 -Publish -Installer 编译。
+﻿; 负责安装和卸载，由 tools/build.ps1 -Publish -Installer 编译。界面在 HutaoLauncher.Setup，它内嵌这个安装包并静默运行。
 ; 目录名和注册表项被启动器的更新程序使用（InstalledApp.cs），不要修改 AppId。
 #ifndef AppVersion
   #error 请使用 tools/build.ps1 -Publish -Installer
@@ -15,7 +15,7 @@ AppVerName={#App}
 AppPublisher=qianmokano
 AppPublisherURL={#Url}
 VersionInfoVersion={#AppVersion}
-; 启动器以管理员身份运行，只装在普通程序不能修改的目录，所以不提供选择
+; 位置由 HutaoLauncher.Setup 选择，用 /DIR 传入
 DefaultDirName={autopf}\{#App}
 DisableDirPage=yes
 DirExistsWarning=no
@@ -31,8 +31,8 @@ UninstallDisplayIcon={app}\{#Exe}
 WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
-OutputDir=..\artifacts
-OutputBaseFilename={#App}-{#AppVersion}-Setup
+OutputDir=..\artifacts\obj\setup
+OutputBaseFilename=package
 
 [Languages]
 Name: "zh"; MessagesFile: "ChineseSimplified.isl"
@@ -61,6 +61,8 @@ Type: filesandordirs; Name: "{app}\.update"
 const
   ListName = 'files.txt';
   SYNCHRONIZE = $00100000;
+  { 与 MainWindow.xaml.cs 一致 }
+  ProgressMessage = $8001;
 
 var
   OldFiles: TArrayOfString;
@@ -95,6 +97,12 @@ begin
   except
     Result := True;
   end;
+end;
+
+function GetPreviousLocation: String;
+begin
+  if not RegQueryStringValue(HKLM64, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{#App}_is1', 'InstallLocation', Result) then
+    Result := '';
 end;
 
 { 可以继续时返回空字符串 }
@@ -138,7 +146,51 @@ begin
     Folder := ExtractFileDir(Folder);
 end;
 
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+function IsEmpty(const Folder: String): Boolean;
+var
+  Entry: TFindRec;
+begin
+  Result := True;
+  if not FindFirst(Folder + '\*', Entry) then
+    Exit;
+  try
+    repeat
+      if (Entry.Name <> '.') and (Entry.Name <> '..') then
+        Result := False;
+    until not Result or not FindNext(Entry);
+  finally
+    FindClose(Entry);
+  end;
+end;
+
+{ 启动器以管理员身份运行，别的磁盘默认允许普通程序修改文件，所以要给安装目录单独设置权限：
+  管理员和系统可以修改，其他用户只能读取和运行。只对新建的空目录设置，不改动用户已有的文件。 }
+function PrepareFolder: String;
+var
+  Folder: String;
+  Code: Integer;
+begin
+  Result := '';
+  Folder := ExpandConstant('{app}');
+  if Pos(Lowercase(ExpandConstant('{commonpf}\')), Lowercase(Folder)) = 1 then
+    Exit;
+  { 已登记的安装位置，上次安装时已经设置过 }
+  if CompareText(RemoveBackslash(GetPreviousLocation), Folder) = 0 then
+    Exit;
+  RemoveDir(Folder);
+  if DirExists(Folder) or FileExists(Folder) then
+    Result := '安装位置已经有文件，请选择别的位置：' + Folder
+  else if not ForceDirectories(Folder) then
+    Result := '无法创建安装目录：' + Folder
+  else if not Exec(ExpandConstant('{sys}\icacls.exe'), '"' + Folder + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX',
+    '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) or not IsEmpty(Folder) then
+  begin
+    RemoveDir(Folder);
+    Result := '无法保护安装目录，请选择 NTFS 格式的本机硬盘：' + Folder;
+  end;
+end;
+
+function CheckInstall: String;
 var
   Installed, Version: Int64;
 begin
@@ -148,7 +200,29 @@ begin
   { 旧版可能打不开新版升级过的数据 }
   if GetPackedVersion(ExpandConstant('{app}\{#Exe}'), Installed) and StrToVersion('{#AppVersion}', Version)
     and (ComparePackedVersion(Installed, Version) > 0) then
-    Result := '已经安装了更新的版本，不能用旧版覆盖。';
+    Result := '已经安装了更新的版本，不能用旧版覆盖。'
+  else
+    Result := PrepareFolder;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ErrorFile: String;
+begin
+  Result := CheckInstall;
+  { 静默运行时没有窗口，把原因交给界面显示 }
+  ErrorFile := ExpandConstant('{param:UIERROR|}');
+  if (Result <> '') and (ErrorFile <> '') then
+    SaveStringToFile(ErrorFile, Utf8Encode(Result), False);
+end;
+
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+var
+  Window: Integer;
+begin
+  Window := StrToIntDef(ExpandConstant('{param:UIWND|0}'), 0);
+  if (Window <> 0) and (MaxProgress > 0) then
+    PostMessage(Window, ProgressMessage, Round(CurProgress * 1000.0 / MaxProgress), 0);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

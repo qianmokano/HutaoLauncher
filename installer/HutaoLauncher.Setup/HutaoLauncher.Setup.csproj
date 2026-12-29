@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 安装界面。用系统自带的 .NET Framework，双击就能打开；真正的安装由内嵌的 Inno Setup 安装包静默完成 -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <TargetPlatformMinVersion></TargetPlatformMinVersion>
+    <RootNamespace>HutaoLauncher.Setup</RootNamespace>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\src\HutaoLauncher\Assets\App.ico</ApplicationIcon>
+    <AssemblyTitle>HutaoLauncher 安装程序</AssemblyTitle>
+    <Product>HutaoLauncher</Product>
+    <DebugType>none</DebugType>
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="..\..\src\HutaoLauncher\Assets\Toast.png" Link="Logo.png" />
+    <!-- 由 tools/build.ps1 传入 -->
+    <EmbeddedResource Include="$(Payload)" LogicalName="payload.exe" Condition="'$(Payload)' != ''" />
+  </ItemGroup>
+</Project>

@@ -44,5 +44,7 @@ jobs:
         if: always()
         with:
           name: HutaoLauncher-Setup
-          path: artifacts/*-Setup.exe
+          path: |
+            artifacts/*-Setup.exe
+            artifacts/setup-*.png
           retention-days: 7
