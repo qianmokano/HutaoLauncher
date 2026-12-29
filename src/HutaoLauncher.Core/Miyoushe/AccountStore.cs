@@ -1,0 +1,101 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using HutaoLauncher.Core.Storage;
+
+namespace HutaoLauncher.Core.Miyoushe;
+
+/// <summary>保存账号、角色和签到状态。凭据用 DPAPI 加密，只有当前 Windows 用户能解开。</summary>
+public sealed class AccountStore(Database database)
+{
+    private static readonly byte[] Entropy = "HutaoLauncher.Miyoushe"u8.ToArray();
+
+    /// <summary>测试用：替换加密方式。</summary>
+    internal Func<byte[], byte[]> Protect { get; init; } = x => ProtectedData.Protect(x, Entropy, DataProtectionScope.CurrentUser);
+    internal Func<byte[], byte[]> Unprotect { get; init; } = x => ProtectedData.Unprotect(x, Entropy, DataProtectionScope.CurrentUser);
+
+    /// <summary>首次使用时随机生成，之后固定不变。</summary>
+    public string GetDeviceId()
+    {
+        if (GetValue("device_id") is { } id)
+            return id;
+        id = Guid.NewGuid().ToString();
+        SetValue("device_id", id);
+        return id;
+    }
+
+    /// <summary>上次自动签到的日期（北京时间）。</summary>
+    public string? AutoSignDate
+    {
+        get => GetValue("auto_sign_date");
+        set => SetValue("auto_sign_date", value ?? "");
+    }
+
+    public List<GameRole> LoadRoles()
+    {
+        using var connection = database.Open();
+        return connection.Query("SELECT uid, aid, region, nickname, level FROM game_role ORDER BY aid, level DESC",
+            x => new GameRole(x.GetString(0), x.GetString(1), x.GetString(2), x.GetString(3), x.GetInt32(4)));
+    }
+
+    /// <summary>账号不存在或凭据无法解密时返回 null。</summary>
+    internal Credentials? LoadCredentials(string aid)
+    {
+        using var connection = database.Open();
+        var secret = connection.Query("SELECT secret FROM account WHERE aid = $aid", x => x.GetFieldValue<byte[]>(0), ("$aid", aid)).FirstOrDefault();
+        if (secret is null)
+            return null;
+        try
+        {
+            return JsonSerializer.Deserialize<Credentials>(Unprotect(secret));
+        }
+        catch (Exception e) when (e is CryptographicException or JsonException)
+        {
+            // 换了 Windows 用户或重置过密码，重新登录即可
+            return null;
+        }
+    }
+
+    internal void SaveCredentials(Credentials x)
+    {
+        using var connection = database.Open();
+        connection.Execute("INSERT OR REPLACE INTO account (aid, secret) VALUES ($aid, $secret)", ("$aid", x.Aid), ("$secret", Encrypt(x)));
+    }
+
+    /// <summary>登录成功后一起保存账号和它的全部角色。</summary>
+    internal void Save(Credentials x, IEnumerable<GameRole> roles)
+    {
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction();
+        connection.Execute("INSERT OR REPLACE INTO account (aid, secret) VALUES ($aid, $secret)", ("$aid", x.Aid), ("$secret", Encrypt(x)));
+        connection.Execute("DELETE FROM game_role WHERE aid = $aid", ("$aid", x.Aid));
+        foreach (var role in roles)
+            connection.Execute("INSERT OR REPLACE INTO game_role (uid, aid, region, nickname, level) VALUES ($uid, $aid, $region, $nickname, $level)",
+                ("$uid", role.Uid), ("$aid", role.Aid), ("$region", role.Region), ("$nickname", role.Nickname), ("$level", role.Level));
+        transaction.Commit();
+    }
+
+    internal void Delete(string aid)
+    {
+        using var connection = database.Open();
+        // 覆盖被删除的内容，避免凭据留在文件里
+        connection.Execute("PRAGMA secure_delete = ON");
+        using var transaction = connection.BeginTransaction();
+        connection.Execute("DELETE FROM game_role WHERE aid = $aid", ("$aid", aid));
+        connection.Execute("DELETE FROM account WHERE aid = $aid", ("$aid", aid));
+        transaction.Commit();
+    }
+
+    private byte[] Encrypt(Credentials x) => Protect(JsonSerializer.SerializeToUtf8Bytes(x));
+
+    private string? GetValue(string key)
+    {
+        using var connection = database.Open();
+        return connection.Query("SELECT value FROM kv WHERE key = $key", x => x.GetString(0), ("$key", key)).FirstOrDefault();
+    }
+
+    private void SetValue(string key, string value)
+    {
+        using var connection = database.Open();
+        connection.Execute("INSERT OR REPLACE INTO kv (key, value) VALUES ($key, $value)", ("$key", key), ("$value", value));
+    }
+}

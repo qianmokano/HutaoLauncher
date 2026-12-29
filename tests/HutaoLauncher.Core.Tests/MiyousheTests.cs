@@ -1,0 +1,199 @@
+using System.Text;
+using HutaoLauncher.Core.Miyoushe;
+using HutaoLauncher.Core.Storage;
+using HutaoLauncher.Core.Web;
+
+namespace HutaoLauncher.Core.Tests;
+
+public sealed class MiyousheTests : IDisposable
+{
+    private static readonly GameRole Role = new("100000001", "42", "cn_gf01", "旅行者", 60);
+
+    private readonly string _dir = Directory.CreateTempSubdirectory("hutao").FullName;
+    private readonly AccountStore _store;
+    private readonly Dictionary<string, Func<HttpRequestMessage, string>> _routes = [];
+    private readonly FakeHttp _http;
+
+    public MiyousheTests()
+    {
+        // 加密方式另外测试，这里只要能还原
+        static byte[] Flip(byte[] data) => [.. data.Select(x => (byte)(x ^ 0xFF))];
+        _store = new AccountStore(new Database(Path.Combine(_dir, "data.db"))) { Protect = Flip, Unprotect = Flip };
+        _http = new FakeHttp((request, _) => _routes[request.RequestUri!.Segments[^1]](request));
+        var tokens = 0;
+        _routes["exchange"] = _ => FakeHttp.Ok($$$"""{"token":{"token_type":2,"token":"fresh-{{{++tokens}}}"}}""");
+        _routes["getUserGameRolesByCookieToken"] = _ => FakeHttp.Ok("""{"list":[{"game_uid":"100000001","region":"cn_gf01","nickname":"旅行者","level":60}]}""");
+        _routes["home"] = _ => FakeHttp.Ok("""{"awards":[{"name":"摩拉","cnt":5000},{"name":"原石","cnt":20}]}""");
+        _routes["info"] = _ => FakeHttp.Ok("""{"total_sign_day":1,"is_sign":false,"first_bind":false}""");
+        _routes["sign"] = _ => FakeHttp.Ok("""{"success":0,"gt":"","challenge":"","risk_code":0,"is_risk":false}""");
+    }
+
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    private MiyousheService Service => new(_http.Client, _store) { Delay = (_, _) => Task.CompletedTask };
+
+    private int Count(string path) => _http.Requests.Count(x => x.Request.RequestUri!.Segments[^1] == path);
+
+    private void SignedIn() => _store.Save(new Credentials("42", "mid", "stoken-secret", "ltoken-old", "cookie-old"), [Role]);
+
+    private sealed class Recorder : IProgress<(QrCode Code, QrState State)>
+    {
+        public List<(string Ticket, QrState State)> Items { get; } = [];
+        public void Report((QrCode Code, QrState State) value) => Items.Add((value.Code.Ticket, value.State));
+    }
+
+    [Fact]
+    public void Signature_sorts_query_and_uses_exact_body()
+    {
+        // 期望值由独立的 MD5 工具算出
+        Assert.Equal("1700000000,123456,0cea3ef09388c60574ce981a0a397a3d",
+            MiyousheProtocol.Sign(MiyousheProtocol.SaltX4, "server=cn_gf01&role_id=100000001", "", 1700000000, "123456"));
+        Assert.Equal("1700000000,abc123,2cc30df237d3a4c9b552fd038ced7764",
+            MiyousheProtocol.Sign(MiyousheProtocol.SaltPassport, "", """{"a":1}""", 1700000000, "abc123"));
+    }
+
+    [Fact]
+    public async Task Login_replaces_expired_code_and_saves_encrypted()
+    {
+        var created = 0;
+        var states = new Queue<string>(["Created", "expired", "Created", "Scanned", "Confirmed"]);
+        _routes["createQRLogin"] = _ => FakeHttp.Ok($$"""{"url":"https://user.mihoyo.com/qr","ticket":"t{{++created}}"}""");
+        _routes["queryQRLoginStatus"] = _ => states.Dequeue() switch
+        {
+            "expired" => FakeHttp.Error(-3501),
+            "Confirmed" => FakeHttp.Ok("""{"status":"Confirmed","tokens":[{"token_type":1,"token":"stoken-secret"}],"user_info":{"aid":"42","mid":"mid"}}"""),
+            var x => FakeHttp.Ok($$"""{"status":"{{x}}","tokens":[],"user_info":null}"""),
+        };
+        var progress = new Recorder();
+        await Service.LoginAsync(progress, default);
+
+        Assert.Equal([("t1", QrState.Created), ("t2", QrState.Created), ("t2", QrState.Scanned), ("t2", QrState.Confirmed)], progress.Items);
+        Assert.Equal(Role, Assert.Single(_store.LoadRoles()));
+        Assert.Equal(new Credentials("42", "mid", "stoken-secret", "fresh-1", "fresh-2"), _store.LoadCredentials("42"));
+        foreach (var file in Directory.GetFiles(_dir))
+            Assert.DoesNotContain("stoken-secret", Encoding.Latin1.GetString(File.ReadAllBytes(file)));
+    }
+
+    [Fact]
+    public async Task Login_stops_when_nobody_scans()
+    {
+        _routes["createQRLogin"] = _ => FakeHttp.Ok("""{"url":"u","ticket":"t"}""");
+        _routes["queryQRLoginStatus"] = _ => FakeHttp.Error(-106);
+        await Assert.ThrowsAsync<ApiException>(() => Service.LoginAsync(new Recorder(), default));
+        Assert.Equal(5, Count("createQRLogin"));
+        Assert.Empty(_store.LoadRoles());
+    }
+
+    [Fact]
+    public async Task Note_refreshes_credentials_once()
+    {
+        SignedIn();
+        _routes["dailyNote"] = x => x.Headers.GetValues("Cookie").Single().Contains("ltoken_v2=ltoken-old")
+            ? FakeHttp.Error(10001, "请登录")
+            : FakeHttp.Ok("""
+                {"current_resin":150,"max_resin":200,"resin_recovery_time":"24000","finished_task_num":4,"total_task_num":4,"is_extra_task_reward_received":true,
+                 "remain_resin_discount_num":1,"resin_discount_num_limit":3,"current_expedition_num":1,"max_expedition_num":5,
+                 "expeditions":[{"avatar_side_icon":"x","status":"Ongoing","remained_time":"3600"}],
+                 "current_home_coin":100,"max_home_coin":2400,"home_coin_recovery_time":"7200","calendar_url":"",
+                 "transformer":{"obtained":true,"recovery_time":{"Day":2,"Hour":0,"Minute":0,"Second":0,"reached":false},"wiki":""}}
+                """);
+        var note = await Service.GetNoteAsync(Role);
+        Assert.Equal((150, 24000, 7200), (note.CurrentResin, note.ResinRecoveryTime, note.HomeCoinRecoveryTime));
+        Assert.Equal(3600, Assert.Single(note.Expeditions!).RemainedTime);
+        Assert.Equal(2, note.Transformer!.RecoveryTime!.Day);
+        Assert.Equal((2, 2), (Count("dailyNote"), Count("exchange")));
+
+        // 新凭据已保存，下次不用再换
+        await Service.GetNoteAsync(Role);
+        Assert.Equal(2, Count("exchange"));
+    }
+
+    [Fact]
+    public async Task Still_expired_after_refresh_asks_to_login()
+    {
+        SignedIn();
+        _routes["dailyNote"] = _ => FakeHttp.Error(-100);
+        var error = await Assert.ThrowsAsync<ApiException>(() => Service.GetNoteAsync(Role));
+        Assert.Contains("重新扫码", error.Message);
+        Assert.Equal(2, Count("dailyNote"));
+        Assert.DoesNotContain("secret", error.ToString());
+    }
+
+    [Fact]
+    public async Task Note_explains_verification()
+    {
+        SignedIn();
+        _routes["dailyNote"] = _ => FakeHttp.Error(1034, "");
+        Assert.Contains("验证", (await Assert.ThrowsAsync<ApiException>(() => Service.GetNoteAsync(Role))).Message);
+        Assert.Equal(0, Count("exchange"));
+    }
+
+    [Fact]
+    public async Task Signs_once_and_reports_reward()
+    {
+        SignedIn();
+        Assert.Equal(new SignResult(SignState.Signed, 2, "原石 ×20"), await Service.SignAsync(Role));
+        var (request, body) = Assert.Single(_http.Requests, x => x.Request.Method == HttpMethod.Post);
+        Assert.Equal("hk4e", request.Headers.GetValues("x-rpc-signgame").Single());
+        Assert.Contains("cookie_token_v2=cookie-old", request.Headers.GetValues("Cookie").Single());
+        Assert.Contains("\"uid\":\"100000001\"", body);
+        var ds = request.Headers.GetValues("DS").Single().Split(',');
+        Assert.Equal(MiyousheProtocol.Sign(MiyousheProtocol.SaltX6, "", body, long.Parse(ds[0]), ds[1]), string.Join(',', ds));
+    }
+
+    [Fact]
+    public async Task Does_not_submit_when_already_signed()
+    {
+        SignedIn();
+        _routes["info"] = _ => FakeHttp.Ok("""{"total_sign_day":2,"is_sign":true}""");
+        Assert.Equal(SignState.AlreadySigned, (await Service.SignAsync(Role)).State);
+        Assert.Equal(new SignResult(SignState.AlreadySigned, 2, "原石 ×20"), await Service.GetSignedAsync(Role));
+        Assert.Equal(0, Count("sign"));
+    }
+
+    [Theory]
+    [InlineData("""{"retcode":0,"message":"OK","data":{"success":1,"gt":"g","challenge":"c","risk_code":375,"is_risk":true}}""", SignState.NeedVerification)]
+    [InlineData("""{"retcode":-5003,"message":"已签到","data":null}""", SignState.AlreadySigned)]
+    public async Task Sign_result_is_not_mistaken_for_success(string response, SignState expected)
+    {
+        SignedIn();
+        _routes["sign"] = _ => response;
+        Assert.Equal(expected, (await Service.SignAsync(Role)).State);
+        Assert.Equal(1, Count("sign"));
+    }
+
+    [Fact]
+    public async Task Failed_sign_is_not_retried()
+    {
+        SignedIn();
+        _routes["sign"] = _ => FakeHttp.Error(-500001);
+        await Assert.ThrowsAsync<ApiException>(() => Service.SignAsync(Role));
+        Assert.Equal(1, Count("sign"));
+    }
+
+    [Fact]
+    public void Auto_sign_runs_once_per_beijing_day()
+    {
+        var service = Service;
+        Assert.True(service.TryBeginAutoSign(DateTimeOffset.Parse("2026-12-29T15:00:00Z")));
+        Assert.False(service.TryBeginAutoSign(DateTimeOffset.Parse("2026-12-29T15:59:00Z")));
+        Assert.True(service.TryBeginAutoSign(DateTimeOffset.Parse("2026-12-29T16:00:00Z")));
+    }
+
+    [Fact]
+    public async Task Logout_always_deletes_local_credentials()
+    {
+        SignedIn();
+        _routes["logout"] = _ => FakeHttp.Error(-1);
+        await Service.LogoutAsync("42");
+        Assert.Empty(_store.LoadRoles());
+        Assert.Null(_store.LoadCredentials("42"));
+        Assert.Equal(1, Count("logout"));
+    }
+
+    [Fact]
+    public void Device_id_is_stable() => Assert.Equal(_store.GetDeviceId(), _store.GetDeviceId());
+
+    [Fact]
+    public void Credentials_never_print_tokens() => Assert.DoesNotContain("secret", new Credentials("42", "mid", "secret", "secret", "secret").ToString());
+}

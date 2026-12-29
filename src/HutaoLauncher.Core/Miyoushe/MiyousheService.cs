@@ -1,0 +1,122 @@
+using HutaoLauncher.Core.Web;
+
+namespace HutaoLauncher.Core.Miyoushe;
+
+/// <summary>登录、便笺和签到流程，负责保存和更新凭据。</summary>
+public sealed class MiyousheService(HttpClient http, AccountStore store)
+{
+    public const string SignPage = MiyousheProtocol.SignPage;
+
+    private const int MaxQrCodes = 5;
+    private const int Expired = -100;
+
+    private MiyousheClient? _client;
+
+    /// <summary>测试用：替换轮询间隔。</summary>
+    internal Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = Task.Delay;
+
+    /// <summary>数据库不可用时推迟到真正使用才报错。</summary>
+    private MiyousheClient Client => _client ??= new MiyousheClient(http, store.GetDeviceId());
+
+    public List<GameRole> LoadRoles() => store.LoadRoles();
+
+    /// <summary>扫码登录并保存。二维码过期时自动换新的，多次无人扫描后停止。</summary>
+    public async Task LoginAsync(IProgress<(QrCode Code, QrState State)> progress, CancellationToken ct)
+    {
+        for (var i = 0; i < MaxQrCodes; i++)
+        {
+            var code = await Client.CreateQrAsync(ct).ConfigureAwait(false);
+            try
+            {
+                while (true)
+                {
+                    var (state, credentials) = await Client.QueryQrAsync(code, ct).ConfigureAwait(false);
+                    progress.Report((code, state));
+                    if (credentials is not null)
+                    {
+                        await FinishLoginAsync(credentials, ct).ConfigureAwait(false);
+                        return;
+                    }
+                    await Delay(TimeSpan.FromSeconds(1.5), ct).ConfigureAwait(false);
+                }
+            }
+            catch (ApiException e) when (e.Code is -3501 or -106)
+            {
+                // 二维码过期
+            }
+        }
+        throw new ApiException(ApiException.Network, "长时间没有扫码，请重新登录。");
+    }
+
+    private async Task FinishLoginAsync(Credentials credentials, CancellationToken ct)
+    {
+        credentials = await Client.RefreshAsync(credentials, ct).ConfigureAwait(false);
+        var roles = await Client.GetRolesAsync(credentials, ct).ConfigureAwait(false);
+        if (roles.Count == 0)
+            throw new ApiException(ApiException.Network, "这个米游社账号没有绑定国服原神角色。");
+        store.Save(credentials, roles);
+    }
+
+    /// <summary>删除本地凭据，并尽力通知官方作废；通知失败不影响本地删除。</summary>
+    public async Task LogoutAsync(string aid, CancellationToken ct = default)
+    {
+        var credentials = store.LoadCredentials(aid);
+        store.Delete(aid);
+        if (credentials is null)
+            return;
+        try
+        {
+            await Client.LogoutAsync(credentials, ct).ConfigureAwait(false);
+        }
+        catch (ApiException)
+        {
+        }
+    }
+
+    public Task<DailyNote> GetNoteAsync(GameRole role, CancellationToken ct = default)
+        => WithCredentialsAsync(role.Aid, x => Client.GetNoteAsync(x, role, ct), ct);
+
+    public Task<SignResult?> GetSignedAsync(GameRole role, CancellationToken ct = default)
+        => WithCredentialsAsync(role.Aid, x => Client.GetSignedAsync(x, role, ct), ct);
+
+    /// <summary>凭据失效时接口会拒绝请求，不会签到，所以换新凭据后再试一次是安全的。</summary>
+    public Task<SignResult> SignAsync(GameRole role, CancellationToken ct = default)
+        => WithCredentialsAsync(role.Aid, x => Client.SignAsync(x, role, ct), ct);
+
+    /// <summary>今天（北京时间）还没有自动签到过时返回 true，并记下今天已经尝试。</summary>
+    public bool TryBeginAutoSign(DateTimeOffset now)
+    {
+        var today = now.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd");
+        if (store.AutoSignDate == today)
+            return false;
+        store.AutoSignDate = today;
+        return true;
+    }
+
+    private async Task<T> WithCredentialsAsync<T>(string aid, Func<Credentials, Task<T>> action, CancellationToken ct)
+    {
+        if (store.LoadCredentials(aid) is not { } credentials)
+            throw LoginExpired();
+        try
+        {
+            return await action(credentials).ConfigureAwait(false);
+        }
+        catch (ApiException e) when (IsExpired(e))
+        {
+        }
+        try
+        {
+            credentials = await Client.RefreshAsync(credentials, ct).ConfigureAwait(false);
+            store.SaveCredentials(credentials);
+            return await action(credentials).ConfigureAwait(false);
+        }
+        catch (ApiException e) when (IsExpired(e))
+        {
+            throw LoginExpired();
+        }
+    }
+
+    private static bool IsExpired(ApiException e) => e.Code is Expired or 10001;
+
+    private static ApiException LoginExpired() => new(Expired, "米游社登录已失效，请重新扫码登录。");
+}

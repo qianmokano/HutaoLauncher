@@ -21,6 +21,8 @@ public static class MihoyoApi
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        // 便笺里参量质变仪的时间字段首字母大写
+        PropertyNameCaseInsensitive = true,
         NumberHandling = JsonNumberHandling.AllowReadingFromString,
         Converters = { new FlexibleStringConverter() },
     };

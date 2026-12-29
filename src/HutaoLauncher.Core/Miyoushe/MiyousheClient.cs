@@ -1,0 +1,224 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using HutaoLauncher.Core.Web;
+using P = HutaoLauncher.Core.Miyoushe.MiyousheProtocol;
+
+namespace HutaoLauncher.Core.Miyoushe;
+
+/// <summary>米游社接口，不保存任何状态。</summary>
+public sealed class MiyousheClient(HttpClient http, string deviceId)
+{
+    private const string Passport = "https://passport-api.mihoyo.com/account/";
+    private const string Record = "https://api-takumi-record.mihoyo.com/game_record/app/genshin/api/";
+    private const string Luna = "https://api-takumi.mihoyo.com/event/luna/hk4e/";
+
+    private static readonly string LifecycleId = Guid.NewGuid().ToString();
+
+    private sealed record TokenData(int TokenType, string Token);
+
+    private sealed record UserData(string Aid, string Mid);
+
+    private sealed record QrStatusData(string Status, List<TokenData>? Tokens, UserData? UserInfo);
+
+    private sealed record ExchangeData(TokenData Token);
+
+    private sealed record RoleData(string GameUid, string Region, string Nickname, int Level);
+
+    private sealed record RoleList(List<RoleData>? List);
+
+    private sealed record SignInfo(int TotalSignDay, bool IsSign, bool FirstBind);
+
+    private sealed record Award(string Name, int Cnt);
+
+    private sealed record SignHome(List<Award>? Awards);
+
+    private sealed record SignData(int Success, string? Gt, bool IsRisk);
+
+    // ---- 登录 ----
+    public Task<QrCode> CreateQrAsync(CancellationToken ct = default)
+        => SendAsync<QrCode>(QrRequest("createQRLogin", "{}"), ct);
+
+    /// <summary>查询扫码状态；手机上确认后同时返回凭据。</summary>
+    public async Task<(QrState State, Credentials? Credentials)> QueryQrAsync(QrCode code, CancellationToken ct = default)
+    {
+        var data = await SendAsync<QrStatusData>(QrRequest("queryQRLoginStatus", new JsonObject { ["ticket"] = code.Ticket }.ToJsonString()), ct).ConfigureAwait(false);
+        if (data.Status != "Confirmed")
+            return (data.Status == "Scanned" ? QrState.Scanned : QrState.Created, null);
+        var token = data.Tokens?.FirstOrDefault(x => x.TokenType == P.TokenSToken)?.Token;
+        if (string.IsNullOrEmpty(token) || string.IsNullOrEmpty(data.UserInfo?.Aid) || string.IsNullOrEmpty(data.UserInfo.Mid))
+            throw new ApiException(ApiException.Network, "米游社没有返回可用的登录凭据，接口可能已经变化。");
+        return (QrState.Confirmed, new Credentials(data.UserInfo.Aid, data.UserInfo.Mid, token));
+    }
+
+    /// <summary>用 SToken 换取新的 LToken 和 CookieToken。</summary>
+    public async Task<Credentials> RefreshAsync(Credentials x, CancellationToken ct = default) => x with
+    {
+        LToken = await ExchangeAsync(x, P.TokenLToken, ct).ConfigureAwait(false),
+        CookieToken = await ExchangeAsync(x, P.TokenCookieToken, ct).ConfigureAwait(false),
+    };
+
+    private async Task<string> ExchangeAsync(Credentials x, int target, CancellationToken ct)
+    {
+        var body = new JsonObject
+        {
+            ["dst_token_type"] = target,
+            ["src_token"] = new JsonObject { ["token"] = x.SToken, ["token_type"] = P.TokenSToken },
+            ["mid"] = x.Mid,
+        }.ToJsonString();
+        var data = await SendAsync<ExchangeData>(PassportRequest("ma-cn-session/app/exchange", body), ct).ConfigureAwait(false);
+        return data.Token.Token;
+    }
+
+    /// <summary>让官方作废 SToken。</summary>
+    public Task LogoutAsync(Credentials x, CancellationToken ct = default) => SendAsync<JsonElement>(PassportRequest("ma-cn-session/app/logout",
+        new JsonObject { ["mid"] = x.Mid, ["token"] = new JsonObject { ["token"] = x.SToken, ["token_type"] = P.TokenSToken } }.ToJsonString()), ct);
+
+    // ---- 角色和便笺 ----
+    public async Task<List<GameRole>> GetRolesAsync(Credentials x, CancellationToken ct = default)
+    {
+        var request = Get($"https://passport-api.mihoyo.com/binding/api/getUserGameRolesByCookieToken?game_biz={P.GameBiz}", x);
+        request.Headers.Add("Referer", "https://act.mihoyo.com/");
+        var data = await SendAsync<RoleList>(request, ct).ConfigureAwait(false);
+        return [.. (data.List ?? []).Select(r => new GameRole(r.GameUid, x.Aid, r.Region, r.Nickname, r.Level))];
+    }
+
+    public async Task<DailyNote> GetNoteAsync(Credentials x, GameRole role, CancellationToken ct = default)
+    {
+        var query = $"role_id={role.Uid}&server={role.Region}";
+        var request = Get($"{Record}dailyNote?{query}", x);
+        request.Headers.Add("Referer", "https://webstatic.mihoyo.com/");
+        AddWebHeaders(request, "5", P.SaltX4, query, "");
+        try
+        {
+            var note = await SendAsync<DailyNote>(request, ct).ConfigureAwait(false);
+            return note with { FetchedAt = DateTimeOffset.Now };
+        }
+        catch (ApiException e) when (e.Code is 1034 or 5003 or 10035 or 10041)
+        {
+            throw new ApiException(e.Code, $"米游社要求验证。请打开米游社 App，查看一次“我的角色”中的实时便笺并完成验证，然后再刷新。（{e.Code}）");
+        }
+        catch (ApiException e) when (e.Code is 10102 or 10104)
+        {
+            throw new ApiException(e.Code, $"实时便笺没有开启，请在米游社 App 的“我的角色”中开启。（{e.Code}）");
+        }
+    }
+
+    // ---- 签到 ----
+    /// <summary>只查询，不会签到。</summary>
+    public async Task<SignResult?> GetSignedAsync(Credentials x, GameRole role, CancellationToken ct = default)
+    {
+        var info = await GetSignInfoAsync(x, role, ct).ConfigureAwait(false);
+        return info.FirstBind ? new SignResult(SignState.NotBound)
+            : info.IsSign ? new SignResult(SignState.AlreadySigned, info.TotalSignDay, await GetRewardAsync(x, info.TotalSignDay, ct).ConfigureAwait(false))
+            : null;
+    }
+
+    /// <summary>签到一次。先查询状态，已签到时不再提交；提交后无论结果如何都不重试。</summary>
+    public async Task<SignResult> SignAsync(Credentials x, GameRole role, CancellationToken ct = default)
+    {
+        var info = await GetSignInfoAsync(x, role, ct).ConfigureAwait(false);
+        if (info.FirstBind)
+            return new SignResult(SignState.NotBound);
+        if (info.IsSign)
+            return new SignResult(SignState.AlreadySigned, info.TotalSignDay);
+
+        var body = new JsonObject { ["act_id"] = P.SignActId, ["lang"] = "zh-cn", ["region"] = role.Region, ["uid"] = role.Uid }.ToJsonString();
+        var request = new HttpRequestMessage(HttpMethod.Post, Luna + "sign") { Content = Json(body) };
+        AddSignHeaders(request, x);
+        AddWebHeaders(request, "2", P.SaltX6, "", body);
+        SignData data;
+        try
+        {
+            data = await SendAsync<SignData>(request, ct).ConfigureAwait(false);
+        }
+        catch (ApiException e) when (e.Code == -5003)
+        {
+            return new SignResult(SignState.AlreadySigned, info.TotalSignDay);
+        }
+        // 触发风控时 retcode 仍是 0，不能当成签到成功
+        if (data.Success != 0 || data.IsRisk || !string.IsNullOrEmpty(data.Gt))
+            return new SignResult(SignState.NeedVerification, info.TotalSignDay);
+        var days = info.TotalSignDay + 1;
+        return new SignResult(SignState.Signed, days, await GetRewardAsync(x, days, ct).ConfigureAwait(false));
+    }
+
+    private Task<SignInfo> GetSignInfoAsync(Credentials x, GameRole role, CancellationToken ct)
+    {
+        var request = Get($"{Luna}info?lang=zh-cn&act_id={P.SignActId}&region={role.Region}&uid={role.Uid}", x);
+        AddSignHeaders(request, x);
+        return SendAsync<SignInfo>(request, ct);
+    }
+
+    /// <summary>奖励只用于显示，查不到时不影响签到结果。</summary>
+    private async Task<string?> GetRewardAsync(Credentials x, int days, CancellationToken ct)
+    {
+        try
+        {
+            var request = Get($"{Luna}home?lang=zh-cn&act_id={P.SignActId}", x);
+            AddSignHeaders(request, x);
+            var home = await SendAsync<SignHome>(request, ct).ConfigureAwait(false);
+            return days > 0 && home.Awards?.ElementAtOrDefault(days - 1) is { } award ? $"{award.Name} ×{award.Cnt}" : null;
+        }
+        catch (ApiException)
+        {
+            return null;
+        }
+    }
+
+    // ---- 请求 ----
+    private async Task<T> SendAsync<T>(HttpRequestMessage request, CancellationToken ct)
+    {
+        using (request)
+            return await MihoyoApi.SendAsync<T>(http, request, ct).ConfigureAwait(false);
+    }
+
+    private static StringContent Json(string body) => new(body, Encoding.UTF8, "application/json");
+
+    private static string Sign(string salt, string query, string body)
+        => P.Sign(salt, query, body, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), P.NewNonce(salt));
+
+    private HttpRequestMessage Get(string url, Credentials x)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        Add(request, ("User-Agent", P.UserAgent), ("Cookie", x.Cookie), ("x-rpc-device_id", deviceId));
+        return request;
+    }
+
+    private void AddSignHeaders(HttpRequestMessage request, Credentials x)
+    {
+        Add(request, ("Referer", "https://act.mihoyo.com/"), ("Origin", "https://act.mihoyo.com"), ("x-rpc-signgame", "hk4e"));
+        if (request.Method == HttpMethod.Post)
+            Add(request, ("User-Agent", P.UserAgent), ("Cookie", x.Cookie), ("x-rpc-device_id", deviceId));
+    }
+
+    private static void AddWebHeaders(HttpRequestMessage request, string clientType, string salt, string query, string body)
+        => Add(request, ("DS", Sign(salt, query, body)), ("x-rpc-app_version", P.AppVersion), ("x-rpc-client_type", clientType),
+            ("X-Requested-With", "com.mihoyo.hyperion"));
+
+    private HttpRequestMessage QrRequest(string path, string body)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, $"{Passport}ma-cn-passport/app/{path}") { Content = Json(body) };
+        Add(request, ("User-Agent", $"Mozilla/5.0 miHoYoBBS/{P.AppVersion} Capture/2.2.0"), ("DS", Sign(P.SaltX4, "", body)),
+            ("x-rpc-client_type", "3"), ("x-rpc-app_version", P.AppVersion), ("x-rpc-sdk_version", P.AppVersion), ("x-rpc-account_version", P.AppVersion),
+            ("x-rpc-app_id", P.PassportAppId), ("x-rpc-game_biz", "bbs_cn"), ("x-rpc-device_id", deviceId),
+            ("x-rpc-device_name", "HutaoLauncher"), ("x-rpc-device_model", "Windows"));
+        return request;
+    }
+
+    private HttpRequestMessage PassportRequest(string path, string body)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, Passport + path) { Content = Json(body) };
+        Add(request, ("User-Agent", P.UserAgent), ("DS", Sign(P.SaltPassport, "", body)),
+            ("x-rpc-client_type", "2"), ("x-rpc-app_version", P.AppVersion), ("x-rpc-sdk_version", P.PassportSdkVersion), ("x-rpc-account_version", P.PassportSdkVersion),
+            ("x-rpc-app_id", P.PassportAppId), ("x-rpc-game_biz", "bbs_cn"), ("x-rpc-device_id", deviceId), ("x-rpc-lifecycle_id", LifecycleId),
+            ("x-rpc-device_name", "HutaoLauncher"), ("x-rpc-device_model", "Windows"), ("x-rpc-sys_version", "12"));
+        return request;
+    }
+
+    private static void Add(HttpRequestMessage request, params (string Name, string Value)[] headers)
+    {
+        foreach (var (name, value) in headers)
+            request.Headers.TryAddWithoutValidation(name, value);
+    }
+}

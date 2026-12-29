@@ -41,6 +41,23 @@ public sealed class Database(string path)
             rank      INTEGER NOT NULL
         );
         """,
+        """
+        CREATE TABLE account (
+            aid    TEXT NOT NULL PRIMARY KEY,
+            secret BLOB NOT NULL
+        );
+        CREATE TABLE game_role (
+            uid      TEXT    NOT NULL PRIMARY KEY,
+            aid      TEXT    NOT NULL,
+            region   TEXT    NOT NULL,
+            nickname TEXT    NOT NULL,
+            level    INTEGER NOT NULL
+        );
+        CREATE TABLE kv (
+            key   TEXT NOT NULL PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        """,
     ];
 
     private readonly Lock _lock = new();
