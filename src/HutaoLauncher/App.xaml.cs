@@ -1,5 +1,7 @@
+using HutaoLauncher.Core.Gacha;
 using HutaoLauncher.Core.PlayTime;
 using HutaoLauncher.Core.Storage;
+using HutaoLauncher.Core.Web;
 using HutaoLauncher.ViewModels;
 using Microsoft.UI.Xaml;
 
@@ -13,6 +15,8 @@ public partial class App : Application
     public static MainWindow Window { get; private set; } = null!;
     public static Database Database { get; } = new(Database.DefaultPath);
     public static PlayTimeStore PlayTime { get; } = new(Database);
+    public static HttpClient Http { get; } = MihoyoApi.CreateClient();
+    public static GachaViewModel Gacha { get; private set; } = null!;
     public static MainViewModel ViewModel { get; private set; } = null!;
 
     public App()
@@ -33,6 +37,8 @@ public partial class App : Application
         }
 
         ViewModel = new MainViewModel();
+        var gacha = new GachaStore(Database);
+        Gacha = new GachaViewModel(gacha, new GachaClient(Http, gacha));
         Window = new MainWindow();
         Window.Activate();
 

@@ -22,6 +22,25 @@ public sealed class Database(string path)
             PRIMARY KEY (biz, start_ms, pid)
         );
         """,
+        """
+        CREATE TABLE gacha_item (
+            uid        TEXT    NOT NULL,
+            id         INTEGER NOT NULL,
+            gacha_type INTEGER NOT NULL,
+            item_id    TEXT    NOT NULL,
+            name       TEXT    NOT NULL,
+            item_type  TEXT    NOT NULL,
+            rank       INTEGER NOT NULL,
+            time       TEXT    NOT NULL,
+            PRIMARY KEY (uid, id)
+        );
+        CREATE TABLE gacha_meta (
+            item_id   TEXT    NOT NULL PRIMARY KEY,
+            name      TEXT    NOT NULL,
+            item_type TEXT    NOT NULL,
+            rank      INTEGER NOT NULL
+        );
+        """,
     ];
 
     private readonly Lock _lock = new();

@@ -83,6 +83,7 @@ public sealed partial class MainWindow : Window
         var page = args.IsSettingsSelected ? typeof(SettingsPage) : (args.SelectedItemContainer?.Tag as string) switch
         {
             "PlayTime" => typeof(PlayTimePage),
+            "Gacha" => typeof(GachaPage),
             _ => typeof(HomePage),
         };
         ContentFrame.Navigate(page, null, args.RecommendedNavigationTransitionInfo);

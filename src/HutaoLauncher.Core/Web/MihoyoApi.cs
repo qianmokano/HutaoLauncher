@@ -1,0 +1,83 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace HutaoLauncher.Core.Web;
+
+/// <summary>
+/// 接口返回错误或网络失败。消息会直接显示给用户，因此不能包含请求地址，地址里可能有 authkey。
+/// </summary>
+public sealed class ApiException(int code, string message) : Exception(message)
+{
+    /// <summary>网络失败或响应无法解析，不是接口返回的错误码。</summary>
+    public const int Network = int.MinValue;
+
+    public int Code { get; } = code;
+}
+
+/// <summary>米哈游接口共用的 {retcode, message, data} 格式。</summary>
+public static class MihoyoApi
+{
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        NumberHandling = JsonNumberHandling.AllowReadingFromString,
+        Converters = { new FlexibleStringConverter() },
+    };
+
+    private sealed record Envelope(int Retcode, string? Message, JsonElement Data);
+
+    public static HttpClient CreateClient() => new(new SocketsHttpHandler
+    {
+        AutomaticDecompression = DecompressionMethods.All,
+        // 凭据只放在指定请求里，不跟随跳转，也不保存响应里的 Cookie
+        AllowAutoRedirect = false,
+        UseCookies = false,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+    })
+    {
+        Timeout = TimeSpan.FromSeconds(20),
+    };
+
+    internal static async Task<T> SendAsync<T>(HttpClient http, HttpRequestMessage request, CancellationToken ct)
+    {
+        var host = request.RequestUri!.Host;
+        try
+        {
+            using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                throw new ApiException(ApiException.Network, $"{host} 返回 HTTP {(int)response.StatusCode}，请稍后重试。");
+            var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            var envelope = JsonSerializer.Deserialize<Envelope>(body, Options) ?? throw new JsonException();
+            if (envelope.Retcode != 0)
+                throw new ApiException(envelope.Retcode, $"{envelope.Message}（{envelope.Retcode}）");
+            return envelope.Data.Deserialize<T>(Options) ?? throw new JsonException();
+        }
+        catch (JsonException)
+        {
+            throw new ApiException(ApiException.Network, $"无法识别 {host} 返回的数据，接口可能已经变化。");
+        }
+        catch (HttpRequestException e)
+        {
+            throw new ApiException(ApiException.Network, $"无法连接 {host}：{e.HttpRequestError}");
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new ApiException(ApiException.Network, $"连接 {host} 超时。");
+        }
+    }
+}
+
+/// <summary>同一个字段有的工具或接口写成字符串，有的写成数字。</summary>
+internal sealed class FlexibleStringConverter : JsonConverter<string>
+{
+    public override string? Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) => reader.TokenType switch
+    {
+        JsonTokenType.String => reader.GetString(),
+        JsonTokenType.Number => reader.TryGetInt64(out var number) ? number.ToString() : throw new JsonException(),
+        JsonTokenType.Null => null,
+        _ => throw new JsonException(),
+    };
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) => writer.WriteStringValue(value);
+}

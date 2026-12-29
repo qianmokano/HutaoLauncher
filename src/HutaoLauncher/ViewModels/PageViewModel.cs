@@ -1,5 +1,6 @@
 using System.Data.Common;
 using CommunityToolkit.Mvvm.ComponentModel;
+using HutaoLauncher.Core.Web;
 using Microsoft.UI.Xaml.Controls;
 
 namespace HutaoLauncher.ViewModels;
@@ -41,7 +42,7 @@ public abstract partial class PageViewModel : ObservableObject
         {
             await action();
         }
-        catch (Exception e) when (e is DbException or IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception e) when (e is ApiException or DbException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             Show(e.Message, InfoBarSeverity.Error);
         }

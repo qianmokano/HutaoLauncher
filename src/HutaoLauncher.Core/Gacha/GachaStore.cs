@@ -1,0 +1,98 @@
+using HutaoLauncher.Core.Storage;
+
+namespace HutaoLauncher.Core.Gacha;
+
+public sealed record GachaMetaItem(string ItemId, string Name, string ItemType, int Rank);
+
+/// <summary>物品名称与 ID 的对照。</summary>
+public sealed class GachaMetadata(IEnumerable<GachaMetaItem> items)
+{
+    private readonly Dictionary<string, GachaMetaItem> _byId = items.GroupBy(x => x.ItemId).ToDictionary(x => x.Key, x => x.First());
+    private readonly Dictionary<string, GachaMetaItem> _byName = items.GroupBy(x => x.Name).ToDictionary(x => x.Key, x => x.First());
+
+    /// <summary>补全缺少的 ID、名称、类型和星级。</summary>
+    public GachaItem Complete(GachaItem item)
+    {
+        var meta = item.ItemId.Length > 0 ? _byId.GetValueOrDefault(item.ItemId) : _byName.GetValueOrDefault(item.Name);
+        return meta is null ? item : item with
+        {
+            ItemId = meta.ItemId,
+            // 其他工具的导出可能是别的语言，统一成中文
+            Name = meta.Name,
+            ItemType = meta.ItemType,
+            Rank = item.Rank > 0 ? item.Rank : meta.Rank,
+        };
+    }
+
+    public List<GachaItem> Complete(IEnumerable<GachaItem> items) => [.. items.Select(Complete)];
+
+    internal bool Covers(IEnumerable<GachaItem> items) => items.All(x => IsComplete(Complete(x)));
+
+    internal static bool IsComplete(GachaItem x) => x.ItemId.Length > 0 && x.Name.Length > 0 && x.Rank > 0;
+}
+
+public sealed class GachaStore(Database database)
+{
+    public List<string> LoadUids()
+    {
+        using var connection = database.Open();
+        return connection.Query("SELECT uid FROM gacha_item GROUP BY uid ORDER BY MAX(id) DESC", x => x.GetString(0));
+    }
+
+    /// <summary>一个账号的全部记录，从旧到新。</summary>
+    public List<GachaItem> Load(string uid)
+    {
+        using var connection = database.Open();
+        return connection.Query("SELECT uid, id, gacha_type, item_id, name, item_type, rank, time FROM gacha_item WHERE uid = $uid ORDER BY id",
+            x => new GachaItem(x.GetString(0), x.GetInt64(1), x.GetInt32(2), x.GetString(3), x.GetString(4), x.GetString(5), x.GetInt32(6), x.GetString(7)),
+            ("$uid", uid));
+    }
+
+    /// <summary>卡池中已保存的最新一条，没有时为 0。</summary>
+    internal long LastId(string uid, int pool)
+    {
+        using var connection = database.Open();
+        return connection.Query("""
+            SELECT COALESCE(MAX(id), 0) FROM gacha_item
+            WHERE uid = $uid AND CASE gacha_type WHEN 400 THEN 301 ELSE gacha_type END = $pool
+            """, x => x.GetInt64(0), ("$uid", uid), ("$pool", pool))[0];
+    }
+
+    /// <summary>在一个事务里保存，返回新增数量。已有的记录只补上缺少的物品 ID。</summary>
+    public int Save(IEnumerable<GachaItem> items)
+    {
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction();
+        var added = 0;
+        foreach (var x in items)
+        {
+            added += connection.Execute("""
+                INSERT OR IGNORE INTO gacha_item (uid, id, gacha_type, item_id, name, item_type, rank, time)
+                VALUES ($uid, $id, $type, $item, $name, $kind, $rank, $time)
+                """, ("$uid", x.Uid), ("$id", x.Id), ("$type", x.GachaType), ("$item", x.ItemId), ("$name", x.Name),
+                ("$kind", x.ItemType), ("$rank", x.Rank), ("$time", x.Time));
+            if (x.ItemId.Length > 0)
+                connection.Execute("UPDATE gacha_item SET item_id = $item WHERE uid = $uid AND id = $id AND item_id = ''",
+                    ("$item", x.ItemId), ("$uid", x.Uid), ("$id", x.Id));
+        }
+        transaction.Commit();
+        return added;
+    }
+
+    internal GachaMetadata LoadMetadata()
+    {
+        using var connection = database.Open();
+        return new GachaMetadata(connection.Query("SELECT item_id, name, item_type, rank FROM gacha_meta",
+            x => new GachaMetaItem(x.GetString(0), x.GetString(1), x.GetString(2), x.GetInt32(3))));
+    }
+
+    internal void SaveMetadata(IEnumerable<GachaMetaItem> items)
+    {
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction();
+        foreach (var x in items)
+            connection.Execute("INSERT OR REPLACE INTO gacha_meta (item_id, name, item_type, rank) VALUES ($id, $name, $type, $rank)",
+                ("$id", x.ItemId), ("$name", x.Name), ("$type", x.ItemType), ("$rank", x.Rank));
+        transaction.Commit();
+    }
+}
