@@ -19,7 +19,36 @@
                     <ComboBoxItem Content="窗口" />
                 </ComboBox>
             </controls:SettingsCard>
-            <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="例如 -screen-width 1920 -screen-height 1080" Header="附加启动参数">
+            <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="窗口模式选择“窗口”后可以设置，下次启动游戏时生效" Header="游戏窗口大小">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <NumberBox
+                        Width="120"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="游戏窗口宽度"
+                        IsEnabled="{x:Bind ViewModel.CanEditWindowSize, Mode=OneWay}"
+                        Maximum="7680"
+                        Minimum="640"
+                        SmallChange="10"
+                        SpinButtonPlacementMode="Compact"
+                        Value="{x:Bind ViewModel.WindowWidth, Mode=TwoWay}" />
+                    <TextBlock VerticalAlignment="Center" Text="×" />
+                    <NumberBox
+                        Width="120"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="游戏窗口高度"
+                        IsEnabled="{x:Bind ViewModel.CanEditWindowSize, Mode=OneWay}"
+                        Maximum="4320"
+                        Minimum="360"
+                        SmallChange="10"
+                        SpinButtonPlacementMode="Compact"
+                        Value="{x:Bind ViewModel.WindowHeight, Mode=TwoWay}" />
+                    <ToggleSwitch
+                        AutomationProperties.Name="指定游戏窗口大小"
+                        IsEnabled="{x:Bind ViewModel.IsWindowed, Mode=OneWay}"
+                        IsOn="{x:Bind ViewModel.SetWindowSize, Mode=TwoWay}" />
+                </StackPanel>
+            </controls:SettingsCard>
+            <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="例如 -monitor 2，在第二个显示器上显示" Header="附加启动参数">
                 <TextBox
                     Width="280"
                     AutomationProperties.Name="附加启动参数"

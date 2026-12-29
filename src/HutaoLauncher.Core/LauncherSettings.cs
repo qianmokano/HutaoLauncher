@@ -12,12 +12,20 @@ public sealed class LauncherSettings
     /// <summary>超过该值时服务器可能以 10310-4001 断开连接。</summary>
     public const int SafeFps = 120;
     public const int MaxResin = 200;
+    public const int MinWindowWidth = 640;
+    public const int MaxWindowWidth = 7680;
+    public const int MinWindowHeight = 360;
+    public const int MaxWindowHeight = 4320;
 
     public string GamePath { get; set; } = "";
     public bool UnlockFps { get; set; } = true;
     public int TargetFps { get; set; } = SafeFps;
     public bool PowerSave { get; set; }
     public WindowMode WindowMode { get; set; }
+    /// <summary>窗口模式为 <see cref="WindowMode.Windowed"/> 时，用下面的宽高启动游戏。</summary>
+    public bool SetWindowSize { get; set; }
+    public int WindowWidth { get; set; } = 1600;
+    public int WindowHeight { get; set; } = 900;
     public string ExtraArguments { get; set; } = "";
     public bool StartBetterGi { get; set; }
     public string BetterGiPath { get; set; } = "";
@@ -39,6 +47,11 @@ public sealed class LauncherSettings
         {
             WindowMode.Fullscreen => "-screen-fullscreen 1 -window-mode exclusive",
             WindowMode.Borderless => "-screen-fullscreen 1 -window-mode borderless",
+            // 附加参数里已经指定大小时以附加参数为准，避免重复
+            WindowMode.Windowed when SetWindowSize
+                && !ExtraArguments.Contains("-screen-width", StringComparison.OrdinalIgnoreCase)
+                && !ExtraArguments.Contains("-screen-height", StringComparison.OrdinalIgnoreCase)
+                => $"-screen-fullscreen 0 -screen-width {WindowWidth} -screen-height {WindowHeight}",
             WindowMode.Windowed => "-screen-fullscreen 0",
             _ => "",
         };
@@ -49,6 +62,8 @@ public sealed class LauncherSettings
     {
         TargetFps = Math.Clamp(TargetFps, MinFps, MaxFps);
         ResinReminderAt = Math.Clamp(ResinReminderAt, 1, MaxResin);
+        WindowWidth = Math.Clamp(WindowWidth, MinWindowWidth, MaxWindowWidth);
+        WindowHeight = Math.Clamp(WindowHeight, MinWindowHeight, MaxWindowHeight);
         GamePath ??= "";
         ExtraArguments ??= "";
         BetterGiPath ??= "";

@@ -3,6 +3,7 @@
 原神 PC 端启动器（WinUI 3）。直接启动游戏，并按需：
 
 - 解锁 60 帧上限，运行中可实时调整
+- 设置窗口模式和游戏窗口大小
 - 启动 BetterGI 并自动开始识别（`BetterGI.exe start`）
 - 记录和统计游戏时长，可以导入 Starward 的历史时长
 - 同步祈愿记录，统计保底和 UP，支持导入 [UIGF](https://uigf.org) v2 到 v4，导出为 v4

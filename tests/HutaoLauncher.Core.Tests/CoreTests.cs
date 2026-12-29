@@ -97,4 +97,34 @@ public sealed class CoreTests : IDisposable
         Assert.Equal("-screen-fullscreen 0 -screen-width 1920",
             new LauncherSettings { WindowMode = WindowMode.Windowed, ExtraArguments = " -screen-width 1920 " }.BuildArguments());
     }
+
+    [Fact]
+    public void Window_size_applies_only_in_windowed_mode()
+    {
+        var settings = new LauncherSettings { SetWindowSize = true, WindowWidth = 1920, WindowHeight = 1080 };
+        Assert.Equal("", settings.BuildArguments());
+        settings.WindowMode = WindowMode.Borderless;
+        Assert.DoesNotContain("-screen-width", settings.BuildArguments());
+        settings.WindowMode = WindowMode.Windowed;
+        Assert.Equal("-screen-fullscreen 0 -screen-width 1920 -screen-height 1080", settings.BuildArguments());
+
+        // 附加参数里的大小优先
+        settings.ExtraArguments = "-screen-height 720 -screen-width 1280";
+        Assert.Equal("-screen-fullscreen 0 -screen-height 720 -screen-width 1280", settings.BuildArguments());
+
+        settings.ExtraArguments = "";
+        settings.SetWindowSize = false;
+        Assert.Equal("-screen-fullscreen 0", settings.BuildArguments());
+    }
+
+    [Fact]
+    public void Window_size_is_saved_and_clamped()
+    {
+        var store = new SettingsStore(Path.Combine(_dir, "size", "settings.json"));
+        store.Save(new LauncherSettings { SetWindowSize = true, WindowWidth = 1, WindowHeight = 99999 });
+        var loaded = store.Load();
+        Assert.True(loaded.SetWindowSize);
+        Assert.Equal(LauncherSettings.MinWindowWidth, loaded.WindowWidth);
+        Assert.Equal(LauncherSettings.MaxWindowHeight, loaded.WindowHeight);
+    }
 }
