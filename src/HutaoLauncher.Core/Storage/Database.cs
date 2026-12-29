@@ -135,6 +135,9 @@ public sealed class Database(string path)
     /// <summary>备份里有加密的登录凭据，更新成功后要删除，否则退出账号后仍会留在本机。</summary>
     public void DeleteBackup()
     {
+        // 从没打开过启动器时，数据目录还不存在
+        if (!Directory.Exists(Path.GetDirectoryName(path)))
+            return;
         foreach (var suffix in new[] { "", "-wal", "-shm" })
             File.Delete(BackupPath + suffix);
     }

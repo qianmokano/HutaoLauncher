@@ -238,6 +238,16 @@ public sealed class UpdateTests : IDisposable
 
     // ---- 数据库 ----
     [Fact]
+    public void Backup_skips_missing_data_folder()
+    {
+        var database = new Database(Path.Combine(_dir, "missing", "data.db"));
+        database.Backup();
+        database.RestoreIfUpgraded();
+        database.DeleteBackup();
+        Assert.False(Directory.Exists(Path.Combine(_dir, "missing")));
+    }
+
+    [Fact]
     public void Restores_database_only_when_schema_changed()
     {
         var path = Path.Combine(_dir, "data.db");
