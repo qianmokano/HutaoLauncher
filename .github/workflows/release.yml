@@ -25,19 +25,23 @@ jobs:
           global-json-file: global.json
       - name: 编译
         shell: powershell
-        run: tools/build.ps1 -Publish
+        run: tools/build.ps1 -Publish -Installer
       - name: 测试
         shell: powershell
         run: tools/build.ps1 -Test
       - name: 更新流程测试
         shell: powershell
         run: tools/test-update.ps1
+      - name: 安装程序测试
+        shell: powershell
+        run: tools/test-installer.ps1
       - name: 创建草稿
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $zip = "artifacts/HutaoLauncher-$env:VERSION-win-x64.zip"
+          $setup = "artifacts/HutaoLauncher-$env:VERSION-Setup.exe"
           Compress-Archive artifacts/publish/HutaoLauncher/* $zip
-          gh release create $env:GITHUB_REF_NAME $zip --draft --verify-tag --generate-notes --title $env:GITHUB_REF_NAME
+          gh release create $env:GITHUB_REF_NAME $setup $zip --draft --verify-tag --generate-notes --title $env:GITHUB_REF_NAME
           if ($LASTEXITCODE -ne 0) { throw "创建草稿失败" }

@@ -1,5 +1,5 @@
-# Usage: tools/build.ps1 [-Test] [-Publish] [-DotNet <path to dotnet.exe>]
-param([switch]$Test, [switch]$Publish, [string]$DotNet = 'dotnet', [string]$Toolset = 'v143')
+# Usage: tools/build.ps1 [-Test] [-Publish [-Installer]] [-DotNet <path to dotnet.exe>]
+param([switch]$Test, [switch]$Publish, [switch]$Installer, [string]$DotNet = 'dotnet', [string]$Toolset = 'v143')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $root 'artifacts'
@@ -33,4 +33,12 @@ if ($Publish) {
     # The updater only touches files in this list, so files added by the user are kept
     $files = Get-ChildItem $app -Recurse -File | ForEach-Object { $_.FullName.Substring($app.Length + 1).Replace('\', '/') }
     [IO.File]::WriteAllLines("$app\files.txt", [string[]]$files)
+
+    if ($Installer) {
+        $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+        if (-not (Test-Path $iscc)) { throw 'Inno Setup 6 is required' }
+        $version = ([xml](Get-Content "$root\Directory.Build.props")).SelectSingleNode('//Version').InnerText
+        & $iscc /Qp "/DAppVersion=$version" "$root\installer\HutaoLauncher.iss"
+        Check 'Installer build'
+    }
 }

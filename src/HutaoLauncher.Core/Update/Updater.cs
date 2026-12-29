@@ -36,7 +36,7 @@ public static class Updater
         catch (Exception e)
         {
             log(e);
-            ShowError($"更新没有完成，启动器可能无法打开。请重新下载安装包，解压覆盖到 {layout.Target}。\n\n{e.Message}");
+            ShowError($"更新没有完成，启动器可能无法打开。请重新下载并运行安装程序；如果用的是压缩包，请解压覆盖到 {layout.Target}。\n\n{e.Message}");
         }
         return true;
     }
@@ -58,6 +58,7 @@ public static class Updater
             backedUp = true;
             swap.Apply();
             StartNew(layout);
+            InstalledApp.SetVersion(layout.Target, typeof(Updater).Assembly.GetName().Version!, log);
         }
         catch (Exception e)
         {

@@ -185,3 +185,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## Inno Setup
+
+- 来源：https://jrsoftware.org/isinfo.php
+- 用途：制作安装程序；`installer/ChineseSimplified.isl` 取自其 6.7.1 版仓库收录的社区翻译（维护者 Zhenghan Yang）
+- 许可证：Inno Setup License，Copyright (C) 1997-2026 Jordan Russell，Portions Copyright (C) 2000-2026 Martijn Laan，全文见 https://jrsoftware.org/files/is/license.txt

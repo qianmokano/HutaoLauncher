@@ -16,9 +16,18 @@
 
 > 帧率解锁会向游戏进程载入第三方组件，BetterGI 属于自动化工具。两者都可能违反用户协议，并导致掉线或账号处罚。
 
-## 安装位置
+## 安装
 
-启动器以管理员身份运行，请把整个目录放在普通用户没有写入权限的位置，例如 `C:\Program Files\HutaoLauncher`。放在下载目录或桌面时，本机的恶意程序可以替换其中的文件，借启动器取得管理员权限。
+需要 64 位 Windows 10 2004 以上。在[发布页](https://github.com/qianmokano/HutaoLauncher/releases/latest)下载：
+
+- `HutaoLauncher-版本号-Setup.exe`：安装程序，推荐使用。装到 `C:\Program Files\HutaoLauncher`，创建开始菜单快捷方式，可以在 Windows 的“已安装的应用”里卸载。之前把压缩包解压到同一目录的，可以直接运行安装程序接管，设置和数据不变。
+- `HutaoLauncher-版本号-win-x64.zip`：压缩包，自动更新也用它。
+
+安装程序没有购买代码签名证书，Windows 可能提示“已保护你的电脑”，点“更多信息”再点“仍要运行”。
+
+卸载会保留设置、祈愿记录、时长和加密保存的米游社凭据，不再需要时请手动删除 `%LocalAppData%\HutaoLauncher`。
+
+使用压缩包时，启动器以管理员身份运行，请把整个目录放在普通用户没有写入权限的位置，例如 `C:\Program Files\HutaoLauncher`。放在下载目录或桌面时，本机的恶意程序可以替换其中的文件，借启动器取得管理员权限。
 
 游戏和 BetterGI 的路径来自当前用户的设置和注册表，启动器会以管理员身份运行它们，这两个程序最好也装在受保护的目录。即使如此，能以你的身份运行的恶意程序仍可能改写这些路径，启动器无法完全防范。
 
@@ -47,6 +56,7 @@
 ```powershell
 tools/build.ps1 -Test      # 编译上游组件并运行测试
 tools/build.ps1 -Publish   # 输出到 artifacts/publish/HutaoLauncher
+tools/build.ps1 -Publish -Installer   # 另外生成安装程序，需要 Inno Setup 6
 ```
 
 端到端测试使用 `tests/FakeGame` 里的假游戏，不会启动真游戏。它需要管理员权限和已登录的桌面，在 SSH 会话里会因为窗口不可见而超时。通过 SSH 测试时改用下面的脚本，它会在已登录的桌面会话里运行：
@@ -60,6 +70,13 @@ tools/test-interactive.ps1
 ```powershell
 tools/build.ps1 -Publish
 tools/test-update.ps1
+```
+
+安装程序的测试会真的安装和卸载，电脑上已经安装启动器时会拒绝运行：
+
+```powershell
+tools/build.ps1 -Publish -Installer
+tools/test-installer.ps1
 ```
 
 ## 发布新版本
@@ -81,6 +98,7 @@ tools/test-update.ps1
 | `src/HutaoLauncher.Core/Reminders` | 树脂和派遣提醒 |
 | `src/HutaoLauncher.Core/Update` | 启动器自身的更新 |
 | `src/HutaoLauncher.Core/PlayTime`、`Gacha`、`Miyoushe` | 时长、祈愿记录、便笺和签到 |
+| `installer` | 安装程序脚本和 Inno Setup 的简体中文翻译 |
 | `external/genshin-fps-unlock` | 上游 `UnlockerStub` 源码，**不要修改** |
 | `tests` | 单元测试、IPC 契约测试、端到端测试 |
 

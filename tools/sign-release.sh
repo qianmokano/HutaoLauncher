@@ -9,6 +9,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 key="${HUTAO_SIGNING_KEY:-$HOME/.config/hutao-launcher/signing-key.pem}"
 keys="$root/src/HutaoLauncher.Core/Update"
 repo="qianmokano/HutaoLauncher"
+setup="HutaoLauncher-$version-Setup.exe"
 zip="HutaoLauncher-$version-win-x64.zip"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -20,6 +21,8 @@ die() { echo "$1" >&2; exit 1; }
 local_commit="$(git -C "$root" rev-parse "$tag^{commit}")"
 remote_commit="$(gh api "repos/$repo/commits/$tag" --jq .sha)"
 [ "$local_commit" = "$remote_commit" ] || die "$tag 在本机和 GitHub 上指向不同的提交"
+
+gh release view "$tag" -R "$repo" --json assets --jq '.assets[].name' | grep -qxF "$setup" || die "草稿里没有 $setup"
 
 gh release download "$tag" -R "$repo" -p "$zip" -D "$tmp"
 gh release view "$tag" -R "$repo" --json body --jq .body > "$tmp/notes"
