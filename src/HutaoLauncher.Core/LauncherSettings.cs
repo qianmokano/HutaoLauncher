@@ -58,8 +58,16 @@ public sealed class SettingsStore(string path)
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HutaoLauncher", "settings.json");
 
+    private bool _backupBeforeSave;
+
+    public string BackupPath => path + ".bak";
+
+    /// <summary>上次读取失败的原因；成功或文件不存在时为 null。</summary>
+    public string? LoadError { get; private set; }
+
     public LauncherSettings Load()
     {
+        LoadError = null;
         LauncherSettings? settings = null;
         try
         {
@@ -68,7 +76,9 @@ public sealed class SettingsStore(string path)
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
-            // 配置损坏时回到默认值
+            // 损坏或被占用时先用默认值，保存前会备份原文件
+            LoadError = e.Message;
+            _backupBeforeSave = true;
         }
         settings ??= new LauncherSettings();
         settings.Sanitize();
@@ -78,6 +88,13 @@ public sealed class SettingsStore(string path)
     public void Save(LauncherSettings settings)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (_backupBeforeSave)
+        {
+            // 备份失败会抛出异常并放弃保存，不能让默认值覆盖用户的配置
+            if (File.Exists(path))
+                File.Copy(path, BackupPath, overwrite: true);
+            _backupBeforeSave = false;
+        }
         // 先写临时文件再替换，避免中途退出留下半份配置
         var temp = path + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(settings, Options));

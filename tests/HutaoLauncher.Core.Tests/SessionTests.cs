@@ -194,6 +194,47 @@ public sealed class SessionTests : IDisposable
         Assert.Empty(_warnings);
     }
 
+    [Fact]
+    public async Task Reopened_launcher_reports_incompatible_without_timeout()
+    {
+        var settings = new LauncherSettings { TargetFps = 120, ExtraArguments = "--incompatible" };
+        using (var closing = new CancellationTokenSource())
+        using (var previous = new FpsUnlocker())
+        {
+            var session = new GameSession(previous, settings);
+            session.Warning += _warnings.Add;
+            var first = session.RunAsync(GameInstall.FromExe(PathOf("YuanShen.exe"))!, closing.Token);
+            await WaitFor(() => _warnings.Count == 1, "first warning");
+            using (var game = GameSession.FindRunningGame()!)
+            {
+                PostMessageW(FpsUnlocker.FindErrorDialog(game.Id), WM_CLOSE, 0, 0);
+                await WaitFor(() => FpsUnlocker.FindErrorDialog(game.Id) == 0, "dialog closed");
+            }
+            closing.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        }
+
+        _warnings.Clear();
+        var run = Run(settings);
+        await WaitFor(() => _warnings.Count == 1, "second warning");
+        Assert.Contains("不兼容", _warnings[0]);
+        await Stop(run);
+    }
+
+    [Fact]
+    public async Task Play_time_uses_region_of_running_game()
+    {
+        File.Copy(PathOf("YuanShen.exe"), PathOf("GenshinImpact.exe"));
+        using var running = Process.Start(PathOf("GenshinImpact.exe"));
+        // 界面选中的是国服，实际在运行的是国际服
+        var run = Run(new LauncherSettings { UnlockFps = false, RecordPlayTime = true });
+        await WaitFor(() => _uris.Count == 1, "play time");
+        await WaitFor(() => _stages.Contains(LaunchStage.Running), "running");
+        await Stop(run);
+        Assert.Equal($"starward://playtime/hk4e_global?pid={running.Id}", _uris[0]);
+        Assert.Empty(_warnings);
+    }
+
     private const uint WM_CLOSE = 0x0010;
 
     [DllImport("user32.dll")]
@@ -201,7 +242,7 @@ public sealed class SessionTests : IDisposable
 
     public void Dispose()
     {
-        foreach (var p in Process.GetProcessesByName("YuanShen"))
+        foreach (var p in GameInstall.ProcessNames.SelectMany(Process.GetProcessesByName))
         {
             // 只结束测试目录里的假游戏
             using (p)

@@ -34,10 +34,18 @@ public sealed class GameSession(FpsUnlocker unlocker, LauncherSettings settings)
     public async Task RunAsync(GameInstall game, CancellationToken ct = default)
     {
         StageChanged?.Invoke(LaunchStage.Starting);
-        using var process = FindRunningGame() ?? StartGame(game);
+        var running = FindRunningGame();
+        using var process = running ?? StartGame(game);
 
         if (settings.RecordPlayTime)
-            Try("Starward 时长记录未启动", () => OpenStarward(Starward.PlayTimeUri(game, process.Id)));
+            Try("Starward 时长记录未启动", () =>
+            {
+                // 已在运行的可能不是界面选中的客户端，按实际路径识别，避免记到别的区服
+                var actual = running is null ? game : GameInstall.FromProcess(running.Id);
+                if (actual is null)
+                    throw new InvalidOperationException("无法识别正在运行的客户端");
+                OpenStarward(Starward.PlayTimeUri(actual, process.Id));
+            });
 
         try
         {

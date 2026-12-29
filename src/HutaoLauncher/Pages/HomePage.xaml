@@ -15,7 +15,7 @@
                 <TextBlock Margin="0,0,0,12" Style="{StaticResource TitleTextBlockStyle}" Text="原神" />
 
                 <InfoBar
-                    Title="部分功能没有生效"
+                    Title="{x:Bind ViewModel.WarningTitle, Mode=OneWay}"
                     IsOpen="{x:Bind ViewModel.HasWarning, Mode=OneWay}"
                     Message="{x:Bind ViewModel.WarningText, Mode=OneWay}"
                     CloseButtonClick="Warning_Close"

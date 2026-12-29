@@ -53,6 +53,41 @@ public sealed record GameInstall(string ExePath, GameRegion Region, string? Vers
         return new GameInstall(Path.GetFullPath(exePath), region, string.IsNullOrWhiteSpace(version) ? null : version);
     }
 
+    /// <summary>识别正在运行的游戏进程；读不到路径时返回 null。</summary>
+    public static GameInstall? FromProcess(int processId)
+    {
+        // 只要求最低的查询权限，不用 Process.MainModule，它需要读取游戏内存的权限
+        var handle = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+        if (handle == 0)
+            return null;
+        try
+        {
+            var path = new char[32768];
+            var length = (uint)path.Length;
+            return Native.QueryFullProcessImageNameW(handle, 0, path, ref length)
+                ? FromExe(new string(path, 0, (int)length))
+                : null;
+        }
+        finally
+        {
+            Native.CloseHandle(handle);
+        }
+    }
+
+    /// <summary>加入列表；同一个 exe（忽略大小写）已存在时更新原有的一项。</summary>
+    public static void AddOrUpdate(IList<GameInstall> games, GameInstall game)
+    {
+        for (var i = 0; i < games.Count; i++)
+        {
+            if (!games[i].ExePath.Equals(game.ExePath, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (games[i] != game)
+                games[i] = game;
+            return;
+        }
+        games.Add(game);
+    }
+
     private static Dictionary<string, string> ReadConfig(string path)
     {
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

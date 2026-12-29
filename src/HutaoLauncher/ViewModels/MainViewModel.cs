@@ -17,6 +17,8 @@ public sealed partial class MainViewModel : ObservableObject
     public MainViewModel()
     {
         _settings = _store.Load();
+        if (_store.LoadError is { } error)
+            AddWarning($"设置读取失败，已使用默认值，原文件会备份到 {_store.BackupPath}：{error}");
         _saveTimer = _dispatcher.CreateTimer();
         _saveTimer.Interval = TimeSpan.FromMilliseconds(400);
         _saveTimer.IsRepeating = false;
@@ -50,9 +52,9 @@ public sealed partial class MainViewModel : ObservableObject
     private void RefreshGames()
     {
         foreach (var game in GameLocator.FindAll())
-            Games.Add(game);
-        if (GameInstall.FromExe(_settings.GamePath) is { } saved && !Games.Contains(saved))
-            Games.Add(saved);
+            GameInstall.AddOrUpdate(Games, game);
+        if (GameInstall.FromExe(_settings.GamePath) is { } saved)
+            GameInstall.AddOrUpdate(Games, saved);
         SelectedGame = Games.FirstOrDefault(x => x.ExePath.Equals(_settings.GamePath, StringComparison.OrdinalIgnoreCase)) ?? Games.FirstOrDefault();
     }
 
@@ -60,8 +62,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (GameInstall.FromExe(path) is not { } game)
             return false;
-        if (!Games.Contains(game))
-            Games.Add(game);
+        GameInstall.AddOrUpdate(Games, game);
         SelectedGame = game;
         return true;
     }
@@ -239,6 +240,11 @@ public sealed partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasWarning))]
     public partial string WarningText { get; private set; } = "";
 
+    [ObservableProperty]
+    public partial string WarningTitle { get; private set; } = DefaultWarningTitle;
+
+    private const string DefaultWarningTitle = "部分功能没有生效";
+
     public bool HasWarning => WarningText.Length > 0;
     public bool IsPreparing => Stage is not null and not LaunchStage.Running;
     public string LaunchText => Stage switch
@@ -257,7 +263,11 @@ public sealed partial class MainViewModel : ObservableObject
         _ => "可以在这里实时调整帧率",
     };
 
-    public void ClearWarning() => WarningText = "";
+    public void ClearWarning()
+    {
+        WarningText = "";
+        WarningTitle = DefaultWarningTitle;
+    }
 
     private void AddWarning(string text) => WarningText = HasWarning ? $"{WarningText}\n{text}" : text;
 
@@ -294,7 +304,9 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {
-            AddWarning($"游戏启动失败：{e.Message}");
+            if (Stage == LaunchStage.Starting)
+                WarningTitle = "游戏没有启动";
+            AddWarning(e.Message);
         }
         finally
         {

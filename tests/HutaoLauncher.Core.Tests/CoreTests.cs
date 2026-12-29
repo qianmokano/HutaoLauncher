@@ -57,8 +57,37 @@ public sealed class CoreTests : IDisposable
         Assert.Equal(LauncherSettings.MaxFps, loaded.TargetFps);
         Assert.Equal(WindowMode.Borderless, loaded.WindowMode);
 
+        Assert.Null(store.LoadError);
+
         File.WriteAllText(path, "{ broken");
         Assert.Equal(120, store.Load().TargetFps);
+        Assert.NotNull(store.LoadError);
+        store.Save(new LauncherSettings());
+        Assert.Equal("{ broken", File.ReadAllText(store.BackupPath));
+        store.Load();
+        Assert.Null(store.LoadError);
+    }
+
+    [Fact]
+    public void Failed_backup_keeps_original_settings()
+    {
+        var path = Path.Combine(_dir, "settings.json");
+        var store = new SettingsStore(path);
+        File.WriteAllText(path, "{ broken");
+        store.Load();
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.ThrowsAny<IOException>(() => store.Save(new LauncherSettings()));
+        Assert.Equal("{ broken", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void Same_exe_is_updated_instead_of_duplicated()
+    {
+        List<GameInstall> games = [new(@"C:\Game\YuanShen.exe", GameRegion.China, "7.2.0")];
+        GameInstall.AddOrUpdate(games, new(@"c:\game\yuanshen.exe", GameRegion.China, "7.3.0"));
+        Assert.Equal("7.3.0", Assert.Single(games).Version);
+        GameInstall.AddOrUpdate(games, new(@"C:\Other\YuanShen.exe", GameRegion.China, "7.3.0"));
+        Assert.Equal(2, games.Count);
     }
 
     [Fact]

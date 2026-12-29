@@ -91,6 +91,9 @@ public sealed class FpsUnlocker : IDisposable
         // 组件在这个游戏进程里已经失败过，它不会再次初始化，重试只会等到超时
         if (Status == StatusError || FindErrorDialog(game.Id) != 0)
             throw Incompatible();
+        // 组件由上一个启动器载入却没有就绪，说明它已经失败并停止，状态随那个启动器一起丢失了
+        if (_module == 0 && IsStubLoaded(game))
+            throw Incompatible();
         Status = 0;
 
         if (_module == 0)
@@ -144,6 +147,21 @@ public sealed class FpsUnlocker : IDisposable
             if (clock.Elapsed > StubTimeout)
                 throw new UnlockException("解锁组件没有响应。");
             Thread.Sleep(200);
+        }
+    }
+
+    private bool IsStubLoaded(Process game)
+    {
+        try
+        {
+            game.Refresh();
+            var name = Path.GetFileName(_stubPath);
+            return game.Modules.Cast<ProcessModule>().Any(x => name.Equals(x.ModuleName, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Win32Exception)
+        {
+            // 读不到模块列表时照常尝试，最坏只是等到超时
+            return false;
         }
     }
 
