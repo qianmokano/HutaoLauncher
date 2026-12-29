@@ -2,19 +2,40 @@
     x:Class="HutaoLauncher.Pages.PlayTimePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+    xmlns:local="using:HutaoLauncher.Controls"
     xmlns:vm="using:HutaoLauncher.ViewModels">
-    <ScrollViewer Padding="36,24,36,24">
+    <ScrollViewer Padding="24,20,24,20">
         <StackPanel MaxWidth="860" Spacing="{StaticResource SettingsCardSpacing}">
-            <Grid Margin="0,0,0,12">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
                 <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="时长" />
                 <ComboBox
-                    MinWidth="120"
-                    HorizontalAlignment="Right"
+                    Grid.Column="1"
+                    MinWidth="110"
                     VerticalAlignment="Center"
                     AutomationProperties.Name="区服"
                     ItemsSource="{x:Bind ViewModel.RegionNames}"
                     SelectedIndex="{x:Bind ViewModel.RegionIndex, Mode=TwoWay}" />
+                <Button
+                    Grid.Column="2"
+                    Width="32"
+                    Height="32"
+                    Padding="0"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="更多"
+                    IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                    ToolTipService.ToolTip="更多">
+                    <FontIcon FontSize="14" Glyph="&#xE712;" />
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuFlyoutItem Click="Import_Click" Text="从 Starward 导入" ToolTipService.ToolTip="只读取时长，可以重复导入。Starward 把 B 服时长记为国服，导入后也算作国服" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
             </Grid>
             <InfoBar
                 CloseButtonClick="Message_Close"
@@ -22,86 +43,125 @@
                 Message="{x:Bind ViewModel.Message, Mode=OneWay}"
                 Severity="{x:Bind ViewModel.MessageSeverity, Mode=OneWay}" />
 
-            <Grid ColumnSpacing="4">
+            <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition />
                     <ColumnDefinition />
                     <ColumnDefinition />
                     <ColumnDefinition />
                 </Grid.ColumnDefinitions>
-                <StackPanel Style="{StaticResource TileStyle}">
-                    <TextBlock Style="{StaticResource TileLabelStyle}" Text="今日" />
-                    <TextBlock Style="{StaticResource TileValueStyle}" Text="{x:Bind ViewModel.Today, Mode=OneWay}" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Style="{StaticResource TileStyle}">
-                    <TextBlock Style="{StaticResource TileLabelStyle}" Text="近 7 天" />
-                    <TextBlock Style="{StaticResource TileValueStyle}" Text="{x:Bind ViewModel.Last7Days, Mode=OneWay}" />
-                </StackPanel>
-                <StackPanel Grid.Column="2" Style="{StaticResource TileStyle}">
-                    <TextBlock Style="{StaticResource TileLabelStyle}" Text="近 30 天" />
-                    <TextBlock Style="{StaticResource TileValueStyle}" Text="{x:Bind ViewModel.Last30Days, Mode=OneWay}" />
-                </StackPanel>
-                <StackPanel Grid.Column="3" Style="{StaticResource TileStyle}">
-                    <TextBlock Style="{StaticResource TileLabelStyle}" Text="累计" />
-                    <TextBlock Style="{StaticResource TileValueStyle}" Text="{x:Bind ViewModel.Total, Mode=OneWay}" />
-                </StackPanel>
+                <local:StatTile Grid.Column="0" Label="今日" Unit="{x:Bind ViewModel.Today.Unit, Mode=OneWay}" Value="{x:Bind ViewModel.Today.Value, Mode=OneWay}" />
+                <local:StatTile Grid.Column="1" Label="近 7 天" Unit="{x:Bind ViewModel.Last7Days.Unit, Mode=OneWay}" Value="{x:Bind ViewModel.Last7Days.Value, Mode=OneWay}" />
+                <local:StatTile Grid.Column="2" Label="近 30 天" Unit="{x:Bind ViewModel.Last30Days.Unit, Mode=OneWay}" Value="{x:Bind ViewModel.Last30Days.Value, Mode=OneWay}" />
+                <local:StatTile Grid.Column="3" Label="累计" Unit="{x:Bind ViewModel.Total.Unit, Mode=OneWay}" Value="{x:Bind ViewModel.Total.Value, Mode=OneWay}" />
             </Grid>
 
-            <StackPanel Style="{StaticResource TileStyle}">
-                <TextBlock Margin="0,0,0,12" Style="{StaticResource TileLabelStyle}" Text="每日时长" />
-                <ItemsRepeater AutomationProperties.Name="近 30 天每日时长" ItemsSource="{x:Bind ViewModel.Bars, Mode=OneWay}">
+            <Grid Padding="16,12" Style="{StaticResource TileGridStyle}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="130" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="52" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid Grid.ColumnSpan="2" Margin="0,0,0,14">
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="每日时长" />
+                    <!-- 鼠标移到某一天时改为显示当天的时长 -->
+                    <TextBlock
+                        x:Name="ChartText"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource TileLabelStyle}"
+                        Text="{x:Bind ViewModel.ChartHint, Mode=OneWay}" />
+                </Grid>
+
+                <TextBlock Grid.Row="1" Margin="0,-8,0,0" Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.AxisTop, Mode=OneWay}" />
+                <TextBlock Grid.Row="1" VerticalAlignment="Center" Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.AxisMiddle, Mode=OneWay}" />
+                <TextBlock Grid.Row="1" Margin="0,0,0,-8" VerticalAlignment="Bottom" Style="{StaticResource TileLabelStyle}" Text="0" />
+                <Rectangle Grid.Row="1" Grid.Column="1" Height="1" VerticalAlignment="Top" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                <Rectangle Grid.Row="1" Grid.Column="1" Height="1" VerticalAlignment="Center" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                <Rectangle Grid.Row="1" Grid.Column="1" Height="1" VerticalAlignment="Bottom" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                <ItemsRepeater Grid.Row="1" Grid.Column="1" AutomationProperties.Name="近 30 天每日时长" ItemsSource="{x:Bind ViewModel.Bars, Mode=OneWay}">
                     <ItemsRepeater.Layout>
-                        <UniformGridLayout ItemsJustification="SpaceBetween" ItemsStretch="Fill" MaximumRowsOrColumns="30" MinItemHeight="120" MinItemWidth="10" />
+                        <UniformGridLayout ItemsJustification="SpaceBetween" ItemsStretch="Fill" MaximumRowsOrColumns="30" MinItemHeight="130" MinItemWidth="8" />
                     </ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="vm:PlayDayBar">
-                            <Grid Height="120" Background="Transparent" AutomationProperties.Name="{x:Bind Text}" ToolTipService.ToolTip="{x:Bind Text}">
-                                <Rectangle
+                            <Grid
+                                Height="130"
+                                AutomationProperties.Name="{x:Bind Text}"
+                                Background="Transparent"
+                                PointerEntered="Bar_Entered"
+                                PointerExited="Bar_Exited"
+                                Tag="{x:Bind Text}">
+                                <Border
                                     Height="{x:Bind Height}"
-                                    Margin="2,0"
+                                    Margin="1.5,0"
                                     VerticalAlignment="Bottom"
-                                    Fill="{ThemeResource AccentFillColorDefaultBrush}"
-                                    RadiusX="2"
-                                    RadiusY="2" />
+                                    Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                    CornerRadius="3,3,0,0"
+                                    Opacity="{x:Bind Opacity}" />
                             </Grid>
                         </DataTemplate>
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
-                <Grid Margin="0,6,0,0">
-                    <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.FirstDay, Mode=OneWay}" />
-                    <TextBlock HorizontalAlignment="Right" Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.LastDay}" />
-                </Grid>
-            </StackPanel>
+                <Line
+                    Grid.Row="1"
+                    Grid.Column="1"
+                    Margin="{x:Bind ViewModel.AverageMargin, Mode=OneWay}"
+                    VerticalAlignment="Bottom"
+                    IsHitTestVisible="False"
+                    Stretch="Fill"
+                    Stroke="{ThemeResource AccentFillColorDefaultBrush}"
+                    StrokeDashArray="4,3"
+                    StrokeThickness="1"
+                    Visibility="{x:Bind ViewModel.HasAverage, Mode=OneWay}"
+                    X2="1" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Margin="0,6,0,0" Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.FirstDay, Mode=OneWay}" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Margin="0,6,0,0" HorizontalAlignment="Right" Style="{StaticResource TileLabelStyle}" Text="今天" />
+            </Grid>
 
-            <controls:SettingsCard
-                Margin="0,20,0,0"
-                Description="只读取时长，可以重复导入。Starward 把 B 服时长记为国服，导入后也算作国服"
-                Header="从 Starward 导入"
-                IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}">
-                <Button Click="Import_Click" Content="导入" />
-            </controls:SettingsCard>
-
-            <TextBlock Margin="0,20,0,4" Style="{StaticResource BodyStrongTextBlockStyle}" Text="最近记录" />
+            <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="最近记录" />
             <TextBlock
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="还没有记录。用启动器启动游戏后会自动记录。"
+                Text="还没有记录。用启动器启动游戏后会自动记录，也可以从右上角的菜单导入 Starward 的历史时长。"
+                TextWrapping="Wrap"
                 Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}" />
-            <ItemsRepeater ItemsSource="{x:Bind ViewModel.Recent, Mode=OneWay}">
-                <ItemsRepeater.ItemTemplate>
-                    <DataTemplate x:DataType="vm:PlaySessionRow">
-                        <Grid Padding="16,8" ColumnSpacing="16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition />
-                                <ColumnDefinition Width="80" />
-                                <ColumnDefinition Width="140" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="{x:Bind Time}" />
-                            <TextBlock Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Region}" />
-                            <TextBlock Grid.Column="2" HorizontalAlignment="Right" Text="{x:Bind Duration}" />
-                        </Grid>
-                    </DataTemplate>
-                </ItemsRepeater.ItemTemplate>
-            </ItemsRepeater>
+            <Grid Style="{StaticResource TileGridStyle}" Visibility="{x:Bind Not(ViewModel.IsEmpty), Mode=OneWay}">
+                <ItemsRepeater ItemsSource="{x:Bind ViewModel.Recent, Mode=OneWay}">
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PlaySessionRow">
+                            <Grid
+                                Padding="16,10"
+                                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                BorderThickness="{x:Bind Line}"
+                                ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition />
+                                    <ColumnDefinition Width="56" />
+                                    <ColumnDefinition Width="130" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock VerticalAlignment="Center" Text="{x:Bind Time}" />
+                                <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource TileLabelStyle}" Text="{x:Bind Region}" />
+                                <StackPanel Grid.Column="2" HorizontalAlignment="Right" Spacing="3">
+                                    <TextBlock HorizontalAlignment="Right" Text="{x:Bind Duration}" />
+                                    <Rectangle
+                                        Width="{x:Bind BarWidth}"
+                                        Height="2"
+                                        HorizontalAlignment="Right"
+                                        Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                        Opacity="0.5"
+                                        RadiusX="1"
+                                        RadiusY="1" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </Grid>
         </StackPanel>
     </ScrollViewer>
 </Page>

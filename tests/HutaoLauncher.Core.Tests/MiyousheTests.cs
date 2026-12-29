@@ -103,6 +103,13 @@ public sealed class MiyousheTests : IDisposable
         Assert.Equal(2, note.Transformer!.RecoveryTime!.Day);
         Assert.Equal((2, 2), (Count("dailyNote"), Count("exchange")));
 
+        // 首页使用保存的结果，并按时间推算
+        var saved = Service.LoadNote(Role)!;
+        Assert.Equal((note.FetchedAt, 1, 2), (saved.FetchedAt, saved.Expeditions!.Count, saved.Transformer!.RecoveryTime!.Day));
+        Assert.Equal(150, saved.ResinAt(saved.FetchedAt));
+        Assert.Equal(151, saved.ResinAt(saved.FetchedAt.AddMinutes(9)));
+        Assert.Equal(200, saved.ResinAt(saved.FetchedAt.AddDays(1)));
+
         // 新凭据已保存，下次不用再换
         await Service.GetNoteAsync(Role);
         Assert.Equal(2, Count("exchange"));
@@ -184,10 +191,12 @@ public sealed class MiyousheTests : IDisposable
     public async Task Logout_always_deletes_local_credentials()
     {
         SignedIn();
+        _store.SaveNote(Role.Uid, new DailyNote(1, 200, 0, 0, 0, false, 0, 0, 0, 0, null, 0, 0, 0, null));
         _routes["logout"] = _ => FakeHttp.Error(-1);
         await Service.LogoutAsync("42");
         Assert.Empty(_store.LoadRoles());
         Assert.Null(_store.LoadCredentials("42"));
+        Assert.Null(_store.LoadNote(Role.Uid));
         Assert.Equal(1, Count("logout"));
     }
 

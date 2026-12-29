@@ -1,17 +1,24 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using HutaoLauncher.Controls;
 using HutaoLauncher.Core.Miyoushe;
+using HutaoLauncher.Core.PlayTime;
 using Microsoft.UI.Xaml.Controls;
 
 namespace HutaoLauncher.ViewModels;
 
-public sealed record NoteTile(string Label, string Value, string Detail);
+/// <param name="Percent">负数时不显示进度条。</param>
+public sealed record NoteTile(string Label, string Value, string Unit, string Detail, double Percent = StatTile.NoPercent);
+
+public sealed record ResinInfo(int Value, int Max, string Full, string Detail)
+{
+    public string ValueText => $"{Value}";
+    public string MaxText => $"/ {Max}";
+}
 
 public sealed partial class NoteViewModel(MiyousheService service) : PageViewModel
 {
     /// <summary>便笺接口请求过多会触发风控，这段时间内重复进入页面不再请求。</summary>
     private static readonly TimeSpan CacheTime = TimeSpan.FromMinutes(5);
-
-    private readonly Dictionary<string, DailyNote> _notes = [];
 
     [ObservableProperty]
     public partial IReadOnlyList<GameRole> Roles { get; private set; } = [];
@@ -30,11 +37,23 @@ public sealed partial class NoteViewModel(MiyousheService service) : PageViewMod
     [ObservableProperty]
     public partial IReadOnlyList<NoteTile> Tiles { get; private set; } = [];
 
+    /// <summary>没有查询到便笺时为 null。</summary>
     [ObservableProperty]
-    public partial string UpdatedText { get; private set; } = "";
+    [NotifyPropertyChangedFor(nameof(HasNote), nameof(ResinValue), nameof(ResinMax))]
+    public partial ResinInfo? Resin { get; private set; }
+
+    public bool HasNote => Resin is not null;
+    public double ResinValue => Resin?.Value ?? 0;
+    public double ResinMax => Resin?.Max ?? 1;
+
+    [ObservableProperty]
+    public partial string UpdatedText { get; private set; } = "刷新";
 
     [ObservableProperty]
     public partial string SignText { get; private set; } = SignHint;
+
+    [ObservableProperty]
+    public partial string SignButtonText { get; private set; } = "签到";
 
     [ObservableProperty]
     public partial bool CanSign { get; private set; } = true;
@@ -80,7 +99,6 @@ public sealed partial class NoteViewModel(MiyousheService service) : PageViewMod
     public Task LogoutAsync() => Role is not { } role ? Task.CompletedTask : RunAsync(async () =>
     {
         await Task.Run(() => service.LogoutAsync(role.Aid));
-        _notes.Clear();
         await LoadRolesAsync(null);
         await LoadRoleAsync(force: false);
     });
@@ -98,8 +116,9 @@ public sealed partial class NoteViewModel(MiyousheService service) : PageViewMod
     private async Task LoadRoleAsync(bool force)
     {
         Tiles = [];
-        UpdatedText = "";
-        (SignText, CanSign) = (SignHint, true);
+        Resin = null;
+        UpdatedText = "刷新";
+        (SignText, SignButtonText, CanSign) = (SignHint, "签到", true);
         if (Role is not { } role)
             return;
 
@@ -114,10 +133,12 @@ public sealed partial class NoteViewModel(MiyousheService service) : PageViewMod
         {
             signError = e;
         }
-        if (force || !_notes.TryGetValue(role.Uid, out var note) || DateTimeOffset.Now - note.FetchedAt > CacheTime)
-            _notes[role.Uid] = note = await Task.Run(() => service.GetNoteAsync(role));
+        var note = force ? null : await Task.Run(() => service.LoadNote(role));
+        if (note is null || DateTimeOffset.Now - note.FetchedAt > CacheTime)
+            note = await Task.Run(() => service.GetNoteAsync(role));
+        Resin = ToResin(note);
         Tiles = ToTiles(note);
-        UpdatedText = $"更新于 {note.FetchedAt.LocalDateTime:HH:mm}";
+        UpdatedText = $"刷新（更新于 {note.FetchedAt.LocalDateTime:HH:mm}）";
         if (signError is not null)
             Show($"签到状态查询失败：{signError.Message}", InfoBarSeverity.Warning);
     }
@@ -130,6 +151,7 @@ public sealed partial class NoteViewModel(MiyousheService service) : PageViewMod
     {
         SignText = Describe(result);
         CanSign = result.State is not (SignState.Signed or SignState.AlreadySigned);
+        SignButtonText = CanSign ? "签到" : "已签到";
         if (CanSign)
             Show(SignText, InfoBarSeverity.Warning);
     }
@@ -175,34 +197,57 @@ public sealed partial class NoteViewModel(MiyousheService service) : PageViewMod
     }
 
     // ---- 便笺 ----
+    private static ResinInfo ToResin(DailyNote x)
+    {
+        var now = DateTimeOffset.Now;
+        var resin = x.ResinAt(now);
+        return resin >= x.MaxResin
+            ? new ResinInfo(resin, x.MaxResin, "已回满", "每 8 分钟恢复 1 点")
+            : new ResinInfo(resin, x.MaxResin, $"{Describe(x.ResinFullAt)}回满", $"还需 {PlayTimeStats.Format(x.ResinFullAt - now)} · 每 8 分钟恢复 1 点");
+    }
+
     private static List<NoteTile> ToTiles(DailyNote x)
     {
         var expeditions = x.Expeditions ?? [];
         var finished = expeditions.Count(e => e.Status == "Finished");
         return
         [
-            new("原粹树脂", $"{x.CurrentResin} / {x.MaxResin}",
-                x.CurrentResin >= x.MaxResin ? "已回满" : $"{At(x, x.ResinRecoveryTime)}回满"),
-            new("每日委托", $"{x.FinishedTaskNum} / {x.TotalTaskNum}",
-                x.IsExtraTaskRewardReceived ? "奖励已领取" : x.FinishedTaskNum >= x.TotalTaskNum ? "奖励还没有领取" : "还没有完成"),
-            new("探索派遣", $"{x.CurrentExpeditionNum} / {x.MaxExpeditionNum}",
-                expeditions.Count == 0 ? "没有派遣" : finished == expeditions.Count ? "全部完成"
-                    : $"完成 {finished} 个，{At(x, expeditions.Max(e => e.RemainedTime))}全部完成"),
-            new("洞天宝钱", $"{x.CurrentHomeCoin} / {x.MaxHomeCoin}",
-                x.MaxHomeCoin == 0 ? "没有开启" : x.CurrentHomeCoin >= x.MaxHomeCoin ? "已存满" : $"{At(x, x.HomeCoinRecoveryTime)}存满"),
-            new("周本减半", $"{x.RemainResinDiscountNum} / {x.ResinDiscountNumLimit}", "本周剩余次数"),
-            new("参量质变仪", x.Transformer switch
-            {
-                { Obtained: false } or null => "没有获得",
-                { RecoveryTime: { Reached: false } t } => t.Day > 0 ? $"还需 {t.Day} 天" : t.Hour > 0 ? $"还需 {t.Hour} 小时" : $"还需 {t.Minute} 分钟",
-                _ => "可以使用",
-            }, ""),
+            new("每日委托", $"{x.FinishedTaskNum}", $"/ {x.TotalTaskNum}",
+                x.IsExtraTaskRewardReceived ? "奖励已领取" : x.FinishedTaskNum >= x.TotalTaskNum ? "奖励还没有领取" : "还没有完成",
+                Percent(x.FinishedTaskNum, x.TotalTaskNum)),
+            new("探索派遣", $"{finished}", $"/ {expeditions.Count} 完成",
+                expeditions.Count == 0 ? "没有派遣" : finished == expeditions.Count ? "全部完成" : $"{At(expeditions.Max(e => e.RemainedTime))}全部完成",
+                Percent(finished, expeditions.Count)),
+            new("洞天宝钱", $"{x.CurrentHomeCoin}", $"/ {x.MaxHomeCoin}",
+                x.MaxHomeCoin == 0 ? "没有开启" : x.CurrentHomeCoin >= x.MaxHomeCoin ? "已存满" : $"{At(x.HomeCoinRecoveryTime)}存满",
+                Percent(x.CurrentHomeCoin, x.MaxHomeCoin)),
+            new("周本减半", $"{x.RemainResinDiscountNum}", $"/ {x.ResinDiscountNumLimit}", "本周剩余次数",
+                Percent(x.RemainResinDiscountNum, x.ResinDiscountNumLimit)),
+            ToTile(x.Transformer),
         ];
+
+        string At(int seconds) => Describe(x.FetchedAt.AddSeconds(seconds));
     }
 
-    private static string At(DailyNote note, int seconds)
+    private static NoteTile ToTile(Transformer? x)
     {
-        var time = note.FetchedAt.LocalDateTime.AddSeconds(seconds);
+        const string label = "参量质变仪";
+        return x switch
+        {
+            { Obtained: false } or null => new(label, "—", "", "没有获得"),
+            { RecoveryTime: { Reached: false } t } => t.Day > 0 ? new(label, $"{t.Day}", "天", "冷却中")
+                : t.Hour > 0 ? new(label, $"{t.Hour}", "小时", "冷却中")
+                : new(label, $"{t.Minute}", "分钟", "冷却中"),
+            _ => new(label, "可用", "", ""),
+        };
+    }
+
+    private static double Percent(int value, int max) => max <= 0 ? 0 : Math.Clamp(100.0 * value / max, 0, 100);
+
+    /// <summary>例如“明天 08:15 ”，末尾带空格，方便后面接文字。</summary>
+    internal static string Describe(DateTimeOffset value)
+    {
+        var time = value.LocalDateTime;
         var days = (time.Date - DateTime.Today).Days;
         return days switch { 0 => "今天", 1 => "明天", 2 => "后天", _ => $"{time:M 月 d 日}" } + $" {time:HH:mm} ";
     }

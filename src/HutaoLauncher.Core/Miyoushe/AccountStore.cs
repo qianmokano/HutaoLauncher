@@ -30,6 +30,23 @@ public sealed class AccountStore(Database database)
         set => SetValue("auto_sign_date", value ?? "");
     }
 
+    /// <summary>上次查询到的便笺；没有或格式已变化时返回 null。</summary>
+    public DailyNote? LoadNote(string uid)
+    {
+        try
+        {
+            return GetValue(NoteKey(uid)) is { } json ? JsonSerializer.Deserialize<DailyNote>(json) : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    internal void SaveNote(string uid, DailyNote note) => SetValue(NoteKey(uid), JsonSerializer.Serialize(note));
+
+    private static string NoteKey(string uid) => $"note:{uid}";
+
     public List<GameRole> LoadRoles()
     {
         using var connection = database.Open();
@@ -80,6 +97,7 @@ public sealed class AccountStore(Database database)
         // 覆盖被删除的内容，避免凭据留在文件里
         connection.Execute("PRAGMA secure_delete = ON");
         using var transaction = connection.BeginTransaction();
+        connection.Execute("DELETE FROM kv WHERE key IN (SELECT 'note:' || uid FROM game_role WHERE aid = $aid)", ("$aid", aid));
         connection.Execute("DELETE FROM game_role WHERE aid = $aid", ("$aid", aid));
         connection.Execute("DELETE FROM account WHERE aid = $aid", ("$aid", aid));
         transaction.Commit();

@@ -16,6 +16,14 @@ public static class GachaPools
 
     public static int PoolOf(int gachaType) => gachaType == 400 ? 301 : gachaType;
 
+    /// <summary>多少抽必出五星；新手祈愿抽不满，没有意义，返回 null。</summary>
+    public static int? HardPityOf(int pool) => pool switch
+    {
+        Beginner => null,
+        302 => 80,
+        _ => 90,
+    };
+
     public static string NameOf(int pool) => pool switch
     {
         301 => "角色活动祈愿",

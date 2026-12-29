@@ -2,6 +2,7 @@ using HutaoLauncher.Core.PlayTime;
 using HutaoLauncher.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using Microsoft.Windows.Storage.Pickers;
 
@@ -16,6 +17,12 @@ public sealed partial class PlayTimePage : Page
     protected override async void OnNavigatedTo(NavigationEventArgs e) => await ViewModel.RefreshAsync();
 
     private void Message_Close(InfoBar sender, object args) => ViewModel.ClearMessage();
+
+    private void Bar_Entered(object sender, PointerRoutedEventArgs e) => ChartText.Text = (string)((FrameworkElement)sender).Tag;
+
+    private void Bar_Exited(object sender, PointerRoutedEventArgs e) => ChartText.Text = ViewModel.ChartHint;
+
+    private Visibility Not(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
 
     private async void Import_Click(object sender, RoutedEventArgs e)
     {

@@ -1,9 +1,7 @@
 using System.Collections.ObjectModel;
-using System.Data.Common;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using HutaoLauncher.Core;
-using HutaoLauncher.Core.PlayTime;
 using Microsoft.UI.Dispatching;
 
 namespace HutaoLauncher.ViewModels;
@@ -121,12 +119,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     // ---- 联动 ----
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasBetterGi), nameof(BetterGiText), nameof(CanToggleBetterGi))]
+    [NotifyPropertyChangedFor(nameof(HasBetterGi), nameof(BetterGiText), nameof(BetterGiHint), nameof(CanToggleBetterGi))]
     public partial string BetterGiPath { get; private set; } = "";
 
     public bool HasBetterGi => BetterGiPath.Length > 0;
     /// <summary>程序被卸载后仍允许关闭已打开的开关。</summary>
     public bool CanToggleBetterGi => HasBetterGi || StartBetterGi;
+    public string BetterGiHint => HasBetterGi ? "启动并开始识别" : "没有找到，请在设置中选择";
     public string BetterGiText => HasBetterGi ? BetterGiPath : "没有找到 BetterGI，请手动选择";
 
     public bool StartBetterGi
@@ -158,24 +157,6 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (SetProperty(_settings.TrackPlayTime, value, _settings, (s, v) => s.TrackPlayTime = v))
                 QueueSave();
-        }
-    }
-
-    [ObservableProperty]
-    public partial string PlayTimeText { get; private set; } = PlayTimeHint;
-
-    private const string PlayTimeHint = "游戏运行时关闭启动器会在后台继续记录，游戏退出后自动结束";
-
-    public async Task RefreshPlayTimeAsync()
-    {
-        try
-        {
-            var summary = PlayTimeStats.Summarize(await Task.Run(App.PlayTime.Load), DateTimeOffset.Now);
-            PlayTimeText = $"今日 {PlayTimeStats.Format(summary.Today)}，累计 {PlayTimeStats.Format(summary.Total)}。{PlayTimeHint}";
-        }
-        catch (DbException e)
-        {
-            PlayTimeText = e.Message;
         }
     }
 
@@ -342,6 +323,6 @@ public sealed partial class MainViewModel : ObservableObject
             Stage = null;
         }
         SessionEnded?.Invoke();
-        await RefreshPlayTimeAsync();
+        await App.Home.RefreshAsync();
     }
 }

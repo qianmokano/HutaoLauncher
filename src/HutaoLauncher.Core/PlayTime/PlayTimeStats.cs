@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace HutaoLauncher.Core.PlayTime;
 
 public sealed record PlayDay(DateOnly Date, TimeSpan Duration);
@@ -42,6 +44,18 @@ public static class PlayTimeStats
         : time.TotalHours < 1 ? $"{time.Minutes} 分钟"
         : time.Minutes == 0 ? $"{(int)time.TotalHours} 小时"
         : $"{(int)time.TotalHours} 小时 {time.Minutes} 分钟";
+
+    /// <summary>用于大号数字显示，例如 ("1.2", "小时")。</summary>
+    public static (string Value, string Unit) Short(TimeSpan time) => time.TotalHours < 1
+        ? ($"{(int)time.TotalMinutes}", "分钟")
+        : (time.TotalHours < 100 ? time.TotalHours.ToString("0.#", CultureInfo.InvariantCulture) : $"{(int)time.TotalHours}", "小时");
+
+    /// <summary>图表纵轴的上限，单位小时。</summary>
+    public static int AxisHours(IEnumerable<PlayDay> days)
+    {
+        var max = days.Max(x => x.Duration.TotalHours);
+        return new[] { 1, 2, 4, 6, 8, 12, 16 }.FirstOrDefault(x => x >= max, 24);
+    }
 
     private static TimeSpan Sum(IEnumerable<PlayDay> days) => new(days.Sum(x => x.Duration.Ticks));
 

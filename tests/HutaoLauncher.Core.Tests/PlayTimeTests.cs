@@ -46,6 +46,20 @@ public sealed class PlayTimeTests : IDisposable
     [InlineData(100 * 3600 + 60, "100 小时 1 分钟")]
     public void Formats(int seconds, string text) => Assert.Equal(text, PlayTimeStats.Format(TimeSpan.FromSeconds(seconds)));
 
+    [Theory]
+    [InlineData(0, "0", "分钟", 1)]
+    [InlineData(59, "59", "分钟", 1)]
+    [InlineData(72, "1.2", "小时", 2)]
+    [InlineData(300, "5", "小时", 6)]
+    [InlineData(1200, "20", "小时", 24)]
+    [InlineData(29190, "486", "小时", 24)]
+    public void Short_numbers_and_axis(int minutes, string value, string unit, int axis)
+    {
+        var time = TimeSpan.FromMinutes(minutes);
+        Assert.Equal((value, unit), PlayTimeStats.Short(time));
+        Assert.Equal(axis, PlayTimeStats.AxisHours([new PlayDay(default, time)]));
+    }
+
     [Fact]
     public void Saving_again_updates_the_same_session()
     {

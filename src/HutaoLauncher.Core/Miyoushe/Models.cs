@@ -32,7 +32,21 @@ public sealed record DailyNote(
     int CurrentHomeCoin, int MaxHomeCoin, int HomeCoinRecoveryTime,
     Transformer? Transformer)
 {
+    /// <summary>每点树脂的恢复时间。</summary>
+    private const double SecondsPerResin = 8 * 60;
+
     public DateTimeOffset FetchedAt { get; init; }
+
+    public DateTimeOffset ResinFullAt => FetchedAt.AddSeconds(ResinRecoveryTime);
+
+    /// <summary>按恢复速度推算的树脂，查询后又消耗过时会偏高。</summary>
+    public int ResinAt(DateTimeOffset now)
+    {
+        if (CurrentResin >= MaxResin)
+            return CurrentResin;
+        var missing = (int)Math.Ceiling(Math.Max(0, (ResinFullAt - now).TotalSeconds) / SecondsPerResin);
+        return Math.Clamp(MaxResin - missing, CurrentResin, MaxResin);
+    }
 }
 
 public enum SignState

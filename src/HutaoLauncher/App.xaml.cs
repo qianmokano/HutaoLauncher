@@ -17,6 +17,7 @@ public partial class App : Application
     public static Database Database { get; } = new(Database.DefaultPath);
     public static PlayTimeStore PlayTime { get; } = new(Database);
     public static HttpClient Http { get; } = MihoyoApi.CreateClient();
+    public static HomeViewModel Home { get; private set; } = null!;
     public static GachaViewModel Gacha { get; private set; } = null!;
     public static NoteViewModel Note { get; private set; } = null!;
     public static MainViewModel ViewModel { get; private set; } = null!;
@@ -41,7 +42,9 @@ public partial class App : Application
         ViewModel = new MainViewModel();
         var gacha = new GachaStore(Database);
         Gacha = new GachaViewModel(gacha, new GachaClient(Http, gacha));
-        Note = new NoteViewModel(new MiyousheService(Http, new AccountStore(Database)));
+        var miyoushe = new MiyousheService(Http, new AccountStore(Database));
+        Note = new NoteViewModel(miyoushe);
+        Home = new HomeViewModel(PlayTime, gacha, miyoushe);
         Window = new MainWindow();
         Window.Activate();
 

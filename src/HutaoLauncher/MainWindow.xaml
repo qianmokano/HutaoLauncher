@@ -21,10 +21,13 @@
             Grid.Row="1"
             IsBackButtonVisible="Collapsed"
             IsPaneToggleButtonVisible="False"
-            PaneDisplayMode="LeftCompact"
+            CompactModeThresholdWidth="0"
+            ExpandedModeThresholdWidth="720"
+            OpenPaneLength="132"
+            PaneDisplayMode="Auto"
             SelectionChanged="Nav_SelectionChanged">
             <NavigationView.MenuItems>
-                <NavigationViewItem x:Name="HomeItem" Content="启动" ToolTipService.ToolTip="启动">
+                <NavigationViewItem x:Name="HomeItem" Content="启动" Tag="Home" ToolTipService.ToolTip="启动">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE768;" />
                     </NavigationViewItem.Icon>

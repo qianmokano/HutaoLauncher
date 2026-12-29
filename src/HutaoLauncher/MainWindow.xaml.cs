@@ -35,6 +35,9 @@ public sealed partial class MainWindow : Window
         Nav.SelectedItem = HomeItem;
     }
 
+    /// <summary>切换到导航栏中的页面，<paramref name="tag"/> 对应菜单项的 Tag。</summary>
+    public void Open(string tag) => Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(x => (string)x.Tag == tag);
+
     public void Minimize() => _presenter.Minimize();
 
     public void BringToFront()

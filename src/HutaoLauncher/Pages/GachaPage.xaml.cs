@@ -17,9 +17,12 @@ public sealed partial class GachaPage : Page
 
     private void Message_Close(InfoBar sender, object args) => ViewModel.ClearMessage();
 
-    private async void Sync_Click(SplitButton sender, SplitButtonClickEventArgs args) => await ViewModel.SyncAsync(full: false);
+    private async void Sync_Click(object sender, RoutedEventArgs e) => await ViewModel.SyncAsync(full: false);
 
     private async void FullSync_Click(object sender, RoutedEventArgs e) => await ViewModel.SyncAsync(full: true);
+
+    private async void Uigf_Click(object sender, RoutedEventArgs e)
+        => await Windows.System.Launcher.LaunchUriAsync(new Uri("https://uigf.org"));
 
     private async void Import_Click(object sender, RoutedEventArgs e)
     {

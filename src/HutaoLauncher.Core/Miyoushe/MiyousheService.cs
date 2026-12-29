@@ -73,8 +73,16 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
         }
     }
 
-    public Task<DailyNote> GetNoteAsync(GameRole role, CancellationToken ct = default)
-        => WithCredentialsAsync(role.Aid, x => Client.GetNoteAsync(x, role, ct), ct);
+    /// <summary>查询便笺并保存，供首页和短时间内重复打开时使用。</summary>
+    public async Task<DailyNote> GetNoteAsync(GameRole role, CancellationToken ct = default)
+    {
+        var note = await WithCredentialsAsync(role.Aid, x => Client.GetNoteAsync(x, role, ct), ct).ConfigureAwait(false);
+        store.SaveNote(role.Uid, note);
+        return note;
+    }
+
+    /// <summary>上次查询到的便笺，不联网。</summary>
+    public DailyNote? LoadNote(GameRole role) => store.LoadNote(role.Uid);
 
     public Task<SignResult?> GetSignedAsync(GameRole role, CancellationToken ct = default)
         => WithCredentialsAsync(role.Aid, x => Client.GetSignedAsync(x, role, ct), ct);
