@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 由 Assets 里的 SVG 重新生成 App.ico，需要 Chrome、ImageMagick 和 Python 3。
+# 由 Assets 里的 SVG 重新生成 App.ico 和通知图标 Toast.png，需要 Chrome、ImageMagick 和 Python 3。
 # 32 像素及以下用 App.small.svg：五官和帽饰更大，去掉细节。
 set -euo pipefail
 assets="$(cd "$(dirname "$0")/../src/HutaoLauncher/Assets" && pwd)"
@@ -21,6 +21,8 @@ for size in 16 20 24 32 40 48 64 128 256; do
     magick "$tmp/$source.png" -filter Lanczos -resize "${size}x${size}" -strip -depth 8 "PNG32:$tmp/$size.png"
     images+=("$tmp/$size.png")
 done
+
+cp "$tmp/128.png" "$assets/Toast.png"
 
 # ImageMagick 会把各尺寸存成位图，文件大很多，所以自己打包 PNG
 python3 - "$assets/App.ico" "${images[@]}" <<'PY'

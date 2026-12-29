@@ -150,6 +150,34 @@
                     </controls:SettingsCard.HeaderIcon>
                     <ToggleSwitch AutomationProperties.Name="自动签到" IsOn="{x:Bind ViewModel.AutoSign, Mode=TwoWay}" />
                 </controls:SettingsCard>
+
+                <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="提醒" />
+                <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.ReminderText, Mode=OneWay}" TextWrapping="Wrap" />
+                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="树脂恢复到设定的数量时通知" Header="树脂提醒">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xEA8F;" />
+                    </controls:SettingsCard.HeaderIcon>
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <NumberBox
+                            Width="120"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="提醒时的树脂数量"
+                            IsEnabled="{x:Bind ViewModel.RemindResin, Mode=OneWay}"
+                            LargeChange="20"
+                            Maximum="200"
+                            Minimum="1"
+                            SmallChange="10"
+                            SpinButtonPlacementMode="Compact"
+                            Value="{x:Bind ViewModel.ResinReminderAt, Mode=TwoWay}" />
+                        <ToggleSwitch AutomationProperties.Name="树脂提醒" IsOn="{x:Bind ViewModel.RemindResin, Mode=TwoWay}" />
+                    </StackPanel>
+                </controls:SettingsCard>
+                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="全部派遣完成时通知" Header="派遣提醒">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE707;" />
+                    </controls:SettingsCard.HeaderIcon>
+                    <ToggleSwitch AutomationProperties.Name="派遣提醒" IsOn="{x:Bind ViewModel.RemindExpedition, Mode=TwoWay}" />
+                </controls:SettingsCard>
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

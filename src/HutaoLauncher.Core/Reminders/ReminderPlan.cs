@@ -1,0 +1,36 @@
+using HutaoLauncher.Core.Miyoushe;
+
+namespace HutaoLauncher.Core.Reminders;
+
+/// <param name="Id">用作通知的标签，同一角色的同类提醒只保留一条。</param>
+public sealed record Reminder(string Id, string Title, string Text, DateTimeOffset At);
+
+/// <param name="ResinAt">树脂达到这个数量时提醒，超过上限时按上限算。</param>
+public sealed record ReminderOptions(bool Resin, int ResinAt, bool Expedition)
+{
+    public bool IsEnabled => Resin || Expedition;
+}
+
+/// <summary>根据上次查询的便笺推算提醒时间，不联网。</summary>
+public static class ReminderPlan
+{
+    /// <summary>按时间排序；已经过去的不包含在内。</summary>
+    public static List<Reminder> Build(IEnumerable<(GameRole Role, DailyNote Note)> notes, ReminderOptions options, DateTimeOffset now)
+    {
+        var reminders = new List<Reminder>();
+        foreach (var (role, note) in notes)
+        {
+            if (options.Resin && note.MaxResin > 0)
+            {
+                var target = Math.Min(options.ResinAt, note.MaxResin);
+                reminders.Add(new Reminder($"resin-{role.Uid}", $"树脂已到 {target}",
+                    target >= note.MaxResin ? $"{role.Nickname}的树脂已回满" : $"{role.Nickname}的树脂将在 {note.ResinFullAt.LocalDateTime:HH:mm} 回满",
+                    note.ReachesResinAt(target)));
+            }
+            if (options.Expedition && note.Expeditions is { Count: > 0 } expeditions)
+                reminders.Add(new Reminder($"expedition-{role.Uid}", "探索派遣已完成",
+                    $"{role.Nickname}的 {expeditions.Count} 个派遣全部完成", note.FetchedAt.AddSeconds(expeditions.Max(x => x.RemainedTime))));
+        }
+        return [.. reminders.Where(x => x.At > now).OrderBy(x => x.At)];
+    }
+}

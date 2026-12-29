@@ -177,6 +177,37 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    // ---- 提醒 ----
+    public bool RemindResin
+    {
+        get => _settings.RemindResin;
+        set
+        {
+            if (SetProperty(_settings.RemindResin, value, _settings, (s, v) => s.RemindResin = v))
+                QueueSave();
+        }
+    }
+
+    public int ResinReminderAt
+    {
+        get => _settings.ResinReminderAt;
+        set
+        {
+            if (SetProperty(_settings.ResinReminderAt, Math.Clamp(value, 1, LauncherSettings.MaxResin), _settings, (s, v) => s.ResinReminderAt = v))
+                QueueSave();
+        }
+    }
+
+    public bool RemindExpedition
+    {
+        get => _settings.RemindExpedition;
+        set
+        {
+            if (SetProperty(_settings.RemindExpedition, value, _settings, (s, v) => s.RemindExpedition = v))
+                QueueSave();
+        }
+    }
+
     public async Task AutoSignAsync()
     {
         if (await App.Note.AutoSignAsync() is { } problem)
@@ -349,6 +380,8 @@ public sealed partial class MainViewModel : ObservableObject
         {
             Stage = null;
         }
+        // 窗口隐藏时，SessionEnded 之后程序就会退出，所以要先更新提醒
+        await App.Note.RefreshRemindersAsync();
         SessionEnded?.Invoke();
         await App.Home.RefreshAsync();
     }

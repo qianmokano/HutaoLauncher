@@ -23,6 +23,7 @@
     <PackageReference Include="QRCoder" Version="1.10.0" />
     <ProjectReference Include="..\HutaoLauncher.Core\HutaoLauncher.Core.csproj" />
     <Content Include="Assets\App.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Toast.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\licenses\Apache-2.0.txt" Link="licenses\Apache-2.0.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

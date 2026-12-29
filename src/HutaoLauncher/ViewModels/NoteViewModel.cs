@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using HutaoLauncher.Controls;
 using HutaoLauncher.Core.Miyoushe;
 using HutaoLauncher.Core.PlayTime;
+using HutaoLauncher.Core.Reminders;
 using Microsoft.UI.Xaml.Controls;
 
 namespace HutaoLauncher.ViewModels;
@@ -15,7 +16,7 @@ public sealed record ResinInfo(int Value, int Max, string Full, string Detail)
     public string MaxText => $"/ {Max}";
 }
 
-public sealed partial class NoteViewModel(MiyousheService service) : PageViewModel
+public sealed partial class NoteViewModel(MiyousheService service, ToastScheduler toasts) : PageViewModel
 {
     /// <summary>便笺接口请求过多会触发风控，这段时间内重复进入页面不再请求。</summary>
     private static readonly TimeSpan CacheTime = TimeSpan.FromMinutes(5);
@@ -100,6 +101,7 @@ public sealed partial class NoteViewModel(MiyousheService service) : PageViewMod
     {
         await Task.Run(() => service.LogoutAsync(role.Aid));
         await LoadRolesAsync(null);
+        await UpdateRemindersAsync();
         await LoadRoleAsync(force: false);
     });
 
@@ -141,6 +143,8 @@ public sealed partial class NoteViewModel(MiyousheService service) : PageViewMod
         UpdatedText = $"刷新（更新于 {note.FetchedAt.LocalDateTime:HH:mm}）";
         if (signError is not null)
             Show($"签到状态查询失败：{signError.Message}", InfoBarSeverity.Warning);
+        // 放在最后，通知出错时便笺仍能显示
+        await UpdateRemindersAsync();
     }
 
     // ---- 签到 ----
@@ -194,6 +198,138 @@ public sealed partial class NoteViewModel(MiyousheService service) : PageViewMod
             problems.Add(e.Message);
         }
         return problems.Count == 0 ? null : $"自动签到没有完成，今天不会再自动尝试，可以在“便笺”页手动签到。\n{string.Join('\n', problems)}";
+    }
+
+    // ---- 提醒 ----
+    private const string ReminderHint = "由 Windows 发送通知，启动器不用一直开着";
+
+    /// <summary>游戏退出后更新提醒的总时限，避免启动器迟迟不能退出。</summary>
+    private static readonly TimeSpan ReminderRefreshTimeout = TimeSpan.FromSeconds(15);
+
+    /// <summary>便笺更新和连续修改设置可能同时触发，依次执行才不会重复登记。</summary>
+    private readonly SemaphoreSlim _reminderLock = new(1);
+
+    [ObservableProperty]
+    public partial string ReminderText { get; private set; } = ReminderHint;
+
+    public bool RemindResin
+    {
+        get => App.ViewModel.RemindResin;
+        set
+        {
+            if (App.ViewModel.RemindResin == value)
+                return;
+            App.ViewModel.RemindResin = value;
+            OnPropertyChanged();
+            ApplyReminderSettings();
+        }
+    }
+
+    /// <summary>供 NumberBox 绑定，清空时会传入 NaN。</summary>
+    public double ResinReminderAt
+    {
+        get => App.ViewModel.ResinReminderAt;
+        set
+        {
+            var changed = !double.IsNaN(value) && (int)Math.Round(value) != App.ViewModel.ResinReminderAt;
+            if (changed)
+                App.ViewModel.ResinReminderAt = (int)Math.Round(value);
+            OnPropertyChanged();
+            if (changed)
+                ApplyReminderSettings();
+        }
+    }
+
+    public bool RemindExpedition
+    {
+        get => App.ViewModel.RemindExpedition;
+        set
+        {
+            if (App.ViewModel.RemindExpedition == value)
+                return;
+            App.ViewModel.RemindExpedition = value;
+            OnPropertyChanged();
+            ApplyReminderSettings();
+        }
+    }
+
+    private static ReminderOptions ReminderOptions => new(App.ViewModel.RemindResin, App.ViewModel.ResinReminderAt, App.ViewModel.RemindExpedition);
+
+    private async void ApplyReminderSettings()
+    {
+        try
+        {
+            await UpdateRemindersAsync(changed: true);
+        }
+        catch (Exception e) when (e is IOException or System.Data.Common.DbException)
+        {
+            Show(e.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    /// <summary>按本地保存的便笺重新登记全部提醒。</summary>
+    /// <param name="changed">用户刚修改了设置。关闭全部提醒时也要清除已登记的。</param>
+    private async Task UpdateRemindersAsync(bool changed = false)
+    {
+        await _reminderLock.WaitAsync();
+        try
+        {
+            var options = ReminderOptions;
+            if (!options.IsEnabled && !changed)
+                return;
+            var (reminders, blocked) = await Task.Run(() =>
+            {
+                var notes = new List<(GameRole, DailyNote)>();
+                foreach (var role in service.LoadRoles())
+                {
+                    if (service.LoadNote(role) is { } note)
+                        notes.Add((role, note));
+                }
+                var plan = ReminderPlan.Build(notes, options, DateTimeOffset.Now);
+                toasts.Replace(plan);
+                return (plan, options.IsEnabled && toasts.IsBlocked());
+            });
+            ReminderText = !options.IsEnabled ? ReminderHint
+                : blocked ? "Windows 通知已关闭，请在系统设置的“通知”中允许 HutaoLauncher"
+                : reminders.Count > 0 ? $"下次提醒：{Describe(reminders[0].At)}{reminders[0].Title}"
+                : "目前没有需要提醒的，下次更新便笺后重新计算";
+        }
+        finally
+        {
+            _reminderLock.Release();
+        }
+    }
+
+    /// <summary>游戏里会消耗树脂、重新派遣，所以退出后查询一次便笺，再登记提醒。失败时保留原来的提醒。</summary>
+    public async Task RefreshRemindersAsync()
+    {
+        if (!ReminderOptions.IsEnabled)
+            return;
+        try
+        {
+            using var timeout = new CancellationTokenSource(ReminderRefreshTimeout);
+            foreach (var role in await Task.Run(service.LoadRoles))
+            {
+                try
+                {
+                    await Task.Run(() => service.GetNoteAsync(role, timeout.Token));
+                }
+                catch (Core.Web.ApiException)
+                {
+                }
+            }
+        }
+        catch (Exception e) when (e is OperationCanceledException or System.Data.Common.DbException)
+        {
+        }
+        try
+        {
+            await UpdateRemindersAsync();
+        }
+        catch (Exception e) when (e is IOException or System.Data.Common.DbException)
+        {
+            App.Log(e);
+        }
     }
 
     // ---- 便笺 ----

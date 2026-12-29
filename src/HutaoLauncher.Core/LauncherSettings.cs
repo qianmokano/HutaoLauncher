@@ -11,6 +11,7 @@ public sealed class LauncherSettings
     public const int MaxFps = 240;
     /// <summary>超过该值时服务器可能以 10310-4001 断开连接。</summary>
     public const int SafeFps = 120;
+    public const int MaxResin = 200;
 
     public string GamePath { get; set; } = "";
     public bool UnlockFps { get; set; } = true;
@@ -22,6 +23,10 @@ public sealed class LauncherSettings
     public string BetterGiPath { get; set; } = "";
     public bool TrackPlayTime { get; set; } = true;
     public bool AutoSign { get; set; }
+    public bool RemindResin { get; set; }
+    /// <summary>树脂达到这个数量时提醒。</summary>
+    public int ResinReminderAt { get; set; } = 180;
+    public bool RemindExpedition { get; set; }
     public bool MinimizeAfterLaunch { get; set; } = true;
     public bool AutoCheckUpdate { get; set; } = true;
     /// <summary>上次自动检查且没有新版本的时间；有新版本时不记录，下次打开仍会提示。</summary>
@@ -43,6 +48,7 @@ public sealed class LauncherSettings
     internal void Sanitize()
     {
         TargetFps = Math.Clamp(TargetFps, MinFps, MaxFps);
+        ResinReminderAt = Math.Clamp(ResinReminderAt, 1, MaxResin);
         GamePath ??= "";
         ExtraArguments ??= "";
         BetterGiPath ??= "";

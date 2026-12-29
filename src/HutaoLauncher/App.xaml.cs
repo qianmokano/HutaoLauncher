@@ -1,6 +1,7 @@
 using HutaoLauncher.Core.Gacha;
 using HutaoLauncher.Core.Miyoushe;
 using HutaoLauncher.Core.PlayTime;
+using HutaoLauncher.Core.Reminders;
 using HutaoLauncher.Core.Storage;
 using HutaoLauncher.Core.Update;
 using HutaoLauncher.Core.Web;
@@ -49,7 +50,7 @@ public partial class App : Application
         var client = new GachaClient(Http, gacha);
         Gacha = new GachaViewModel(gacha, client, new GachaIcons(Http, gacha, client, GachaIcons.DefaultFolder));
         var miyoushe = new MiyousheService(Http, new AccountStore(Database));
-        Note = new NoteViewModel(miyoushe);
+        Note = new NoteViewModel(miyoushe, new ToastScheduler("HutaoLauncher", Path.Combine(AppContext.BaseDirectory, "Assets", "Toast.png")));
         Home = new HomeViewModel(PlayTime, gacha, miyoushe);
         Window = new MainWindow();
         Window.Activate();

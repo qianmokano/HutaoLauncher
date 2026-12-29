@@ -39,6 +39,9 @@ public sealed record DailyNote(
 
     public DateTimeOffset ResinFullAt => FetchedAt.AddSeconds(ResinRecoveryTime);
 
+    /// <summary>树脂恢复到 <paramref name="value"/> 的时间；已经达到时是过去的时间。</summary>
+    public DateTimeOffset ReachesResinAt(int value) => ResinFullAt.AddSeconds(-(MaxResin - value) * SecondsPerResin);
+
     /// <summary>按恢复速度推算的树脂，查询后又消耗过时会偏高。</summary>
     public int ResinAt(DateTimeOffset now)
     {
