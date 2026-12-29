@@ -30,4 +30,7 @@ if ($Publish) {
     if (Test-Path $app) { Remove-Item $app -Recurse -Force }
     & $DotNet publish "$root\src\HutaoLauncher\HutaoLauncher.csproj" -c Release -r win-x64 -o $app
     Check 'Publish'
+    # The updater only touches files in this list, so files added by the user are kept
+    $files = Get-ChildItem $app -Recurse -File | ForEach-Object { $_.FullName.Substring($app.Length + 1).Replace('\', '/') }
+    [IO.File]::WriteAllLines("$app\files.txt", [string[]]$files)
 }

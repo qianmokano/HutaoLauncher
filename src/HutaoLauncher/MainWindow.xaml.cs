@@ -1,3 +1,4 @@
+using HutaoLauncher.Core.Update;
 using HutaoLauncher.Pages;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -59,8 +60,13 @@ public sealed partial class MainWindow : Window
         _presenter.PreferredMinimumWidth = Math.Min((int)(600 * scale), area.Width);
         _presenter.PreferredMinimumHeight = Math.Min((int)(480 * scale), area.Height);
 
+        Updater.SignalReady(Program.Arguments);
+        if (Program.Arguments is [Updater.FailedArgument])
+            App.ViewModel.WarnUpdateFailed();
+
         if (App.ViewModel.RiskAccepted)
         {
+            _ = App.Update.AutoCheckAsync();
             await App.ViewModel.AutoSignAsync();
             return;
         }

@@ -7,6 +7,7 @@
 - 记录和统计游戏时长，可以导入 Starward 的历史时长
 - 同步祈愿记录，统计保底和 UP，支持 [UIGF v4](https://uigf.org) 导入和导出
 - 查看实时便笺、米游社签到（只支持国服，用米游社 App 扫码登录）
+- 检查启动器的新版本，下载、校验后自动替换并重启，新版打不开时自动还原
 - 启动页概览今日时长、树脂和已垫抽数（只读本地数据，不联网）
 
 支持国服、B 服和国际服，自动从米哈游启动器的注册表记录中查找，也可以手动选择。
@@ -28,9 +29,11 @@
 | `settings.json` | 设置 |
 | `data.db` | 时长、祈愿记录、米游社账号和上次查询的便笺（SQLite） |
 | `icons` | 角色和武器头像，从米哈游官方地址下载后缓存，可以随时删除 |
+| `data.db.bak` | 更新启动器时的临时备份，更新后再次打开启动器时删除 |
 | `error.log` | 程序异常，不含登录凭据 |
 
 - 米游社凭据用 Windows DPAPI 加密，只有当前 Windows 用户能解开，而且只会发送给米哈游的域名。在“便笺”页退出账号会删除凭据。
+- 检查更新时访问 GitHub，每天最多自动检查一次，不发送账号或设备信息，可以在设置里关闭。
 - 便笺和签到使用非官方接口，可能触发账号风控。遇到人机验证时只会提示，不会绕过。
 - 游戏运行时关闭窗口，启动器会留在后台继续记录时长，游戏退出后自动结束。关闭“记录游戏时长”后不会留在后台。
 
@@ -49,12 +52,30 @@ tools/build.ps1 -Publish   # 输出到 artifacts/publish/HutaoLauncher
 tools/test-interactive.ps1
 ```
 
+更新流程的端到端测试使用发布目录的副本，包括“新版一启动就崩溃”时的还原。同样需要管理员权限和已登录的桌面：
+
+```powershell
+tools/build.ps1 -Publish
+tools/test-update.ps1
+```
+
+## 发布新版本
+
+1. 修改 `Directory.Build.props` 里的版本号并提交，然后推送同名标签，例如 `git tag v0.2.0 && git push origin v0.2.0`。
+2. 等 GitHub Actions 构建完成并创建草稿 Release，按需修改更新说明。说明会以纯文本显示在启动器里。
+3. 在本机运行 `tools/sign-release.sh v0.2.0`，核对内容后确认，签名并公开。
+
+更新信息用 ECDSA 签名，启动器只接受内置公钥（`src/HutaoLauncher.Core/Update/*.pem`）能验证的版本。对应的私钥在 `~/.config/hutao-launcher`：`signing-key.pem` 平时使用，`backup-key.pem` 应移到离线的地方保存，主私钥丢失时用 `HUTAO_SIGNING_KEY` 指定它。两把都丢失后，已安装的启动器就无法再自动更新。
+
+签名的是 CI 构建出的安装包，签名前请确认草稿来自自己推送的标签。
+
 ## 结构
 
 | 目录 | 内容 |
 |---|---|
 | `src/HutaoLauncher` | WinUI 3 界面 |
 | `src/HutaoLauncher.Core` | 查找游戏、启动流程、帧率解锁、联动 |
+| `src/HutaoLauncher.Core/Update` | 启动器自身的更新 |
 | `src/HutaoLauncher.Core/PlayTime`、`Gacha`、`Miyoushe` | 时长、祈愿记录、便笺和签到 |
 | `external/genshin-fps-unlock` | 上游 `UnlockerStub` 源码，**不要修改** |
 | `tests` | 单元测试、IPC 契约测试、端到端测试 |

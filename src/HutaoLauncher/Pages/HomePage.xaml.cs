@@ -10,6 +10,7 @@ public sealed partial class HomePage : Page
 {
     public MainViewModel ViewModel => App.ViewModel;
     public HomeViewModel Overview => App.Home;
+    public UpdateViewModel Update => App.Update;
 
     public HomePage() => InitializeComponent();
 

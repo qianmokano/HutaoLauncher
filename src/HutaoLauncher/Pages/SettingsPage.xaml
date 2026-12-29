@@ -36,19 +36,38 @@
             </controls:SettingsCard>
 
             <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="关于" />
+            <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="每天最多一次，从 GitHub 获取。只检查，不会自动安装" Header="自动检查更新">
+                <ToggleSwitch AutomationProperties.Name="自动检查更新" IsOn="{x:Bind ViewModel.AutoCheckUpdate, Mode=TwoWay}" />
+            </controls:SettingsCard>
             <Grid Style="{StaticResource TileGridStyle}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" MinHeight="56" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" MinHeight="64" />
                 </Grid.RowDefinitions>
-                <TextBlock Margin="16,0" VerticalAlignment="Center" Text="HutaoLauncher" />
-                <TextBlock
-                    Margin="16,0"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Center"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="{x:Bind ViewModel.AppVersion}" />
+                <Grid Padding="16,10" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock>
+                            <Run Text="HutaoLauncher" />
+                            <Run Text="{x:Bind ViewModel.AppVersion}" />
+                        </TextBlock>
+                        <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind Update.Status, Mode=OneWay}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <HyperlinkButton Grid.Column="1" Content="下载页" NavigateUri="{x:Bind Update.DownloadPage}" />
+                    <Button Grid.Column="2" Command="{x:Bind Update.CheckCommand}" Content="检查更新" />
+                    <Button
+                        Grid.Column="3"
+                        Command="{x:Bind Update.InstallCommand}"
+                        Content="{x:Bind Update.InstallText, Mode=OneWay}"
+                        Style="{StaticResource AccentButtonStyle}"
+                        Visibility="{x:Bind Update.HasUpdate, Mode=OneWay}" />
+                </Grid>
                 <Border Grid.Row="1" Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
                 <Grid Grid.Row="2" Padding="16,10" ColumnSpacing="12">
                     <Grid.ColumnDefinitions>

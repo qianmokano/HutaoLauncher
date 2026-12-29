@@ -1,0 +1,269 @@
+using System.IO.Compression;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using HutaoLauncher.Core.Storage;
+using HutaoLauncher.Core.Update;
+using HutaoLauncher.Core.Web;
+
+namespace HutaoLauncher.Core.Tests;
+
+public sealed class UpdateTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("hutao").FullName;
+    private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    private readonly UpdateLayout _layout;
+
+    public UpdateTests()
+    {
+        _layout = new UpdateLayout(Path.Combine(_dir, "app"));
+        Write(_layout.Target, new() { ["HutaoLauncher.exe"] = "old", ["shared.dll"] = "old", ["sub/gone.dll"] = "old" });
+        File.WriteAllText(Path.Combine(_layout.Target, "user.txt"), "user");
+    }
+
+    public void Dispose()
+    {
+        _key.Dispose();
+        Directory.Delete(_dir, true);
+    }
+
+    private static readonly Dictionary<string, string> NewFiles = new() { ["HutaoLauncher.exe"] = "new", ["shared.dll"] = "new", ["lib/added.dll"] = "new" };
+
+    private static void Write(string folder, Dictionary<string, string> files)
+    {
+        foreach (var (name, text) in files.Append(new("files.txt", string.Join("\r\n", files.Keys))))
+        {
+            var path = Path.Combine(folder, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
+        }
+    }
+
+    private string Read(string name) => File.ReadAllText(Path.Combine(_layout.Target, name));
+
+    private bool Exists(string name) => File.Exists(Path.Combine(_layout.Target, name));
+
+    // ---- 更新信息 ----
+    private string Sign(object payload, ECDsa? key = null)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(payload, JsonSerializerOptions.Web);
+        var signature = (key ?? _key).SignData(bytes, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+        return JsonSerializer.Serialize(new { payload = Convert.ToBase64String(bytes), signature = Convert.ToBase64String(signature) });
+    }
+
+    private IReadOnlyList<string> Keys => [_key.ExportSubjectPublicKeyInfoPem()];
+
+    private static UpdateManifest Manifest(string version = "0.3.0", byte[]? zip = null)
+        => new(version, "https://example.com/a.zip", zip?.Length ?? 1, Convert.ToHexString(SHA256.HashData(zip ?? [0])), "说明");
+
+    [Fact]
+    public void Accepts_any_trusted_key()
+    {
+        using var other = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        Assert.Equal(Manifest(), UpdateManifest.Parse(Sign(Manifest()), [other.ExportSubjectPublicKeyInfoPem(), .. Keys]));
+    }
+
+    [Fact]
+    public void Rejects_untrusted_or_modified_manifest()
+    {
+        using var other = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        Assert.Throws<InvalidDataException>(() => UpdateManifest.Parse(Sign(Manifest(), other), Keys));
+
+        var signature = JsonDocument.Parse(Sign(Manifest())).RootElement.GetProperty("signature").GetString();
+        var payload = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(Manifest("9.0.0"), JsonSerializerOptions.Web));
+        Assert.Throws<InvalidDataException>(() => UpdateManifest.Parse(JsonSerializer.Serialize(new { payload, signature }), Keys));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("""{"payload":"!","signature":"!"}""")]
+    [InlineData("""{"payload":"e30=","signature":"AAAA"}""")]
+    [InlineData("<html>")]
+    public void Rejects_malformed_manifest(string text) => Assert.Throws<InvalidDataException>(() => UpdateManifest.Parse(text, Keys));
+
+    [Fact]
+    public void Rejects_signed_but_invalid_content()
+    {
+        Assert.Throws<InvalidDataException>(() => UpdateManifest.Parse(Sign(new { }), Keys));
+        Assert.Throws<InvalidDataException>(() => UpdateManifest.Parse(Sign(Manifest() with { Url = "http://example.com/a.zip" }), Keys));
+        Assert.Throws<InvalidDataException>(() => UpdateManifest.Parse(Sign(Manifest("latest")), Keys));
+    }
+
+    [Theory]
+    [InlineData("0.2.0", false)]
+    [InlineData("0.2", false)]
+    [InlineData("0.1.9", false)]
+    [InlineData("0.2.1", true)]
+    [InlineData("0.10.0", true)]
+    public void Only_offers_newer_versions(string version, bool newer) => Assert.Equal(newer, Manifest(version).IsNewerThan(new Version(0, 2, 0, 0)));
+
+    /// <summary>由 tools/sign-release.sh 同样的 openssl 命令用正式私钥签名，确认脚本与程序的格式一致。</summary>
+    [Fact]
+    public void Verifies_openssl_signature_with_embedded_key()
+        => Assert.Equal("0.0.1", UpdateManifest.Parse(OpenSslSample, UpdateManifest.TrustedKeys).Version);
+
+    private const string OpenSslSample = """{"payload":"ewogICJ2ZXJzaW9uIjogIjAuMC4xIiwKICAidXJsIjogImh0dHBzOi8vZXhhbXBsZS5jb20vYS56aXAiLAogICJzaXplIjogMSwKICAic2hhMjU2IjogIjJkNzExNjQyYjcyNmIwNDQwMTYyN2NhOWZiYWMzMmY1Yzg1MzBmYjE5MDNjYzRkYjAyMjU4NzE3OTIxYTQ4ODEiLAogICJub3RlcyI6ICLmtYvor5UiCn0K","signature":"MEUCIBudT0sUPoxkf8dTdXWaliM4ks8JDnmbd3vWzr+PwagcAiEAsxP+zjzjkxLqsTkSnAcA0nXgpjsyg/AyXHA6EYa+woY="}""";
+
+    // ---- 检查和下载 ----
+    private sealed class Handler(HttpStatusCode status, byte[] content) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+            => Task.FromResult(new HttpResponseMessage(status) { Content = new ByteArrayContent(content) });
+    }
+
+    private UpdateClient Client(byte[] content, HttpStatusCode status = HttpStatusCode.OK) => new(new HttpClient(new Handler(status, content)), Keys);
+
+    private static byte[] Zip(Dictionary<string, string> files, string? list = null)
+    {
+        using var buffer = new MemoryStream();
+        using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create))
+        {
+            foreach (var (name, text) in files.Append(new("files.txt", list ?? string.Join('\n', files.Keys))))
+            {
+                using var stream = zip.CreateEntry(name).Open();
+                stream.Write(Encoding.UTF8.GetBytes(text));
+            }
+        }
+        return buffer.ToArray();
+    }
+
+    [Fact]
+    public async Task Checks_for_newer_version()
+    {
+        var content = Encoding.UTF8.GetBytes(Sign(Manifest()));
+        Assert.Equal("0.3.0", (await Client(content).CheckAsync(new Version(0, 2, 0)))?.Version);
+        Assert.Null(await Client(content).CheckAsync(new Version(0, 3, 0)));
+        await Assert.ThrowsAsync<ApiException>(() => Client([], HttpStatusCode.NotFound).CheckAsync(new Version(0, 2, 0)));
+    }
+
+    [Fact]
+    public async Task Downloads_and_extracts()
+    {
+        var zip = Zip(NewFiles);
+        await Client(zip).DownloadAsync(Manifest(zip: zip), _layout);
+        Assert.Equal("new", File.ReadAllText(Path.Combine(_layout.New, "lib", "added.dll")));
+        Assert.False(File.Exists(_layout.Package));
+        Assert.Equal("old", Read("HutaoLauncher.exe"));
+    }
+
+    [Fact]
+    public async Task Rejects_damaged_truncated_or_oversized_download()
+    {
+        var zip = Zip(NewFiles);
+        var damaged = zip.ToArray();
+        damaged[^1] ^= 1;
+        foreach (var content in new[] { damaged, zip[..^1], [.. zip, 0] })
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => Client(content).DownloadAsync(Manifest(zip: zip), _layout));
+            Assert.False(Directory.Exists(_layout.New));
+        }
+    }
+
+    [Theory]
+    [InlineData("HutaoLauncher.exe\nmissing.dll")]
+    [InlineData("shared.dll")]
+    [InlineData("HutaoLauncher.exe\n../user.txt")]
+    public async Task Rejects_incomplete_package(string list)
+    {
+        var zip = Zip(NewFiles, list);
+        await Assert.ThrowsAsync<InvalidDataException>(() => Client(zip).DownloadAsync(Manifest(zip: zip), _layout));
+    }
+
+    // ---- 替换 ----
+    [Fact]
+    public void Replaces_listed_files_only()
+    {
+        Write(_layout.New, NewFiles);
+        new FileSwap(_layout).Apply();
+        Assert.Equal("new", Read("HutaoLauncher.exe"));
+        Assert.Equal("new", Read("lib/added.dll"));
+        Assert.False(Exists("sub/gone.dll"));
+        Assert.Equal("user", Read("user.txt"));
+        Assert.Contains("lib/added.dll", Read("files.txt"));
+    }
+
+    [Fact]
+    public void Rolls_back_everything()
+    {
+        Write(_layout.New, NewFiles);
+        var swap = new FileSwap(_layout);
+        swap.Apply();
+        swap.Rollback();
+        AssertOld();
+    }
+
+    [Fact]
+    public void Rolls_back_after_failing_midway()
+    {
+        Write(_layout.New, NewFiles);
+        // 同名目录挡住新文件，复制到这里会失败
+        Directory.CreateDirectory(Path.Combine(_layout.Target, "lib", "added.dll"));
+        var swap = new FileSwap(_layout);
+        Assert.ThrowsAny<Exception>(swap.Apply);
+        Assert.ThrowsAny<Exception>(swap.Rollback);
+        AssertOld();
+    }
+
+    private void AssertOld()
+    {
+        Assert.Equal("old", Read("HutaoLauncher.exe"));
+        Assert.Equal("old", Read("shared.dll"));
+        Assert.Equal("old", Read("sub/gone.dll"));
+        Assert.False(Exists("lib/added.dll"));
+        Assert.DoesNotContain("added", Read("files.txt"));
+        Assert.Equal("user", Read("user.txt"));
+    }
+
+    [Fact]
+    public void Finds_target_only_from_update_folder()
+    {
+        Assert.Equal(_layout.Target, UpdateLayout.FromNew(_layout.New + Path.DirectorySeparatorChar)?.Target);
+        Assert.Null(UpdateLayout.FromNew(_layout.Target));
+        Assert.Null(UpdateLayout.FromNew(Path.Combine(_dir, ".update", "new")));
+    }
+
+    [Fact]
+    public void Lock_is_detected_until_released()
+    {
+        Assert.False(_layout.IsLocked());
+        using (_layout.Lock())
+            Assert.True(_layout.IsLocked());
+        Assert.False(_layout.IsLocked());
+        _layout.CleanUp();
+        Assert.False(Exists(".update/lock"));
+    }
+
+    // ---- 数据库 ----
+    [Fact]
+    public void Restores_database_only_when_schema_changed()
+    {
+        var path = Path.Combine(_dir, "data.db");
+        var database = new Database(path);
+        database.Backup();
+        using (var connection = database.Open())
+            connection.Execute("INSERT INTO kv VALUES ('a', '1')");
+        database.Backup();
+
+        using (var connection = database.Open())
+            connection.Execute("INSERT INTO kv VALUES ('b', '2')");
+        database.RestoreIfUpgraded();
+        Assert.Equal(2, Count());
+
+        using (var connection = database.Open())
+            connection.Execute("PRAGMA user_version = 999");
+        database.RestoreIfUpgraded();
+        Assert.Equal(1, Count());
+
+        database.DeleteBackup();
+        Assert.False(File.Exists(path + ".bak"));
+
+        int Count()
+        {
+            using var connection = new Database(path).Open();
+            return connection.Query("SELECT COUNT(*) FROM kv", x => x.GetInt32(0))[0];
+        }
+    }
+}

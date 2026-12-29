@@ -46,6 +46,15 @@
                     CloseButtonClick="Warning_Close"
                     Severity="Error" />
                 <InfoBar
+                    Title="{x:Bind Update.Title, Mode=OneWay}"
+                    IsOpen="{x:Bind Update.IsPromptOpen, Mode=TwoWay}"
+                    Message="{x:Bind Update.Text, Mode=OneWay}"
+                    Severity="Informational">
+                    <InfoBar.ActionButton>
+                        <Button Command="{x:Bind Update.InstallCommand}" Content="{x:Bind Update.InstallText, Mode=OneWay}" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
+                <InfoBar
                     Title="游戏版本较新"
                     IsClosable="False"
                     IsOpen="{x:Bind ViewModel.IsUnlockOutdated, Mode=OneWay}"

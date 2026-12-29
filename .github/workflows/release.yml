@@ -1,0 +1,43 @@
+name: 发布
+
+# 推送版本标签后创建草稿，在本机运行 tools/sign-release.sh 签名后才会公开
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: 核对版本号
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props)).SelectSingleNode('//Version').InnerText
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "标签 $env:GITHUB_REF_NAME 与 Directory.Build.props 的 $version 不一致" }
+          "VERSION=$version" >> $env:GITHUB_ENV
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: 编译
+        shell: powershell
+        run: tools/build.ps1 -Publish
+      - name: 测试
+        shell: powershell
+        run: tools/build.ps1 -Test
+      - name: 更新流程测试
+        shell: powershell
+        run: tools/test-update.ps1
+      - name: 创建草稿
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = "artifacts/HutaoLauncher-$env:VERSION-win-x64.zip"
+          Compress-Archive artifacts/publish/HutaoLauncher/* $zip
+          gh release create $env:GITHUB_REF_NAME $zip --draft --verify-tag --generate-notes --title $env:GITHUB_REF_NAME
+          if ($LASTEXITCODE -ne 0) { throw "创建草稿失败" }

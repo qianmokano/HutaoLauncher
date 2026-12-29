@@ -5,6 +5,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="..\..\external\genshin-fps-unlock\UPSTREAM" LogicalName="UPSTREAM" />
+    <EmbeddedResource Include="Update\*.pem" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup Condition="Exists('$(StubDll)')">
     <None Include="$(StubDll)" Link="UnlockerStub.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

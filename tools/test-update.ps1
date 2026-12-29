@@ -1,0 +1,49 @@
+# Runs the real update step on copies of the published app: one good update, and one new version whose UI
+# crashes on startup and must be rolled back. Needs an elevated shell and a logged-on desktop.
+# Close the launcher first. Usage: tools/build.ps1 -Publish; tools/test-update.ps1
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+$app = Join-Path $root 'artifacts\publish\HutaoLauncher'
+$work = Join-Path $root 'artifacts\update-test'
+if (-not (Test-Path "$app\files.txt")) { throw 'Run tools/build.ps1 -Publish first' }
+if (Get-Process HutaoLauncher -ErrorAction SilentlyContinue) { throw 'Close HutaoLauncher first' }
+
+function Test-Update($name, [bool]$broken) {
+    $target = Join-Path $work $name
+    $new = Join-Path $target '.update\new'
+    New-Item -ItemType Directory -Force $new | Out-Null
+    Copy-Item "$app\*" $target -Recurse
+    Copy-Item "$app\*" $new -Recurse
+    # Only in the old version: removed by an update, back after a rollback
+    Set-Content "$target\old-only.txt" 'old'
+    Add-Content "$target\files.txt" 'old-only.txt'
+    # Not in any list: never touched
+    Set-Content "$target\user.txt" 'user'
+    # The same failure as a publish that misses the compiled XAML
+    if ($broken) { Set-Content "$new\HutaoLauncher.pri" 'broken' }
+
+    $updater = Start-Process "$new\HutaoLauncher.exe" '--apply-update 0' -WorkingDirectory $new -PassThru
+    if (-not $updater.WaitForExit(180000)) { throw "${name}: updater did not exit" }
+    Start-Sleep 3
+    $running = @(Get-Process HutaoLauncher -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$target\HutaoLauncher.exe" })
+    $running | Stop-Process -Force
+    $running | Wait-Process -ErrorAction SilentlyContinue
+
+    if ($running.Count -ne 1) { throw "${name}: expected the launcher to be running, found $($running.Count)" }
+    if ((Test-Path "$target\old-only.txt") -ne $broken) { throw "${name}: wrong version is installed" }
+    if (-not (Test-Path "$target\user.txt")) { throw "${name}: user file was removed" }
+    if ((Get-FileHash "$target\HutaoLauncher.pri").Hash -ne (Get-FileHash "$app\HutaoLauncher.pri").Hash) { throw "${name}: files are damaged" }
+    Write-Host "${name}: passed"
+}
+
+if (Test-Path $work) { Remove-Item $work -Recurse -Force }
+try {
+    Test-Update 'good' $false
+    Test-Update 'broken' $true
+}
+finally {
+    Get-Process HutaoLauncher -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$work\*" } | Stop-Process -Force
+    $log = "$env:LOCALAPPDATA\HutaoLauncher\error.log"
+    if (Test-Path $log) { Get-Content $log -Tail 40 }
+}
+Remove-Item $work -Recurse -Force

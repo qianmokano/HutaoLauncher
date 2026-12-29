@@ -7,6 +7,7 @@ namespace HutaoLauncher.Pages;
 public sealed partial class SettingsPage : Page
 {
     public MainViewModel ViewModel => App.ViewModel;
+    public UpdateViewModel Update => App.Update;
 
     public SettingsPage() => InitializeComponent();
 

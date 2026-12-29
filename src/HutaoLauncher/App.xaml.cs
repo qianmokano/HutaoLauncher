@@ -2,6 +2,7 @@ using HutaoLauncher.Core.Gacha;
 using HutaoLauncher.Core.Miyoushe;
 using HutaoLauncher.Core.PlayTime;
 using HutaoLauncher.Core.Storage;
+using HutaoLauncher.Core.Update;
 using HutaoLauncher.Core.Web;
 using HutaoLauncher.ViewModels;
 using Microsoft.UI.Xaml;
@@ -10,7 +11,7 @@ namespace HutaoLauncher;
 
 public partial class App : Application
 {
-    private const string InstanceName = @"Local\HutaoLauncher.Activate";
+    internal const string InstanceName = @"Local\HutaoLauncher.Activate";
     private EventWaitHandle? _activate;
 
     public static MainWindow Window { get; private set; } = null!;
@@ -20,6 +21,7 @@ public partial class App : Application
     public static HomeViewModel Home { get; private set; } = null!;
     public static GachaViewModel Gacha { get; private set; } = null!;
     public static NoteViewModel Note { get; private set; } = null!;
+    public static UpdateViewModel Update { get; private set; } = null!;
     public static MainViewModel ViewModel { get; private set; } = null!;
 
     public App()
@@ -35,11 +37,14 @@ public partial class App : Application
         if (!isFirst)
         {
             _activate.Set();
+            // 更新后用户自己先打开了新版，也算启动成功
+            Updater.SignalReady(Program.Arguments);
             Exit();
             return;
         }
 
         ViewModel = new MainViewModel();
+        Update = new UpdateViewModel(new UpdateClient(UpdateClient.CreateHttp(), UpdateManifest.TrustedKeys), new UpdateLayout(AppContext.BaseDirectory));
         var gacha = new GachaStore(Database);
         var client = new GachaClient(Http, gacha);
         Gacha = new GachaViewModel(gacha, client, new GachaIcons(Http, gacha, client, GachaIcons.DefaultFolder));
@@ -57,7 +62,7 @@ public partial class App : Application
         thread.Start();
     }
 
-    private static void Log(Exception e)
+    internal static void Log(Exception e)
     {
         try
         {
@@ -65,7 +70,7 @@ public partial class App : Application
             Directory.CreateDirectory(folder);
             File.AppendAllText(Path.Combine(folder, "error.log"), $"{DateTime.Now:O} {e}\n");
         }
-        catch (IOException)
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException)
         {
         }
     }

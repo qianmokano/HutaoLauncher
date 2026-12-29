@@ -102,11 +102,57 @@ public sealed class Database(string path)
         }
     }
 
+    private string BackupPath => path + ".bak";
+
+    /// <summary>更新启动器前备份。不升级表结构，数据库不存在时跳过。</summary>
+    public void Backup()
+    {
+        DeleteBackup();
+        if (!File.Exists(path))
+            return;
+        // 用 SQLite 的备份接口，还没有合并的 WAL 内容也会包含在内
+        using var source = OpenRaw(path);
+        using var destination = OpenRaw(BackupPath);
+        source.BackupDatabase(destination);
+    }
+
+    /// <summary>更新失败要退回旧版时调用。新版没有升级表结构时旧版能直接使用，保留现有数据。</summary>
+    public void RestoreIfUpgraded()
+    {
+        if (!File.Exists(BackupPath))
+            return;
+        using (var current = OpenRaw(path))
+        using (var backup = OpenRaw(BackupPath))
+        {
+            if (Version(current) == Version(backup))
+                return;
+        }
+        File.Delete(path + "-wal");
+        File.Delete(path + "-shm");
+        File.Copy(BackupPath, path, overwrite: true);
+    }
+
+    /// <summary>备份里有加密的登录凭据，更新成功后要删除，否则退出账号后仍会留在本机。</summary>
+    public void DeleteBackup()
+    {
+        foreach (var suffix in new[] { "", "-wal", "-shm" })
+            File.Delete(BackupPath + suffix);
+    }
+
+    private static SqliteConnection OpenRaw(string file)
+    {
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false, DefaultTimeout = 10 }.ToString());
+        connection.Open();
+        return connection;
+    }
+
+    private static int Version(SqliteConnection connection) => connection.Query("PRAGMA user_version", x => x.GetInt32(0))[0];
+
     private static void Migrate(SqliteConnection connection)
     {
         connection.Execute("PRAGMA journal_mode = WAL");
         using var transaction = connection.BeginTransaction();
-        var version = connection.Query("PRAGMA user_version", x => x.GetInt32(0))[0];
+        var version = Version(connection);
         if (version > Migrations.Length)
             throw new IOException("数据库由更新版本的启动器创建，请升级启动器。");
         for (; version < Migrations.Length; version++)

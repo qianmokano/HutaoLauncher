@@ -183,6 +183,33 @@ public sealed partial class MainViewModel : ObservableObject
             AddWarning(problem);
     }
 
+    // ---- 更新 ----
+    public bool AutoCheckUpdate
+    {
+        get => _settings.AutoCheckUpdate;
+        set
+        {
+            if (SetProperty(_settings.AutoCheckUpdate, value, _settings, (s, v) => s.AutoCheckUpdate = v))
+                QueueSave();
+        }
+    }
+
+    public DateTimeOffset? UpdateCheckedAt
+    {
+        get => _settings.UpdateCheckedAt;
+        set
+        {
+            _settings.UpdateCheckedAt = value;
+            QueueSave();
+        }
+    }
+
+    public void WarnUpdateFailed()
+    {
+        WarningTitle = "更新没有完成";
+        AddWarning("已恢复到原来的版本，原因记录在 error.log。可以重试，或从下载页手动更新。");
+    }
+
     // ---- 其他设置 ----
     public int WindowModeIndex
     {

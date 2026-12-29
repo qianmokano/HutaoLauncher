@@ -1,0 +1,133 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using HutaoLauncher.Core.Storage;
+
+namespace HutaoLauncher.Core.Update;
+
+/// <summary>
+/// 更新的最后一步，由解压出的新版程序在加载界面之前执行：
+/// 等旧版退出 → 替换文件 → 启动新版 → 新版没有正常打开时还原。
+/// </summary>
+public static class Updater
+{
+    private const string ApplyArgument = "--apply-update";
+    private const string ReadyArgument = "--update-ready";
+    public const string FailedArgument = "--update-failed";
+
+    private static readonly TimeSpan ExitTimeout = TimeSpan.FromSeconds(60);
+    /// <summary>首次启动要等杀毒软件扫描，留得宽一些。</summary>
+    private static readonly TimeSpan ReadyTimeout = TimeSpan.FromSeconds(60);
+
+    /// <summary>旧版调用：启动新版程序来替换自己。返回后应尽快退出。</summary>
+    public static void Start(UpdateLayout layout) => Launch(layout.New, ApplyArgument, $"{Environment.ProcessId}");
+
+    /// <summary>是更新模式时执行并返回 true，调用方应直接退出。</summary>
+    public static bool TryRun(string[] args, string baseDirectory, string databasePath, Action<Exception> log)
+    {
+        if (args is not [ApplyArgument, var id] || !int.TryParse(id, out var processId))
+            return false;
+        if (UpdateLayout.FromNew(baseDirectory) is not { } layout)
+            return true;
+        try
+        {
+            using var _ = layout.Lock();
+            Run(layout, processId, new Database(databasePath), log);
+        }
+        catch (Exception e)
+        {
+            log(e);
+            ShowError($"更新没有完成，启动器可能无法打开。请重新下载安装包，解压覆盖到 {layout.Target}。\n\n{e.Message}");
+        }
+        return true;
+    }
+
+    private static void Run(UpdateLayout layout, int processId, Database database, Action<Exception> log)
+    {
+        var swap = new FileSwap(layout);
+        var backedUp = false;
+        try
+        {
+            WaitForExit(processId);
+            // 游戏可能仍在使用旧版的解锁组件
+            using (var game = GameSession.FindRunningGame())
+            {
+                if (game is not null)
+                    throw new InvalidOperationException("游戏正在运行，没有更新。");
+            }
+            database.Backup();
+            backedUp = true;
+            swap.Apply();
+            StartNew(layout);
+        }
+        catch (Exception e)
+        {
+            log(e);
+            swap.Rollback();
+            if (backedUp)
+                database.RestoreIfUpgraded();
+            Launch(layout.Target, FailedArgument).Dispose();
+        }
+    }
+
+    private static void WaitForExit(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            if (!process.WaitForExit(ExitTimeout))
+                throw new TimeoutException("旧版启动器没有退出。");
+        }
+        catch (ArgumentException)
+        {
+            // 已经退出
+        }
+    }
+
+    private static void StartNew(UpdateLayout layout)
+    {
+        var name = $@"Local\HutaoLauncher.Ready.{Guid.NewGuid():N}";
+        using var ready = new EventWaitHandle(false, EventResetMode.ManualReset, name);
+        using var process = Launch(layout.Target, ReadyArgument, name);
+        var clock = Stopwatch.StartNew();
+        while (!ready.WaitOne(200))
+        {
+            // 退出前可能刚发出信号
+            if (process.HasExited && !ready.WaitOne(0))
+                throw new InvalidOperationException($"新版启动后立即退出（0x{process.ExitCode:X8}）。");
+            if (clock.Elapsed < ReadyTimeout)
+                continue;
+            process.Kill();
+            process.WaitForExit();
+            throw new TimeoutException("新版没有正常打开。");
+        }
+    }
+
+    /// <summary>新版打开窗口后调用，告诉更新程序不用还原。</summary>
+    public static void SignalReady(string[] args)
+    {
+        if (args is not [ReadyArgument, var name])
+            return;
+        try
+        {
+            using var ready = EventWaitHandle.OpenExisting(name);
+            ready.Set();
+        }
+        catch (Exception e) when (e is WaitHandleCannotBeOpenedException or UnauthorizedAccessException or IOException)
+        {
+            // 更新程序已经退出
+        }
+    }
+
+    /// <summary>由更新程序启动。这时它还没有退出，不能清理更新目录。</summary>
+    public static bool IsStartedByUpdater(string[] args) => args is [ReadyArgument, _] or [FailedArgument];
+
+    /// <summary>更新程序没有界面，用系统对话框显示错误。</summary>
+    public static void ShowError(string message) => Native.MessageBoxW(0, message, "HutaoLauncher", 0x10);
+
+    private static Process Launch(string folder, params string[] args)
+        => Process.Start(new ProcessStartInfo(Path.Combine(folder, UpdateLayout.ExeName), args)
+        {
+            WorkingDirectory = folder,
+            UseShellExecute = false,
+        }) ?? throw new Win32Exception("启动器进程没有启动");
+}
