@@ -39,7 +39,7 @@ jq -n --arg payload "$(openssl base64 -A -in "$tmp/payload")" --arg signature "$
 
 echo "提交: $local_commit"
 jq . "$tmp/payload"
-read -r -p "签名并公开 $tag？用户的启动器会收到这次更新 [y/N] " answer
+read -r -p "签名并公开 ${tag}？用户的启动器会收到这次更新 [y/N] " answer
 [ "$answer" = y ] || die "已取消"
 gh release upload "$tag" "$tmp/update.json" -R "$repo" --clobber
 gh release edit "$tag" -R "$repo" --draft=false --latest
