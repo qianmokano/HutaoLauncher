@@ -172,7 +172,7 @@ try {
     $second = if ($first -ne $target) { $target } else { "$env:ProgramFiles\Test Folder\HutaoLauncher" }
     $ui = Open-Setup "/DIR=`"$second`""
     Invoke-Button $ui
-    Start-Sleep 5
+    Start-Sleep 8
     Assert (Get-Element $ui 'ErrorText').Current.Name 'move: no error while the launcher is open'
     Assert (Test-Path "$first\HutaoLauncher.exe") 'move: removed while the launcher is open'
     Save-Screen 'setup-4-error-dark'

@@ -15,7 +15,7 @@ internal static class Installer
         if (InstallLocation.Check(path) is { } problem)
             throw new IOException(problem);
         var installed = InstallLocation.GetInstalled();
-        if (installed is not null && IsInUse(installed))
+        if (installed is not null && IsStillInUse(installed))
             throw new IOException("启动器或游戏正在运行，请先退出，再点“重试”。");
 
         status("正在准备…");
@@ -43,6 +43,18 @@ internal static class Installer
                 throw new IOException(failed);
             Thread.Sleep(300);
         }
+    }
+
+    /// <summary>启动器刚关闭时，文件还会被占用一小会儿。</summary>
+    private static bool IsStillInUse(string folder)
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            if (!IsInUse(folder))
+                return false;
+            Thread.Sleep(300);
+        }
+        return true;
     }
 
     /// <summary>与 HutaoLauncher.iss 的 GetBlocker 一致，提前检查才能在卸载旧位置之前停下。</summary>
