@@ -7,7 +7,10 @@
     <StackPanel Style="{StaticResource TileStyle}">
         <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind Label, Mode=OneWay}" />
         <TextBlock FontSize="{x:Bind ValueSize, Mode=OneWay}" Style="{StaticResource TileValueStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
-            <Run Text="{x:Bind Value, Mode=OneWay}" /><Run FontSize="13" Text=" " /><Run
+            <!-- 标签之间不能有空白；同一行有两个绑定的 Run 时 XAML 编译器会出错 -->
+            <Run Text="{x:Bind Value, Mode=OneWay}" /><Run
+                FontSize="13"
+                Text=" " /><Run
                 FontSize="13"
                 FontWeight="Normal"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
