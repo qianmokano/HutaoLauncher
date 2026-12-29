@@ -277,13 +277,46 @@ public sealed class MiyousheTests : IDisposable
         Assert.Equal(1, Count("sign"));
     }
 
+    private static readonly DateTimeOffset BeijingEvening = DateTimeOffset.Parse("2026-12-29T15:00:00Z");
+
     [Fact]
-    public void Auto_sign_runs_once_per_beijing_day()
+    public async Task Auto_sign_runs_once_per_beijing_day()
     {
-        var service = Service;
-        Assert.True(service.TryBeginAutoSign(DateTimeOffset.Parse("2026-12-29T15:00:00Z")));
-        Assert.False(service.TryBeginAutoSign(DateTimeOffset.Parse("2026-12-29T15:59:00Z")));
-        Assert.True(service.TryBeginAutoSign(DateTimeOffset.Parse("2026-12-29T16:00:00Z")));
+        SignedIn();
+        Assert.Equal(SignState.Signed, Assert.Single(await Service.AutoSignAsync(BeijingEvening)).Result!.State);
+        Assert.Empty(await Service.AutoSignAsync(BeijingEvening.AddMinutes(59)));
+        Assert.Equal(1, Count("sign"));
+        Assert.Single(await Service.AutoSignAsync(BeijingEvening.AddMinutes(60)));
+        Assert.Equal(2, Count("sign"));
+    }
+
+    [Fact]
+    public async Task Auto_sign_retries_only_roles_that_failed_to_connect()
+    {
+        var other = Role with { Uid = "100000002", Level = 50 };
+        _store.Save(new Credentials("42", "mid", "stoken-secret", "ltoken-old", "cookie-old"), [Role, other]);
+        var info = _routes["info"];
+        _routes["info"] = x => x.RequestUri!.Query.Contains(other.Uid) ? throw new HttpRequestException("offline") : info(x);
+        var attempts = await Service.AutoSignAsync(BeijingEvening);
+        Assert.Equal([(Role, false), (other, true)], attempts.Select(x => (x.Role, x.WillRetry)));
+
+        _routes["info"] = info;
+        Assert.Equal(other, Assert.Single(await Service.AutoSignAsync(BeijingEvening)).Role);
+        Assert.Empty(await Service.AutoSignAsync(BeijingEvening));
+        Assert.Equal(2, Count("sign"));
+    }
+
+    [Theory]
+    [InlineData("""{"retcode":0,"message":"OK","data":{"success":1,"gt":"g","challenge":"c","risk_code":375,"is_risk":true}}""")]
+    [InlineData("""{"retcode":-500001,"message":"error","data":null}""")]
+    [InlineData("<html>")]
+    public async Task Auto_sign_stops_for_the_day_on_other_failures(string response)
+    {
+        SignedIn();
+        _routes["sign"] = _ => response;
+        Assert.False(Assert.Single(await Service.AutoSignAsync(BeijingEvening)).WillRetry);
+        Assert.Empty(await Service.AutoSignAsync(BeijingEvening));
+        Assert.Equal(1, Count("sign"));
     }
 
     [Fact]
@@ -291,11 +324,13 @@ public sealed class MiyousheTests : IDisposable
     {
         SignedIn();
         _store.SaveNote(Role.Uid, new DailyNote(1, 200, 0, 0, 0, false, 0, 0, 0, 0, null, 0, 0, 0, null));
+        _store.SetAutoSignDate(Role.Uid, "2026-12-29");
         _routes["logout"] = _ => FakeHttp.Error(-1);
         await Service.LogoutAsync("42");
         Assert.Empty(_store.LoadRoles());
         Assert.Null(_store.LoadCredentials("42"));
         Assert.Null(_store.LoadNote(Role.Uid));
+        Assert.Null(_store.GetAutoSignDate(Role.Uid));
         Assert.Equal(1, Count("logout"));
     }
 

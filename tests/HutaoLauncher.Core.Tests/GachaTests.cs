@@ -163,6 +163,30 @@ public sealed class GachaTests : IDisposable
         Assert.Null(Assert.Single(GachaStats.Analyze([Item(1, five: true, 302), Item(2, five: true, 302)])).UpAverage);
     }
 
+    /// <param name="fives">从旧到新：U 是 UP，L 是常驻，? 缺少物品 ID。</param>
+    [Theory]
+    [InlineData("", null, 0, 0)]
+    [InlineData("U", false, 0, 0)]
+    [InlineData("L", true, 0, 0)]
+    [InlineData("UL", true, 0, 1)]
+    [InlineData("ULU", false, 0, 1)]
+    [InlineData("UULUU", false, 2, 3)]
+    [InlineData("UU?", null, 1, 1)]
+    [InlineData("U?U", false, 0, 0)]
+    public void Tracks_guarantee_and_wins(string fives, bool? guaranteed, int wins, int chances)
+    {
+        List<GachaItem> items = [Item(1), .. fives.Select((x, i) => Item(i + 2, five: true) with { ItemId = x switch { 'U' => "10000002", 'L' => "10000016", _ => "" } })];
+        var stats = Assert.Single(GachaStats.Analyze(items));
+        Assert.Equal((guaranteed, wins, chances), (stats.IsGuaranteed, stats.Wins, stats.Chances));
+    }
+
+    [Fact]
+    public void Guarantee_only_applies_to_character_banners()
+    {
+        var stats = Assert.Single(GachaStats.Analyze([Item(1, five: true, 302), Item(2, five: true, 302)]));
+        Assert.Equal((null, 0), (stats.IsGuaranteed, stats.Chances));
+    }
+
     [Fact]
     public void Lists_four_stars_with_their_own_pity()
     {

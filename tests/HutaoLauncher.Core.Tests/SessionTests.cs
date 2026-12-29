@@ -265,6 +265,45 @@ public sealed class SessionTests : IDisposable
     }
 
     [Fact]
+    public async Task Watching_only_records_until_taken_over()
+    {
+        var settings = new LauncherSettings { TargetFps = 120, StartBetterGi = true, BetterGiPath = PathOf("BetterGI.exe") };
+        using var game = Process.Start(PathOf("YuanShen.exe"));
+        using (var closing = new CancellationTokenSource())
+        {
+            var session = new GameSession(_unlocker, settings, _playTime);
+            session.StageChanged += _stages.Add;
+            session.Warning += _warnings.Add;
+            var watch = session.WatchAsync(game, closing.Token);
+            await WaitFor(() => _playTime.Load().Count == 1, "play time");
+            await WaitFor(() => Read("framerate.txt") == "60", "still 60");
+            await Task.Delay(1500);
+            Assert.Equal("60", Read("framerate.txt"));
+            Assert.Equal("", Read("bettergi-args.txt"));
+            Assert.Equal([LaunchStage.Recording], _stages);
+            closing.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => watch);
+        }
+
+        var run = Run(settings);
+        await WaitFor(() => Read("framerate.txt") == "120", "120 fps");
+        await WaitFor(() => Read("bettergi-args.txt") == "start", "BetterGI start");
+        await Stop(run);
+        Assert.Single(_playTime.Load());
+        Assert.Empty(_warnings);
+    }
+
+    [Fact]
+    public async Task Watching_ends_when_game_exits()
+    {
+        using var game = Process.Start(PathOf("YuanShen.exe"));
+        var watch = new GameSession(_unlocker, new LauncherSettings(), _playTime).WatchAsync(game);
+        await WaitFor(() => _playTime.Load().Count == 1, "play time");
+        await Stop(watch);
+        Assert.Equal(game.Id, Assert.Single(_playTime.Load()).ProcessId);
+    }
+
+    [Fact]
     public async Task Broken_database_only_warns()
     {
         Directory.CreateDirectory(PathOf("folder.db"));

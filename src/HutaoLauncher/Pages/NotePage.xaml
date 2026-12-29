@@ -148,7 +148,7 @@
                         <Button Click="Sign_Click" Content="{x:Bind ViewModel.SignButtonText, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanSign, Mode=OneWay}" />
                     </StackPanel>
                 </controls:SettingsCard>
-                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="每天首次打开启动器时，为全部角色签到一次" Header="自动签到">
+                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="启动器打开时，每天为全部角色签到一次。网络不通时会自动重试" Header="自动签到">
                     <controls:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE895;" />
                     </controls:SettingsCard.HeaderIcon>
@@ -181,6 +181,18 @@
                         <FontIcon Glyph="&#xE707;" />
                     </controls:SettingsCard.HeaderIcon>
                     <ToggleSwitch AutomationProperties.Name="派遣提醒" IsOn="{x:Bind ViewModel.RemindExpedition, Mode=TwoWay}" />
+                </controls:SettingsCard>
+                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="洞天宝钱存满时通知" Header="洞天宝钱提醒">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE80F;" />
+                    </controls:SettingsCard.HeaderIcon>
+                    <ToggleSwitch AutomationProperties.Name="洞天宝钱提醒" IsOn="{x:Bind ViewModel.RemindHomeCoin, Mode=TwoWay}" />
+                </controls:SettingsCard>
+                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="冷却完成时通知。官方只给出大致的剩余时间，通知最多可能晚一天" Header="参量质变仪提醒">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE72C;" />
+                    </controls:SettingsCard.HeaderIcon>
+                    <ToggleSwitch AutomationProperties.Name="参量质变仪提醒" IsOn="{x:Bind ViewModel.RemindTransformer, Mode=TwoWay}" />
                 </controls:SettingsCard>
             </StackPanel>
         </StackPanel>

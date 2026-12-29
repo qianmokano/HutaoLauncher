@@ -32,6 +32,8 @@ public sealed class LauncherSettings
     /// <summary>树脂达到这个数量时提醒。</summary>
     public int ResinReminderAt { get; set; } = 180;
     public bool RemindExpedition { get; set; }
+    public bool RemindHomeCoin { get; set; }
+    public bool RemindTransformer { get; set; }
     public bool MinimizeAfterLaunch { get; set; } = true;
     public bool AutoCheckUpdate { get; set; } = true;
     /// <summary>上次自动检查且没有新版本的时间；有新版本时不记录，下次打开仍会提示。</summary>

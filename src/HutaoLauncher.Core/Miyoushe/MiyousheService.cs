@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using HutaoLauncher.Core.Web;
 
 namespace HutaoLauncher.Core.Miyoushe;
@@ -125,14 +126,35 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
     public Task<SignResult> SignAsync(GameRole role, CaptchaResult? captcha = null, CancellationToken ct = default)
         => WithCredentialsAsync(role.Aid, x => Client.SignAsync(x, role, captcha, ct), ct);
 
-    /// <summary>今天（北京时间）还没有自动签到过时返回 true，并记下今天已经尝试。</summary>
-    public bool TryBeginAutoSign(DateTimeOffset now)
+    /// <summary>
+    /// 为今天（北京时间）还没有处理过的角色签到，可以反复调用。
+    /// 只有断网这类暂时的失败会在下次调用时重试；需要人机验证等情况当天不再尝试，避免加重风控。
+    /// </summary>
+    public async Task<List<AutoSignAttempt>> AutoSignAsync(DateTimeOffset now, CancellationToken ct = default)
     {
-        var today = now.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd");
-        if (store.AutoSignDate == today)
-            return false;
-        store.AutoSignDate = today;
-        return true;
+        var today = now.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var attempts = new List<AutoSignAttempt>();
+        foreach (var role in store.LoadRoles())
+        {
+            if (store.GetAutoSignDate(role.Uid) == today)
+                continue;
+            if (attempts.Count > 0)
+                await Delay(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
+            AutoSignAttempt attempt;
+            try
+            {
+                attempt = new AutoSignAttempt(role, await SignAsync(role, null, ct).ConfigureAwait(false), null);
+            }
+            catch (ApiException e)
+            {
+                attempt = new AutoSignAttempt(role, null, e);
+            }
+            // 超时的请求可能已经签到成功，重试前会先查询状态，不会重复提交
+            if (!attempt.WillRetry)
+                store.SetAutoSignDate(role.Uid, today);
+            attempts.Add(attempt);
+        }
+        return attempts;
     }
 
     private async Task<T> WithCredentialsAsync<T>(string aid, Func<Credentials, Task<T>> action, CancellationToken ct)

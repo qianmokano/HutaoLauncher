@@ -6,9 +6,9 @@ namespace HutaoLauncher.Core.Reminders;
 public sealed record Reminder(string Id, string Title, string Text, DateTimeOffset At);
 
 /// <param name="ResinAt">树脂达到这个数量时提醒，超过上限时按上限算。</param>
-public sealed record ReminderOptions(bool Resin, int ResinAt, bool Expedition)
+public sealed record ReminderOptions(bool Resin, int ResinAt, bool Expedition, bool HomeCoin = false, bool Transformer = false)
 {
-    public bool IsEnabled => Resin || Expedition;
+    public bool IsEnabled => Resin || Expedition || HomeCoin || Transformer;
 }
 
 /// <summary>根据上次查询的便笺推算提醒时间，不联网。</summary>
@@ -30,7 +30,24 @@ public static class ReminderPlan
             if (options.Expedition && note.Expeditions is { Count: > 0 } expeditions)
                 reminders.Add(new Reminder($"expedition-{role.Uid}", "探索派遣已完成",
                     $"{role.Nickname}的 {expeditions.Count} 个派遣全部完成", note.FetchedAt.AddSeconds(expeditions.Max(x => x.RemainedTime))));
+            if (options.HomeCoin && note.MaxHomeCoin > 0 && note.CurrentHomeCoin < note.MaxHomeCoin)
+                reminders.Add(new Reminder($"home-coin-{role.Uid}", "洞天宝钱已存满",
+                    $"{role.Nickname}的洞天宝钱已达到上限 {note.MaxHomeCoin}", note.FetchedAt.AddSeconds(note.HomeCoinRecoveryTime)));
+            if (options.Transformer && note.Transformer is { Obtained: true, RecoveryTime: { Reached: false } time })
+                reminders.Add(new Reminder($"transformer-{role.Uid}", "参量质变仪可以使用了",
+                    $"{role.Nickname}的参量质变仪已冷却完成", note.FetchedAt + LatestReady(time)));
         }
         return [.. reminders.Where(x => x.At > now).OrderBy(x => x.At)];
     }
+
+    /// <summary>官方通常只给出最大的一个单位，例如“6 天”，零头不确定。按最晚的可能推算，宁可晚一些也不提前误报。</summary>
+    private static TimeSpan LatestReady(TransformerTime x)
+        => new TimeSpan(x.Day, x.Hour, x.Minute, x.Second) + x switch
+        {
+            { Second: > 0 } => TimeSpan.Zero,
+            { Minute: > 0 } => TimeSpan.FromMinutes(1),
+            { Hour: > 0 } => TimeSpan.FromHours(1),
+            { Day: > 0 } => TimeSpan.FromDays(1),
+            _ => TimeSpan.FromMinutes(1),
+        };
 }

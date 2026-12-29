@@ -67,7 +67,7 @@ public sealed partial class MainWindow : Window
         if (App.ViewModel.RiskAccepted)
         {
             _ = App.Update.AutoCheckAsync();
-            await App.ViewModel.AutoSignAsync();
+            App.ViewModel.StartBackgroundTasks();
             return;
         }
         var dialog = new ContentDialog
@@ -85,7 +85,10 @@ public sealed partial class MainWindow : Window
             DefaultButton = ContentDialogButton.Close,
         };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        {
             App.ViewModel.AcceptRisk();
+            App.ViewModel.StartBackgroundTasks();
+        }
         else
             Close();
     }

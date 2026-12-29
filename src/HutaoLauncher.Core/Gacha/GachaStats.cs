@@ -10,9 +10,13 @@ public sealed record GachaPull(string ItemId, string Name, string Time, int Pull
 /// <param name="Average">平均每个五星的抽数，只统计抽数完整的五星；没有时为 null。</param>
 /// <param name="UpAverage">平均每个 UP 五星的抽数，包含中间没抽中 UP 的五星；不适用或没有时为 null。</param>
 /// <param name="FourStarPity">距离上一个四星的抽数。</param>
+/// <param name="IsGuaranteed">下一个五星是否必为 UP（大保底）；不适用或无法判断时为 null。</param>
+/// <param name="Wins">小保底抽中 UP 的次数，包含触发“捕获明光”的，祈愿记录里无法区分。</param>
+/// <param name="Chances">小保底的总次数；不能确定当时是不是大保底的五星不计入。</param>
 /// <param name="FirstTime">最早一抽的时间，服务器当地时间。</param>
 public sealed record GachaPoolStats(int Pool, int Total, int Pity, bool PityIsLowerBound, IReadOnlyList<GachaPull> FiveStars,
-    IReadOnlyList<GachaPull> FourStars, double? Average, double? UpAverage, int FourStarPity, string FirstTime, string LastTime)
+    IReadOnlyList<GachaPull> FourStars, double? Average, double? UpAverage, int FourStarPity, bool? IsGuaranteed, int Wins, int Chances,
+    string FirstTime, string LastTime)
 {
     public int ThreeStarCount => Total - FiveStars.Count - FourStars.Count;
 }
@@ -33,8 +37,29 @@ public static class GachaStats
         var (fives, pity) = Collect(ordered, 5, truncated);
         var (fours, fourPity) = Collect(ordered, 4, truncated);
         var complete = fives.Where(x => !x.IsLowerBound).ToList();
+        var (guaranteed, wins, chances) = CountChances(fives);
         return new GachaPoolStats(pool, ordered.Count, pity, truncated && fives.Count == 0, fives, fours,
-            complete.Count == 0 ? null : complete.Average(x => x.Pulls), AverageUp(complete), fourPity, ordered[0].Time, ordered[^1].Time);
+            complete.Count == 0 ? null : complete.Average(x => x.Pulls), AverageUp(complete), fourPity,
+            guaranteed, wins, chances, ordered[0].Time, ordered[^1].Time);
+    }
+
+    /// <param name="pulls">从新到旧。</param>
+    private static (bool? IsGuaranteed, int Wins, int Chances) CountChances(List<GachaPull> pulls)
+    {
+        // 最早一个五星之前的记录可能缺失，不知道当时是不是大保底
+        bool? guaranteed = null;
+        int wins = 0, chances = 0;
+        foreach (var x in pulls.AsEnumerable().Reverse())
+        {
+            if (guaranteed == false && x.IsUp is { } up)
+            {
+                chances++;
+                if (up)
+                    wins++;
+            }
+            guaranteed = !x.IsUp;
+        }
+        return (guaranteed, wins, chances);
     }
 
     /// <param name="pulls">从新到旧。</param>
