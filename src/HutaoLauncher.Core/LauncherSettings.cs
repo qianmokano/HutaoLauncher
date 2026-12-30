@@ -35,6 +35,7 @@ public sealed class LauncherSettings
     public bool RemindHomeCoin { get; set; }
     public bool RemindTransformer { get; set; }
     public bool MinimizeAfterLaunch { get; set; } = true;
+    public bool SidebarCollapsed { get; set; }
     public bool AutoCheckUpdate { get; set; } = true;
     /// <summary>上次自动检查且没有新版本的时间；有新版本时不记录，下次打开仍会提示。</summary>
     public DateTimeOffset? UpdateCheckedAt { get; set; }

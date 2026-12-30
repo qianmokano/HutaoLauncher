@@ -6,195 +6,198 @@
     xmlns:local="using:HutaoLauncher.Controls"
     xmlns:miyoushe="using:HutaoLauncher.Core.Miyoushe"
     xmlns:vm="using:HutaoLauncher.ViewModels">
-    <ScrollViewer Padding="24,20,24,20">
-        <StackPanel MaxWidth="1020" Spacing="{StaticResource SettingsCardSpacing}">
-            <Grid ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="便笺" />
+    <ScrollViewer>
+        <!-- MaxWidth 不能直接放在 ScrollViewer 的子元素上，否则窗口较宽时内容会偏右并被裁掉 -->
+        <Grid Padding="24,20,24,20">
+            <StackPanel MaxWidth="1020" Spacing="{StaticResource SettingsCardSpacing}">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="便笺" />
+                    <StackPanel
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal"
+                        Spacing="8"
+                        Visibility="{x:Bind ViewModel.HasRole, Mode=OneWay}">
+                        <ComboBox
+                            MinWidth="180"
+                            AutomationProperties.Name="角色"
+                            IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                            ItemsSource="{x:Bind ViewModel.Roles, Mode=OneWay}"
+                            SelectedItem="{x:Bind ViewModel.Role, Mode=OneWay}"
+                            SelectionChanged="Role_Changed">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="miyoushe:GameRole">
+                                    <TextBlock Text="{x:Bind DisplayName}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button
+                            Width="32"
+                            Height="32"
+                            Padding="0"
+                            AutomationProperties.Name="刷新"
+                            Click="Refresh_Click"
+                            IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.UpdatedText, Mode=OneWay}">
+                            <FontIcon FontSize="14" Glyph="&#xE72C;" />
+                        </Button>
+                        <Button
+                            Width="32"
+                            Height="32"
+                            Padding="0"
+                            AutomationProperties.Name="更多"
+                            IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                            ToolTipService.ToolTip="更多">
+                            <FontIcon FontSize="14" Glyph="&#xE712;" />
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuFlyoutItem Click="Login_Click" Text="添加账号" />
+                                    <MenuFlyoutItem Click="Logout_Click" Text="退出当前账号" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+                <InfoBar
+                    CloseButtonClick="Message_Close"
+                    IsOpen="{x:Bind ViewModel.HasMessage, Mode=OneWay}"
+                    Message="{x:Bind ViewModel.Message, Mode=OneWay}"
+                    Severity="{x:Bind ViewModel.MessageSeverity, Mode=OneWay}">
+                    <InfoBar.ActionButton>
+                        <Button Click="Verify_Click" Content="完成验证" Visibility="{x:Bind ViewModel.CanVerify, Mode=OneWay}" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
+                <ProgressBar IsIndeterminate="{x:Bind ViewModel.IsBusy, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+
                 <StackPanel
-                    Grid.Column="1"
-                    VerticalAlignment="Center"
-                    Orientation="Horizontal"
-                    Spacing="8"
-                    Visibility="{x:Bind ViewModel.HasRole, Mode=OneWay}">
-                    <ComboBox
-                        MinWidth="180"
-                        AutomationProperties.Name="角色"
-                        IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
-                        ItemsSource="{x:Bind ViewModel.Roles, Mode=OneWay}"
-                        SelectedItem="{x:Bind ViewModel.Role, Mode=OneWay}"
-                        SelectionChanged="Role_Changed">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="miyoushe:GameRole">
-                                <TextBlock Text="{x:Bind DisplayName}" />
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <Button
-                        Width="32"
-                        Height="32"
-                        Padding="0"
-                        AutomationProperties.Name="刷新"
-                        Click="Refresh_Click"
-                        IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
-                        ToolTipService.ToolTip="{x:Bind ViewModel.UpdatedText, Mode=OneWay}">
-                        <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                    </Button>
-                    <Button
-                        Width="32"
-                        Height="32"
-                        Padding="0"
-                        AutomationProperties.Name="更多"
-                        IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
-                        ToolTipService.ToolTip="更多">
-                        <FontIcon FontSize="14" Glyph="&#xE712;" />
-                        <Button.Flyout>
-                            <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                <MenuFlyoutItem Click="Login_Click" Text="添加账号" />
-                                <MenuFlyoutItem Click="Logout_Click" Text="退出当前账号" />
-                            </MenuFlyout>
-                        </Button.Flyout>
-                    </Button>
-                </StackPanel>
-            </Grid>
-            <InfoBar
-                CloseButtonClick="Message_Close"
-                IsOpen="{x:Bind ViewModel.HasMessage, Mode=OneWay}"
-                Message="{x:Bind ViewModel.Message, Mode=OneWay}"
-                Severity="{x:Bind ViewModel.MessageSeverity, Mode=OneWay}">
-                <InfoBar.ActionButton>
-                    <Button Click="Verify_Click" Content="完成验证" Visibility="{x:Bind ViewModel.CanVerify, Mode=OneWay}" />
-                </InfoBar.ActionButton>
-            </InfoBar>
-            <ProgressBar IsIndeterminate="{x:Bind ViewModel.IsBusy, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
-
-            <StackPanel
-                MaxWidth="340"
-                Margin="0,72,0,0"
-                HorizontalAlignment="Center"
-                Spacing="10"
-                Visibility="{x:Bind ViewModel.NeedsLogin, Mode=OneWay}">
-                <FontIcon FontSize="40" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE77B;" />
-                <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="登录米游社后查看便笺和签到" />
-                <TextBlock
-                    HorizontalTextAlignment="Center"
-                    Style="{StaticResource TileLabelStyle}"
-                    Text="只支持国服。登录凭据加密后保存在本机，只会发送给米哈游。" />
-                <Button
-                    Margin="0,8,0,0"
+                    MaxWidth="340"
+                    Margin="0,72,0,0"
                     HorizontalAlignment="Center"
-                    Click="Login_Click"
-                    Content="扫码登录"
-                    IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
-                    Style="{StaticResource AccentButtonStyle}" />
-            </StackPanel>
-
-            <Grid
-                Padding="20,16"
-                ColumnSpacing="22"
-                Style="{StaticResource TileGridStyle}"
-                Visibility="{x:Bind ViewModel.HasNote, Mode=OneWay}">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <ProgressRing
-                    Width="104"
-                    Height="104"
-                    AutomationProperties.Name="原粹树脂"
-                    Background="{ThemeResource ControlStrongFillColorDisabledBrush}"
-                    IsActive="True"
-                    IsIndeterminate="False"
-                    Maximum="{x:Bind ViewModel.ResinMax, Mode=OneWay}"
-                    Value="{x:Bind ViewModel.ResinValue, Mode=OneWay}" />
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    Spacing="10"
+                    Visibility="{x:Bind ViewModel.NeedsLogin, Mode=OneWay}">
+                    <FontIcon FontSize="40" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE77B;" />
+                    <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="登录米游社后查看便笺和签到" />
                     <TextBlock
+                        HorizontalTextAlignment="Center"
+                        Style="{StaticResource TileLabelStyle}"
+                        Text="只支持国服。登录凭据加密后保存在本机，只会发送给米哈游。" />
+                    <Button
+                        Margin="0,8,0,0"
                         HorizontalAlignment="Center"
-                        FontSize="28"
-                        FontWeight="SemiBold"
-                        Text="{x:Bind ViewModel.Resin.ValueText, Mode=OneWay}" />
-                    <TextBlock HorizontalAlignment="Center" Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.Resin.MaxText, Mode=OneWay}" />
+                        Click="Login_Click"
+                        Content="扫码登录"
+                        IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                        Style="{StaticResource AccentButtonStyle}" />
                 </StackPanel>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="原粹树脂" />
-                    <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind ViewModel.Resin.Full, Mode=OneWay}" />
-                    <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.Resin.Detail, Mode=OneWay}" />
+
+                <Grid
+                    Padding="20,16"
+                    ColumnSpacing="22"
+                    Style="{StaticResource TileGridStyle}"
+                    Visibility="{x:Bind ViewModel.HasNote, Mode=OneWay}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ProgressRing
+                        Width="104"
+                        Height="104"
+                        AutomationProperties.Name="原粹树脂"
+                        Background="{ThemeResource ControlStrongFillColorDisabledBrush}"
+                        IsActive="True"
+                        IsIndeterminate="False"
+                        Maximum="{x:Bind ViewModel.ResinMax, Mode=OneWay}"
+                        Value="{x:Bind ViewModel.ResinValue, Mode=OneWay}" />
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            FontSize="28"
+                            FontWeight="SemiBold"
+                            Text="{x:Bind ViewModel.Resin.ValueText, Mode=OneWay}" />
+                        <TextBlock HorizontalAlignment="Center" Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.Resin.MaxText, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="原粹树脂" />
+                        <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind ViewModel.Resin.Full, Mode=OneWay}" />
+                        <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.Resin.Detail, Mode=OneWay}" />
+                    </StackPanel>
+                </Grid>
+                <ItemsControl ItemsSource="{x:Bind ViewModel.Tiles, Mode=OneWay}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <local:EqualGrid MinItemWidth="150" Spacing="8" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:NoteTile">
+                            <local:StatTile Detail="{x:Bind Detail}" Label="{x:Bind Label}" Percent="{x:Bind Percent}" Unit="{x:Bind Unit}" Value="{x:Bind Value}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <StackPanel Spacing="{StaticResource SettingsCardSpacing}" Visibility="{x:Bind ViewModel.HasRole, Mode=OneWay}">
+                    <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="签到" />
+                    <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="{x:Bind ViewModel.SignText, Mode=OneWay}" Header="每日签到">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE787;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <StackPanel IsHitTestVisible="{x:Bind ViewModel.IsIdle, Mode=OneWay}" Orientation="Horizontal" Spacing="8">
+                            <HyperlinkButton Click="SignPage_Click" Content="打开签到页" />
+                            <Button Click="Sign_Click" Content="{x:Bind ViewModel.SignButtonText, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanSign, Mode=OneWay}" />
+                        </StackPanel>
+                    </controls:SettingsCard>
+                    <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="启动器打开时，每天为全部角色签到一次。网络不通时会自动重试" Header="自动签到">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE895;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ToggleSwitch AutomationProperties.Name="自动签到" IsOn="{x:Bind ViewModel.AutoSign, Mode=TwoWay}" />
+                    </controls:SettingsCard>
+
+                    <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="提醒" />
+                    <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.ReminderText, Mode=OneWay}" TextWrapping="Wrap" />
+                    <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="树脂恢复到设定的数量时通知" Header="树脂提醒">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xEA8F;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <NumberBox
+                                Width="120"
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="提醒时的树脂数量"
+                                IsEnabled="{x:Bind ViewModel.RemindResin, Mode=OneWay}"
+                                LargeChange="20"
+                                Maximum="200"
+                                Minimum="1"
+                                SmallChange="10"
+                                SpinButtonPlacementMode="Compact"
+                                Value="{x:Bind ViewModel.ResinReminderAt, Mode=TwoWay}" />
+                            <ToggleSwitch AutomationProperties.Name="树脂提醒" IsOn="{x:Bind ViewModel.RemindResin, Mode=TwoWay}" />
+                        </StackPanel>
+                    </controls:SettingsCard>
+                    <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="全部派遣完成时通知" Header="派遣提醒">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE707;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ToggleSwitch AutomationProperties.Name="派遣提醒" IsOn="{x:Bind ViewModel.RemindExpedition, Mode=TwoWay}" />
+                    </controls:SettingsCard>
+                    <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="洞天宝钱存满时通知" Header="洞天宝钱提醒">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE80F;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ToggleSwitch AutomationProperties.Name="洞天宝钱提醒" IsOn="{x:Bind ViewModel.RemindHomeCoin, Mode=TwoWay}" />
+                    </controls:SettingsCard>
+                    <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="冷却完成时通知。官方只给出大致的剩余时间，通知最多可能晚一天" Header="参量质变仪提醒">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE72C;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ToggleSwitch AutomationProperties.Name="参量质变仪提醒" IsOn="{x:Bind ViewModel.RemindTransformer, Mode=TwoWay}" />
+                    </controls:SettingsCard>
                 </StackPanel>
-            </Grid>
-            <ItemsControl ItemsSource="{x:Bind ViewModel.Tiles, Mode=OneWay}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <local:EqualGrid MinItemWidth="150" Spacing="8" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:NoteTile">
-                        <local:StatTile Detail="{x:Bind Detail}" Label="{x:Bind Label}" Percent="{x:Bind Percent}" Unit="{x:Bind Unit}" Value="{x:Bind Value}" />
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-
-            <StackPanel Spacing="{StaticResource SettingsCardSpacing}" Visibility="{x:Bind ViewModel.HasRole, Mode=OneWay}">
-                <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="签到" />
-                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="{x:Bind ViewModel.SignText, Mode=OneWay}" Header="每日签到">
-                    <controls:SettingsCard.HeaderIcon>
-                        <FontIcon Glyph="&#xE787;" />
-                    </controls:SettingsCard.HeaderIcon>
-                    <StackPanel IsHitTestVisible="{x:Bind ViewModel.IsIdle, Mode=OneWay}" Orientation="Horizontal" Spacing="8">
-                        <HyperlinkButton Click="SignPage_Click" Content="打开签到页" />
-                        <Button Click="Sign_Click" Content="{x:Bind ViewModel.SignButtonText, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanSign, Mode=OneWay}" />
-                    </StackPanel>
-                </controls:SettingsCard>
-                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="启动器打开时，每天为全部角色签到一次。网络不通时会自动重试" Header="自动签到">
-                    <controls:SettingsCard.HeaderIcon>
-                        <FontIcon Glyph="&#xE895;" />
-                    </controls:SettingsCard.HeaderIcon>
-                    <ToggleSwitch AutomationProperties.Name="自动签到" IsOn="{x:Bind ViewModel.AutoSign, Mode=TwoWay}" />
-                </controls:SettingsCard>
-
-                <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="提醒" />
-                <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.ReminderText, Mode=OneWay}" TextWrapping="Wrap" />
-                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="树脂恢复到设定的数量时通知" Header="树脂提醒">
-                    <controls:SettingsCard.HeaderIcon>
-                        <FontIcon Glyph="&#xEA8F;" />
-                    </controls:SettingsCard.HeaderIcon>
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                        <NumberBox
-                            Width="120"
-                            VerticalAlignment="Center"
-                            AutomationProperties.Name="提醒时的树脂数量"
-                            IsEnabled="{x:Bind ViewModel.RemindResin, Mode=OneWay}"
-                            LargeChange="20"
-                            Maximum="200"
-                            Minimum="1"
-                            SmallChange="10"
-                            SpinButtonPlacementMode="Compact"
-                            Value="{x:Bind ViewModel.ResinReminderAt, Mode=TwoWay}" />
-                        <ToggleSwitch AutomationProperties.Name="树脂提醒" IsOn="{x:Bind ViewModel.RemindResin, Mode=TwoWay}" />
-                    </StackPanel>
-                </controls:SettingsCard>
-                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="全部派遣完成时通知" Header="派遣提醒">
-                    <controls:SettingsCard.HeaderIcon>
-                        <FontIcon Glyph="&#xE707;" />
-                    </controls:SettingsCard.HeaderIcon>
-                    <ToggleSwitch AutomationProperties.Name="派遣提醒" IsOn="{x:Bind ViewModel.RemindExpedition, Mode=TwoWay}" />
-                </controls:SettingsCard>
-                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="洞天宝钱存满时通知" Header="洞天宝钱提醒">
-                    <controls:SettingsCard.HeaderIcon>
-                        <FontIcon Glyph="&#xE80F;" />
-                    </controls:SettingsCard.HeaderIcon>
-                    <ToggleSwitch AutomationProperties.Name="洞天宝钱提醒" IsOn="{x:Bind ViewModel.RemindHomeCoin, Mode=TwoWay}" />
-                </controls:SettingsCard>
-                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="冷却完成时通知。官方只给出大致的剩余时间，通知最多可能晚一天" Header="参量质变仪提醒">
-                    <controls:SettingsCard.HeaderIcon>
-                        <FontIcon Glyph="&#xE72C;" />
-                    </controls:SettingsCard.HeaderIcon>
-                    <ToggleSwitch AutomationProperties.Name="参量质变仪提醒" IsOn="{x:Bind ViewModel.RemindTransformer, Mode=TwoWay}" />
-                </controls:SettingsCard>
             </StackPanel>
-        </StackPanel>
+        </Grid>
     </ScrollViewer>
 </Page>

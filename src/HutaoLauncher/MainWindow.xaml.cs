@@ -3,13 +3,19 @@ using HutaoLauncher.Pages;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Animation;
+using Windows.Foundation;
 using Windows.Graphics;
 
 namespace HutaoLauncher;
 
 public sealed partial class MainWindow : Window
 {
+    private static readonly TimeSpan PaneAnimationDuration = TimeSpan.FromMilliseconds(200);
+
     private readonly OverlappedPresenter _presenter;
+    private Storyboard? _shiftAnimation;
+    private bool _isTogglingPane;
 
     public MainWindow()
     {
@@ -33,6 +39,7 @@ public sealed partial class MainWindow : Window
             if (!AppWindow.IsVisible)
                 Close();
         };
+        Nav.IsPaneOpen = !App.ViewModel.SidebarCollapsed;
         Nav.SelectedItem = HomeItem;
     }
 
@@ -91,6 +98,66 @@ public sealed partial class MainWindow : Window
         }
         else
             Close();
+    }
+
+    private void AppTitleBar_PaneToggleRequested(TitleBar sender, object args)
+    {
+        _isTogglingPane = Nav.DisplayMode == NavigationViewDisplayMode.Expanded;
+        Nav.IsPaneOpen = !Nav.IsPaneOpen;
+        // 窄窗口中的侧栏只是临时浮出，不改变记住的状态
+        if (Nav.DisplayMode == NavigationViewDisplayMode.Expanded)
+            App.ViewModel.SidebarCollapsed = !Nav.IsPaneOpen;
+    }
+
+    /// <summary>
+    /// 展开或收起侧栏时，WinUI 先把内容排到最终位置，再按侧栏的宽度差平移过去。
+    /// 页面内容是居中的，左边距也会变，不补上这一段，内容会先往反方向跳一下。
+    /// </summary>
+    private void ContentFrame_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!_isTogglingPane || e.PreviousSize.Width == e.NewSize.Width)
+            return;
+        _isTogglingPane = false;
+        _shiftAnimation?.Stop();
+        var shift = ContentMargin(e.PreviousSize.Width) - ContentMargin(e.NewSize.Width);
+        if (shift == 0)
+            return;
+        // 时长和曲线与 SplitView 模板中内容的平移动画一致，两段位移才能合成一次平滑移动
+        var animation = new DoubleAnimationUsingKeyFrames
+        {
+            KeyFrames =
+            {
+                new DiscreteDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = shift },
+                new SplineDoubleKeyFrame
+                {
+                    KeyTime = PaneAnimationDuration,
+                    KeySpline = new KeySpline { ControlPoint1 = new Point(0, 0.35), ControlPoint2 = new Point(0.15, 1) },
+                    Value = 0,
+                },
+            },
+            FillBehavior = FillBehavior.Stop,
+        };
+        Storyboard.SetTarget(animation, ContentShift);
+        Storyboard.SetTargetProperty(animation, "X");
+        _shiftAnimation = new Storyboard { Children = { animation } };
+        _shiftAnimation.Begin();
+        // 立即应用第一帧，否则新布局会先以未补偿的位置显示一帧
+        _shiftAnimation.SeekAlignedToLastTick(TimeSpan.Zero);
+    }
+
+    /// <summary>页面内容的左边距，与各页面的 Padding 和 MaxWidth 一致。</summary>
+    private static double ContentMargin(double width) => Math.Max(24, (width - 1020) / 2);
+
+    private void Nav_DisplayModeChanged(NavigationView sender, NavigationViewDisplayModeChangedEventArgs args)
+    {
+        if (args.DisplayMode != NavigationViewDisplayMode.Expanded)
+            return;
+        // 切换到宽布局后，控件可能会自行展开侧栏，等它处理完再恢复记住的状态
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (Nav.DisplayMode == NavigationViewDisplayMode.Expanded)
+                Nav.IsPaneOpen = !App.ViewModel.SidebarCollapsed;
+        });
     }
 
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)

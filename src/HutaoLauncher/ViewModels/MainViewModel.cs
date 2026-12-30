@@ -229,6 +229,17 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    // ---- 界面 ----
+    public bool SidebarCollapsed
+    {
+        get => _settings.SidebarCollapsed;
+        set
+        {
+            if (SetProperty(_settings.SidebarCollapsed, value, _settings, (s, v) => s.SidebarCollapsed = v))
+                QueueSave();
+        }
+    }
+
     // ---- 后台任务 ----
     private static readonly TimeSpan AutoSignInterval = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan FindGameInterval = TimeSpan.FromSeconds(5);

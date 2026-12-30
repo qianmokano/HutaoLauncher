@@ -99,7 +99,11 @@ public sealed partial class GachaViewModel(GachaStore store, GachaClient client,
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     private partial bool IsLoaded { get; set; }
 
+    /// <summary>头像在列表中的显示大小，与 GachaCard 中的 Image 一致。</summary>
+    private const int IconSize = 28;
+
     private readonly Dictionary<string, ImageSource?> _images = [];
+    private int _iconPixels;
 
     [ObservableProperty]
     public partial IReadOnlyList<GachaPoolCard> Pools { get; private set; } = [];
@@ -140,12 +144,19 @@ public sealed partial class GachaViewModel(GachaStore store, GachaClient client,
     private async Task LoadIconsAsync(IReadOnlyList<GachaPoolCard> pools)
     {
         var rows = pools.SelectMany(x => x.FiveStars).Concat(pools.SelectMany(x => x.FourStars)).Where(x => x.ItemId.Length > 0).ToLookup(x => x.ItemId);
+        // DecodePixelType.Logical 在桌面程序里不会按显示缩放换算，头像会模糊，所以自己算实际像素
+        var pixels = (int)Math.Ceiling(IconSize * (App.Window.Content.XamlRoot?.RasterizationScale ?? 1));
+        if (_iconPixels != pixels)
+        {
+            _images.Clear();
+            _iconPixels = pixels;
+        }
         foreach (var group in rows)
         {
             if (!_images.TryGetValue(group.Key, out var image))
             {
                 var file = await Task.Run(() => icons.GetAsync(group.Key));
-                image = file is null ? null : new BitmapImage(new Uri(file)) { DecodePixelType = DecodePixelType.Logical, DecodePixelWidth = 28 };
+                image = file is null ? null : new BitmapImage(new Uri(file)) { DecodePixelWidth = pixels };
                 _images[group.Key] = image;
             }
             if (Pools != pools)
