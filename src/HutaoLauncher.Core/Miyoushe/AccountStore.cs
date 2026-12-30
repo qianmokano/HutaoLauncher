@@ -30,12 +30,12 @@ public sealed class AccountStore(Database database)
         set => SetValue("device_fp", value ?? "");
     }
 
-    /// <summary>上次自动签到的日期（北京时间）。</summary>
-    public string? AutoSignDate
-    {
-        get => GetValue("auto_sign_date");
-        set => SetValue("auto_sign_date", value ?? "");
-    }
+    /// <summary>这个角色上次自动签到有结果的日期（北京时间）。</summary>
+    internal string? GetAutoSignDate(string uid) => GetValue(AutoSignKey(uid));
+
+    internal void SetAutoSignDate(string uid, string date) => SetValue(AutoSignKey(uid), date);
+
+    private static string AutoSignKey(string uid) => $"auto_sign:{uid}";
 
     /// <summary>上次查询到的便笺；没有或格式已变化时返回 null。</summary>
     public DailyNote? LoadNote(string uid)
@@ -104,7 +104,8 @@ public sealed class AccountStore(Database database)
         // 覆盖被删除的内容，避免凭据留在文件里
         connection.Execute("PRAGMA secure_delete = ON");
         using var transaction = connection.BeginTransaction();
-        connection.Execute("DELETE FROM kv WHERE key IN (SELECT 'note:' || uid FROM game_role WHERE aid = $aid)", ("$aid", aid));
+        foreach (var prefix in new[] { NoteKey(""), AutoSignKey("") })
+            connection.Execute("DELETE FROM kv WHERE key IN (SELECT $prefix || uid FROM game_role WHERE aid = $aid)", ("$prefix", prefix), ("$aid", aid));
         connection.Execute("DELETE FROM game_role WHERE aid = $aid", ("$aid", aid));
         connection.Execute("DELETE FROM account WHERE aid = $aid", ("$aid", aid));
         transaction.Commit();

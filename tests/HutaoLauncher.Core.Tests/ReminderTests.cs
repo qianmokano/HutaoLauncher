@@ -62,6 +62,34 @@ public sealed class ReminderTests
     }
 
     [Fact]
+    public void Home_coin_reminds_when_full()
+    {
+        var options = new ReminderOptions(false, 180, false, HomeCoin: true);
+        var note = Note(0) with { CurrentHomeCoin = 1000, MaxHomeCoin = 2400, HomeCoinRecoveryTime = 7200 };
+        var reminder = Assert.Single(Build(note, options));
+        Assert.Equal(("home-coin-100000001", Now.AddHours(2)), (reminder.Id, reminder.At));
+        Assert.Empty(Build(note with { CurrentHomeCoin = 2400, HomeCoinRecoveryTime = 0 }, options));
+        Assert.Empty(Build(Note(0), options));
+        Assert.Empty(Build(note, new ReminderOptions(false, 180, false)));
+    }
+
+    [Theory]
+    [InlineData(6, 0, 0, 0, 7 * 24 * 3600)]
+    [InlineData(0, 5, 0, 0, 6 * 3600)]
+    [InlineData(0, 0, 30, 0, 31 * 60)]
+    [InlineData(1, 2, 3, 4, 93784)]
+    [InlineData(0, 0, 0, 0, 60)]
+    public void Transformer_never_reminds_early(int day, int hour, int minute, int second, int expected)
+    {
+        var options = new ReminderOptions(false, 180, false, Transformer: true);
+        var note = Note(0) with { Transformer = new Transformer(true, new TransformerTime(day, hour, minute, second, false)) };
+        Assert.Equal(Now.AddSeconds(expected), Assert.Single(Build(note, options)).At);
+        Assert.Empty(Build(note with { Transformer = note.Transformer! with { Obtained = false } }, options));
+        Assert.Empty(Build(note with { Transformer = new Transformer(true, new TransformerTime(0, 0, 0, 0, true)) }, options));
+        Assert.Empty(Build(Note(0), options));
+    }
+
+    [Fact]
     public void Settings_clamp_resin_target()
     {
         var path = Path.Combine(Directory.CreateTempSubdirectory("hutao").FullName, "settings.json");

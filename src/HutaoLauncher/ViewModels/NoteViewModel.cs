@@ -223,37 +223,15 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
         _ => $"今天已签到，本月累计 {x.Days} 天" + (x.Reward is null ? "" : $"，获得 {x.Reward}"),
     };
 
-    /// <summary>打开了自动签到时，每天首次启动为全部角色签到一次。失败时返回说明，不会再次尝试。</summary>
-    public async Task<string?> AutoSignAsync()
+    /// <summary>为今天还没有处理过的角色签到，由 <see cref="MainViewModel"/> 定时调用。</summary>
+    /// <returns>Problem 是当天不再尝试的失败，没有时为 null；WillRetry 表示有角色因为网络问题要稍后重试。</returns>
+    public async Task<(string? Problem, bool WillRetry)> AutoSignAsync()
     {
-        if (!AutoSign)
-            return null;
-        var problems = new List<string>();
-        try
-        {
-            var roles = await Task.Run(service.LoadRoles);
-            if (roles.Count == 0 || !await Task.Run(() => service.TryBeginAutoSign(DateTimeOffset.Now)))
-                return null;
-            foreach (var role in roles)
-            {
-                try
-                {
-                    var result = await Task.Run(() => service.SignAsync(role));
-                    if (result.State is SignState.NeedVerification or SignState.NotBound)
-                        problems.Add($"{role.DisplayName}：{Describe(result)}");
-                }
-                catch (Core.Web.ApiException e)
-                {
-                    problems.Add($"{role.DisplayName}：{e.Message}");
-                }
-                await Task.Delay(1000);
-            }
-        }
-        catch (System.Data.Common.DbException e)
-        {
-            problems.Add(e.Message);
-        }
-        return problems.Count == 0 ? null : $"自动签到没有完成，今天不会再自动尝试，可以在“便笺”页手动签到。\n{string.Join('\n', problems)}";
+        var attempts = await Task.Run(() => service.AutoSignAsync(DateTimeOffset.Now));
+        var problems = attempts.Where(x => !x.WillRetry && x.Result?.State is not (SignState.Signed or SignState.AlreadySigned))
+            .Select(x => $"{x.Role.DisplayName}：{x.Error?.Message ?? Describe(x.Result!)}").ToList();
+        return (problems.Count == 0 ? null : $"自动签到没有完成，今天不会再自动尝试，可以在“便笺”页手动签到。\n{string.Join('\n', problems)}",
+            attempts.Any(x => x.WillRetry));
     }
 
     // ---- 提醒 ----
@@ -309,7 +287,34 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
         }
     }
 
-    private static ReminderOptions ReminderOptions => new(App.ViewModel.RemindResin, App.ViewModel.ResinReminderAt, App.ViewModel.RemindExpedition);
+    public bool RemindHomeCoin
+    {
+        get => App.ViewModel.RemindHomeCoin;
+        set
+        {
+            if (App.ViewModel.RemindHomeCoin == value)
+                return;
+            App.ViewModel.RemindHomeCoin = value;
+            OnPropertyChanged();
+            ApplyReminderSettings();
+        }
+    }
+
+    public bool RemindTransformer
+    {
+        get => App.ViewModel.RemindTransformer;
+        set
+        {
+            if (App.ViewModel.RemindTransformer == value)
+                return;
+            App.ViewModel.RemindTransformer = value;
+            OnPropertyChanged();
+            ApplyReminderSettings();
+        }
+    }
+
+    private static ReminderOptions ReminderOptions => new(App.ViewModel.RemindResin, App.ViewModel.ResinReminderAt, App.ViewModel.RemindExpedition,
+        App.ViewModel.RemindHomeCoin, App.ViewModel.RemindTransformer);
 
     private async void ApplyReminderSettings()
     {

@@ -4,7 +4,12 @@ using HutaoLauncher.Core.PlayTime;
 
 namespace HutaoLauncher.Core;
 
-public enum LaunchStage { Starting, WaitingForWindow, Unlocking, StartingBetterGi, Running }
+public enum LaunchStage
+{
+    Starting, WaitingForWindow, Unlocking, StartingBetterGi, Running,
+    /// <summary>游戏不是从启动器打开的，只记录时长。</summary>
+    Recording,
+}
 
 /// <summary>
 /// 一次完整的游戏会话：启动游戏 → 记录时长 → 解锁帧率 → 启动 BetterGI → 等待退出。
@@ -57,6 +62,19 @@ public sealed class GameSession(FpsUnlocker unlocker, LauncherSettings settings,
             if (process.HasExited)
                 unlocker.OnGameExited();
         }
+    }
+
+    /// <summary>
+    /// 只为已在运行的游戏记录时长，直到游戏退出；不载入解锁组件，也不启动 BetterGI。
+    /// 取消后可以再用 <see cref="RunAsync"/> 接管，时长会接着记在同一条记录里。
+    /// </summary>
+    public async Task WatchAsync(Process process, CancellationToken ct = default)
+    {
+        StageChanged?.Invoke(LaunchStage.Recording);
+        var exit = process.WaitForExitAsync(ct);
+        await RecordAsync(GameInstall.FromProcess(process.Id), process, exit, ct);
+        await exit;
+        unlocker.OnGameExited();
     }
 
     private Task RecordAsync(GameInstall? game, Process process, Task exit, CancellationToken ct)

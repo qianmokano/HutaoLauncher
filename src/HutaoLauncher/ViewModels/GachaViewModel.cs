@@ -40,8 +40,10 @@ public sealed partial class GachaRow(string itemId, string name, string pulls, s
     public static GachaRow FiveStar(GachaPull x, int pool) => WithBar(
         x.ItemId, x.Name, x.IsLowerBound ? $"≥{x.Pulls}" : $"{x.Pulls}", Describe(x), x.Pulls, pool, isPity: false, x.IsUp == true);
 
-    public static GachaRow Pity(GachaPoolStats x) => WithBar("", "已垫", x.PityIsLowerBound ? $"≥{x.Pity}" : $"{x.Pity}",
-        $"最多再抽 {Math.Max(0, GachaPools.HardPityOf(x.Pool)!.Value - x.Pity)} 次必出五星", x.Pity, x.Pool, isPity: true, isUp: false);
+    public static GachaRow Pity(GachaPoolStats x) => WithBar("", x.IsGuaranteed switch { true => "已垫 · 大保底", false => "已垫 · 小保底", null => "已垫" },
+        x.PityIsLowerBound ? $"≥{x.Pity}" : $"{x.Pity}",
+        $"最多再抽 {Math.Max(0, GachaPools.HardPityOf(x.Pool)!.Value - x.Pity)} 次必出五星"
+            + x.IsGuaranteed switch { true => "，下一个五星必为当期 UP", false => "，下一个五星可能不是当期 UP", null => "" }, x.Pity, x.Pool, isPity: true, isUp: false);
 
     private static GachaRow WithBar(string itemId, string name, string pulls, string tip, int count, int pool, bool isPity, bool isUp)
     {
@@ -61,7 +63,7 @@ public sealed partial class GachaRow(string itemId, string name, string pulls, s
 }
 
 public sealed record GachaPoolCard(string Name, string Total, string Period, string AverageLabel, string Average,
-    string FiveStar, string FourStar, string ThreeStar, IReadOnlyList<GachaRow> FiveStars, IReadOnlyList<GachaRow> FourStars)
+    string FiveStar, string FourStar, string ThreeStar, bool HasWinRate, string WinRate, IReadOnlyList<GachaRow> FiveStars, IReadOnlyList<GachaRow> FourStars)
 {
     public static GachaPoolCard From(GachaPoolStats x)
     {
@@ -70,6 +72,7 @@ public sealed record GachaPoolCard(string Name, string Total, string Period, str
         return new GachaPoolCard(GachaPools.NameOf(x.Pool), $"{x.Total}", $"{Day(x.FirstTime)} - {Day(x.LastTime)}",
             hasUp ? "5★ 平均 / UP" : "5★ 平均", hasUp ? $"{Number(x.Average)} / {Number(x.UpAverage)}" : Number(x.Average),
             Share(x.FiveStars.Count), Share(x.FourStars.Count), Share(x.ThreeStarCount),
+            hasUp, x.Chances == 0 ? "—" : $"{x.Wins}/{x.Chances} [{100.0 * x.Wins / x.Chances:0.00}%]",
             // 新手祈愿抽完就结束，不显示已垫
             [.. beginner ? [] : new[] { GachaRow.Pity(x) }, .. x.FiveStars.Select(s => GachaRow.FiveStar(s, x.Pool))],
             [.. beginner ? [] : new[] { new GachaRow("", "已垫", $"{x.FourStarPity}", "距离上一个四星的抽数") { IsPity = true } }, .. x.FourStars.Select(GachaRow.FourStar)]);
@@ -96,7 +99,11 @@ public sealed partial class GachaViewModel(GachaStore store, GachaClient client,
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     private partial bool IsLoaded { get; set; }
 
+    /// <summary>头像在列表中的显示大小，与 GachaCard 中的 Image 一致。</summary>
+    private const int IconSize = 28;
+
     private readonly Dictionary<string, ImageSource?> _images = [];
+    private int _iconPixels;
 
     [ObservableProperty]
     public partial IReadOnlyList<GachaPoolCard> Pools { get; private set; } = [];
@@ -137,12 +144,19 @@ public sealed partial class GachaViewModel(GachaStore store, GachaClient client,
     private async Task LoadIconsAsync(IReadOnlyList<GachaPoolCard> pools)
     {
         var rows = pools.SelectMany(x => x.FiveStars).Concat(pools.SelectMany(x => x.FourStars)).Where(x => x.ItemId.Length > 0).ToLookup(x => x.ItemId);
+        // DecodePixelType.Logical 在桌面程序里不会按显示缩放换算，头像会模糊，所以自己算实际像素
+        var pixels = (int)Math.Ceiling(IconSize * (App.Window.Content.XamlRoot?.RasterizationScale ?? 1));
+        if (_iconPixels != pixels)
+        {
+            _images.Clear();
+            _iconPixels = pixels;
+        }
         foreach (var group in rows)
         {
             if (!_images.TryGetValue(group.Key, out var image))
             {
                 var file = await Task.Run(() => icons.GetAsync(group.Key));
-                image = file is null ? null : new BitmapImage(new Uri(file)) { DecodePixelType = DecodePixelType.Logical, DecodePixelWidth = 28 };
+                image = file is null ? null : new BitmapImage(new Uri(file)) { DecodePixelWidth = pixels };
                 _images[group.Key] = image;
             }
             if (Pools != pools)

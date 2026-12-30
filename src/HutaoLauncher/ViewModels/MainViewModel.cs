@@ -157,6 +157,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (SetProperty(_settings.TrackPlayTime, value, _settings, (s, v) => s.TrackPlayTime = v))
                 QueueSave();
+            OnPropertyChanged(nameof(StatusText));
         }
     }
 
@@ -208,10 +209,98 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    public async Task AutoSignAsync()
+    public bool RemindHomeCoin
     {
-        if (await App.Note.AutoSignAsync() is { } problem)
-            AddWarning(problem);
+        get => _settings.RemindHomeCoin;
+        set
+        {
+            if (SetProperty(_settings.RemindHomeCoin, value, _settings, (s, v) => s.RemindHomeCoin = v))
+                QueueSave();
+        }
+    }
+
+    public bool RemindTransformer
+    {
+        get => _settings.RemindTransformer;
+        set
+        {
+            if (SetProperty(_settings.RemindTransformer, value, _settings, (s, v) => s.RemindTransformer = v))
+                QueueSave();
+        }
+    }
+
+    // ---- 界面 ----
+    public bool SidebarCollapsed
+    {
+        get => _settings.SidebarCollapsed;
+        set
+        {
+            if (SetProperty(_settings.SidebarCollapsed, value, _settings, (s, v) => s.SidebarCollapsed = v))
+                QueueSave();
+        }
+    }
+
+    // ---- 后台任务 ----
+    private static readonly TimeSpan AutoSignInterval = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan FindGameInterval = TimeSpan.FromSeconds(5);
+
+    private DispatcherQueueTimer? _autoSignTimer;
+    private DispatcherQueueTimer? _findGameTimer;
+    private bool _isAutoSigning;
+    private bool _isFindingGame;
+
+    /// <summary>自动签到正在等待重试的提示。重试期间只提示一次，成功后撤下。</summary>
+    private string? _autoSignNotice;
+
+    /// <summary>用户了解风险后调用：立即执行一次自动签到和查找游戏，之后定时重复。</summary>
+    public void StartBackgroundTasks()
+    {
+        // 定时检查才能在过了零点或网络恢复后签到；今天已处理过的角色不会再联网
+        _autoSignTimer ??= Repeat(AutoSignInterval, AutoSignAsync);
+        _findGameTimer ??= Repeat(FindGameInterval, FindGameAsync);
+    }
+
+    private DispatcherQueueTimer Repeat(TimeSpan interval, Func<Task> action)
+    {
+        var timer = _dispatcher.CreateTimer();
+        timer.Interval = interval;
+        timer.Tick += async (_, _) => await action();
+        timer.Start();
+        _ = action();
+        return timer;
+    }
+
+    private async Task AutoSignAsync()
+    {
+        if (!AutoSign || _isAutoSigning)
+            return;
+        _isAutoSigning = true;
+        try
+        {
+            var (problem, willRetry) = await App.Note.AutoSignAsync();
+            SetAutoSignNotice(willRetry ? "自动签到没有连上米游社，稍后会自动重试。" : null);
+            if (problem is not null)
+                AddWarning(problem);
+        }
+        catch (System.Data.Common.DbException e)
+        {
+            SetAutoSignNotice($"自动签到没有完成，稍后会自动重试：{e.Message}");
+        }
+        finally
+        {
+            _isAutoSigning = false;
+        }
+    }
+
+    private void SetAutoSignNotice(string? text)
+    {
+        if (text == _autoSignNotice)
+            return;
+        if (_autoSignNotice is { } old)
+            WarningText = string.Join('\n', WarningText.Split('\n').Where(x => x != old));
+        _autoSignNotice = text;
+        if (text is not null)
+            AddWarning(text);
     }
 
     // ---- 更新 ----
@@ -330,11 +419,12 @@ public sealed partial class MainViewModel : ObservableObject
     private const string DefaultWarningTitle = "部分功能没有生效";
 
     public bool HasWarning => WarningText.Length > 0;
-    public bool IsPreparing => Stage is not null and not LaunchStage.Running;
+    public bool IsPreparing => Stage is not (null or LaunchStage.Running or LaunchStage.Recording);
     public string LaunchText => Stage switch
     {
         null => "启动游戏",
         LaunchStage.Running => "游戏运行中",
+        LaunchStage.Recording => "应用解锁和联动",
         _ => "正在启动",
     };
     public string StatusText => Stage switch
@@ -344,6 +434,7 @@ public sealed partial class MainViewModel : ObservableObject
         LaunchStage.WaitingForWindow => "等待游戏窗口…",
         LaunchStage.Unlocking => "正在解锁帧率…",
         LaunchStage.StartingBetterGi => "正在启动 BetterGI…",
+        LaunchStage.Recording => TrackPlayTime ? "游戏已在运行，正在记录时长" : "游戏已在运行",
         _ => "可以在这里实时调整帧率",
     };
 
@@ -355,24 +446,104 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void AddWarning(string text) => WarningText = HasWarning ? $"{WarningText}\n{text}" : text;
 
-    private bool CanLaunch => HasGame && Stage is null;
+    private bool CanLaunch => HasGame && Stage is null or LaunchStage.Recording;
+
+    private CancellationTokenSource? _watching;
+    private Task _watch = Task.CompletedTask;
+
+    /// <summary>无法记录的游戏进程，不再反复尝试。</summary>
+    private int _unwatchable;
+
+    /// <summary>游戏不是从启动器打开时，也自动开始记录时长。</summary>
+    private async Task FindGameAsync()
+    {
+        if (!TrackPlayTime || Stage is not null || _isFindingGame)
+            return;
+        _isFindingGame = true;
+        try
+        {
+            var process = await Task.Run(GameSession.FindRunningGame);
+            // 查找期间用户可能点了启动
+            if (process is null || Stage is not null || process.Id == _unwatchable)
+                process?.Dispose();
+            else
+                _watch = WatchAsync(process);
+        }
+        finally
+        {
+            _isFindingGame = false;
+        }
+    }
+
+    private async Task WatchAsync(System.Diagnostics.Process process)
+    {
+        using var _ = process;
+        using var watching = _watching = new CancellationTokenSource();
+        try
+        {
+            await CreateSession(x => Stage = x).WatchAsync(process, watching.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // 用户点了启动，由 LaunchAsync 接管
+            return;
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            _unwatchable = process.Id;
+            AddWarning($"时长没有记录：{e.Message}");
+        }
+        finally
+        {
+            _watching = null;
+        }
+        // 取消的同时游戏刚好退出，也由 LaunchAsync 接管
+        if (watching.IsCancellationRequested)
+            return;
+        Stage = null;
+        await FinishAsync();
+    }
+
+    private GameSession CreateSession(Action<LaunchStage> stageChanged)
+    {
+        var session = new GameSession(_unlocker, _settings, App.PlayTime);
+        session.Warning += x =>
+        {
+            // 已在 UI 线程时必须立即显示，否则判断是否最小化时还看不到警告
+            if (_dispatcher.HasThreadAccess)
+                AddWarning(x);
+            else
+                _dispatcher.TryEnqueue(() => AddWarning(x));
+        };
+        session.StageChanged += stageChanged;
+        return session;
+    }
+
+    /// <summary>游戏退出后更新提醒和概览。</summary>
+    private async Task FinishAsync()
+    {
+        // 窗口隐藏时，SessionEnded 之后程序就会退出，所以要先更新提醒
+        await App.Note.RefreshRemindersAsync();
+        // 更新提醒期间可能又打开了游戏
+        if (Stage is null)
+            SessionEnded?.Invoke();
+        await App.Home.RefreshAsync();
+    }
 
     [RelayCommand(CanExecute = nameof(CanLaunch))]
     private async Task LaunchAsync()
     {
         ClearWarning();
         SaveNow();
-        var session = new GameSession(_unlocker, _settings, App.PlayTime);
-        session.Warning += x =>
+        // 先占住状态，等待期间不会再自动开始记录
+        Stage = LaunchStage.Starting;
+        if (_watching is { } watching)
         {
-            // 已在 UI 线程时必须立即显示，否则下面判断是否最小化时还看不到警告
-            if (_dispatcher.HasThreadAccess)
-                AddWarning(x);
-            else
-                _dispatcher.TryEnqueue(() => AddWarning(x));
-        };
+            watching.Cancel();
+            await _watch;
+        }
         var started = false;
-        session.StageChanged += x =>
+        var session = CreateSession(x =>
         {
             Stage = x;
             // 运行中补做解锁后会再次进入 Running，那时用户正在操作启动器，不能最小化
@@ -381,7 +552,7 @@ public sealed partial class MainViewModel : ObservableObject
             started = true;
             if (MinimizeAfterLaunch && !HasWarning)
                 App.Window.Minimize();
-        };
+        });
         try
         {
             await session.RunAsync(SelectedGame!);
@@ -396,9 +567,6 @@ public sealed partial class MainViewModel : ObservableObject
         {
             Stage = null;
         }
-        // 窗口隐藏时，SessionEnded 之后程序就会退出，所以要先更新提醒
-        await App.Note.RefreshRemindersAsync();
-        SessionEnded?.Invoke();
-        await App.Home.RefreshAsync();
+        await FinishAsync();
     }
 }

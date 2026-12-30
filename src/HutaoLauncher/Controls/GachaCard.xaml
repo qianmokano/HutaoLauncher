@@ -32,6 +32,13 @@
             <TextBlock Foreground="{ThemeResource Star3Brush}" Text="3★ 统计" />
             <TextBlock HorizontalAlignment="Right" Foreground="{ThemeResource Star3Brush}" Text="{x:Bind Pool.ThreeStar, Mode=OneWay}" />
         </Grid>
+        <Grid
+            Background="Transparent"
+            ToolTipService.ToolTip="小保底时抽中当期 UP 的次数。最早一个五星无法判断当时是不是大保底，不计入。触发“捕获明光”抽中的也算不歪，祈愿记录里无法区分"
+            Visibility="{x:Bind Pool.HasWinRate, Mode=OneWay}">
+            <TextBlock Text="小保底不歪" />
+            <TextBlock HorizontalAlignment="Right" Text="{x:Bind Pool.WinRate, Mode=OneWay}" />
+        </Grid>
         <Grid Margin="0,6,0,4" ColumnSpacing="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition />

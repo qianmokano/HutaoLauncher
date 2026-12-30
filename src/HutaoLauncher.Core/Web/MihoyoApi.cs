@@ -16,6 +16,9 @@ public sealed class ApiException(int code, string message) : Exception(message)
 
     /// <summary>接口返回的请求编号，申请人机验证时要带上。</summary>
     public string? TraceId { get; init; }
+
+    /// <summary>断网、超时或服务器暂时故障，过一会儿可能恢复。</summary>
+    public bool IsTransient { get; init; }
 }
 
 /// <summary>米哈游接口共用的 {retcode, message, data} 格式。</summary>
@@ -51,7 +54,7 @@ public static class MihoyoApi
         {
             using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
-                throw new ApiException(ApiException.Network, $"{host} 返回 HTTP {(int)response.StatusCode}，请稍后重试。");
+                throw new ApiException(ApiException.Network, $"{host} 返回 HTTP {(int)response.StatusCode}，请稍后重试。") { IsTransient = (int)response.StatusCode >= 500 };
             var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             var envelope = JsonSerializer.Deserialize<Envelope>(body, Options) ?? throw new JsonException();
             if (envelope.Retcode != 0)
@@ -67,11 +70,11 @@ public static class MihoyoApi
         }
         catch (HttpRequestException e)
         {
-            throw new ApiException(ApiException.Network, $"无法连接 {host}：{e.HttpRequestError}");
+            throw new ApiException(ApiException.Network, $"无法连接 {host}：{e.HttpRequestError}") { IsTransient = true };
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new ApiException(ApiException.Network, $"连接 {host} 超时。");
+            throw new ApiException(ApiException.Network, $"连接 {host} 超时。") { IsTransient = true };
         }
     }
 }
