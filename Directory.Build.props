@@ -8,7 +8,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>0.3.4</Version>
+    <Version>0.4.0</Version>
     <!-- 由 tools/build.ps1 编译出的上游 UnlockerStub -->
     <StubDll>$(MSBuildThisFileDirectory)artifacts\stub\UnlockerStub.dll</StubDll>
   </PropertyGroup>
