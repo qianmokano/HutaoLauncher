@@ -34,16 +34,24 @@ public sealed class BattleRecordStore(Database database)
             ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()), ("$json", x.Json));
     }
 
-    private static string NameOf(BattleKind kind) => kind == BattleKind.Abyss ? "abyss" : "theater";
+    private static string NameOf(BattleKind kind) => kind switch
+    {
+        BattleKind.Abyss => "abyss",
+        BattleKind.Theater => "theater",
+        BattleKind.Onslaught => "onslaught",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
 }
 
-/// <summary>查询并存档深境螺旋和幻想真境剧诗。官方只提供最近两期左右，更早的只能靠存档。</summary>
+/// <summary>查询并存档深境螺旋、幻想真境剧诗和幽境危战。官方只提供最近两期左右，更早的只能靠存档。</summary>
 public sealed class BattleRecordService(MiyousheService miyoushe, BattleRecordStore store)
 {
     private const string AbyssPath = "spiralAbyss";
     private const string TheaterPath = "role_combat";
+    private const string OnslaughtPath = "hard_challenge";
 
-    private sealed record TheaterList(List<JsonElement>? Data);
+    /// <summary>剧诗和危战一次返回最近几期。</summary>
+    private sealed record PeriodList(List<JsonElement>? Data);
 
     /// <summary>每取回一部分就保存，中途失败时已取回的仍然有效。</summary>
     /// <param name="captcha">上次查询要求的验证的结果。</param>
@@ -61,12 +69,21 @@ public sealed class BattleRecordService(MiyousheService miyoushe, BattleRecordSt
                 store.Save(role.Uid, new BattleRecord(BattleKind.Abyss, x.ScheduleId, Time(x.StartTime), Time(x.EndTime), json.GetRawText()));
         }
 
-        var list = Read<TheaterList>(await miyoushe.GetRecordAsync(role, RecordGroup.Battle, TheaterPath, "&need_detail=true", passed, ct).ConfigureAwait(false));
-        foreach (var json in list.Data ?? [])
+        var theater = Read<PeriodList>(await miyoushe.GetRecordAsync(role, RecordGroup.Battle, TheaterPath, "&need_detail=true", passed, ct).ConfigureAwait(false));
+        foreach (var json in theater.Data ?? [])
         {
             // 较早的一期可能只剩统计，不能覆盖带详情的存档
             if (Read<TheaterRecord>(json) is { HasData: true, Schedule: { } schedule } x)
                 store.Save(role.Uid, new BattleRecord(BattleKind.Theater, schedule.ScheduleId, Time(schedule.StartTime), Time(schedule.EndTime), json.GetRawText()), replace: x.HasDetailData);
+        }
+
+        var onslaught = Read<PeriodList>(await miyoushe.GetRecordAsync(role, RecordGroup.Battle, OnslaughtPath, "&need_detail=true", passed, ct).ConfigureAwait(false));
+        foreach (var json in onslaught.Data ?? [])
+        {
+            // 没有开放的一期编号是 0；没有挑战过的不保存
+            if (Read<OnslaughtRecord>(json) is { Schedule: { ScheduleId: > 0 } schedule } x && (x.Single is { HasData: true } || x.Mp is { HasData: true }))
+                store.Save(role.Uid, new BattleRecord(BattleKind.Onslaught, schedule.ScheduleId, Time(schedule.StartTime), Time(schedule.EndTime), json.GetRawText()),
+                    replace: x.Single?.Challenge is { Count: > 0 } || x.Mp?.Challenge is { Count: > 0 });
         }
         miyoushe.SetRecordSyncTime(role, DateTimeOffset.Now);
     }
