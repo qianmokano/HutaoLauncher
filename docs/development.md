@@ -14,6 +14,7 @@
 | `src/HutaoLauncher` | WinUI 3 界面 |
 | `src/HutaoLauncher.Core` | 查找游戏、启动流程、帧率解锁、联动 |
 | `src/HutaoLauncher.Core/Accounts` | 保存和切换游戏账号 |
+| `src/HutaoLauncher.Core/Events` | 从游戏内公告读取祈愿和活动时间 |
 | `src/HutaoLauncher.Core/Reminders` | 树脂和派遣提醒 |
 | `src/HutaoLauncher.Core/Update` | 启动器自身的更新 |
 | `src/HutaoLauncher.Core/PlayTime`、`Gacha`、`Miyoushe` | 时长、祈愿记录、便笺和签到 |
@@ -109,6 +110,10 @@ tools/sync-upstream.sh 7.4   # 参数是上游已适配的游戏版本
 ### HoYoLAB 接口失效时
 
 国际服的地址、版本号和活动 ID 都在 `src/HutaoLauncher.Core/Miyoushe/HoyolabClient.cs`，登录网页在 `src/HutaoLauncher/Controls/HoyolabLoginDialog.cs`。
+
+### 活动倒计时缺少内容时
+
+公告没有结构化的活动时间，`src/HutaoLauncher.Core/Events/GameEvents.cs` 从正文里查找。官方换了写法后，对照公告修改其中的正则表达式，并把新的写法加进 `EventTests`。
 
 ### 有新的常驻五星角色时
 

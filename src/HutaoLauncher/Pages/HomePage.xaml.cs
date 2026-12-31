@@ -12,11 +12,25 @@ public sealed partial class HomePage : Page
     public MainViewModel ViewModel => App.ViewModel;
     public HomeViewModel Overview => App.Home;
     public AccountViewModel Account => App.Account;
+    public EventViewModel Events => App.Events;
     public UpdateViewModel Update => App.Update;
 
-    public HomePage() => InitializeComponent();
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMinutes(1) };
 
-    protected override async void OnNavigatedTo(NavigationEventArgs e) => await Overview.RefreshAsync();
+    public HomePage()
+    {
+        InitializeComponent();
+        _timer.Tick += (_, _) => Events.Tick();
+    }
+
+    protected override async void OnNavigatedTo(NavigationEventArgs e)
+    {
+        _timer.Start();
+        await Overview.RefreshAsync();
+        await Events.RefreshAsync();
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e) => _timer.Stop();
 
     private void Warning_Close(InfoBar sender, object args) => ViewModel.ClearWarning();
 

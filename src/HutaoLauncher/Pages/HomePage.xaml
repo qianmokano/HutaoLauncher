@@ -3,8 +3,36 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:HutaoLauncher.Controls"
-    xmlns:core="using:HutaoLauncher.Core">
+    xmlns:core="using:HutaoLauncher.Core"
+    xmlns:vm="using:HutaoLauncher.ViewModels">
     <Page.Resources>
+        <DataTemplate x:Key="EventTemplate" x:DataType="vm:EventRow">
+            <Grid
+                Margin="0,8,0,0"
+                ColumnSpacing="12"
+                RowSpacing="4"
+                ToolTipService.ToolTip="{x:Bind Tip}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel>
+                    <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    <TextBlock
+                        Style="{StaticResource TileLabelStyle}"
+                        Text="{x:Bind Detail}"
+                        TextTrimming="CharacterEllipsis"
+                        TextWrapping="NoWrap"
+                        Visibility="{x:Bind HasDetail}" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource TileLabelStyle}" Text="{x:Bind Remaining}" />
+                <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" AutomationProperties.Name="{x:Bind Name}" Value="{x:Bind Percent}" />
+            </Grid>
+        </DataTemplate>
         <Style x:Key="GlanceStyle" BasedOn="{StaticResource DefaultButtonStyle}" TargetType="Button">
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="VerticalAlignment" Value="Stretch" />
@@ -334,6 +362,23 @@
                                 Unit="{x:Bind Overview.Wish.Unit, Mode=OneWay}"
                                 Value="{x:Bind Overview.Wish.Value, Mode=OneWay}" />
                         </Button>
+                    </Grid>
+
+                    <Grid ColumnSpacing="12" Visibility="{x:Bind Events.HasAny, Mode=OneWay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Top" Padding="16,14" Style="{StaticResource TileStyle}">
+                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="祈愿" />
+                            <ItemsControl ItemTemplate="{StaticResource EventTemplate}" ItemsSource="{x:Bind Events.Wishes, Mode=OneWay}" />
+                            <TextBlock Margin="0,8,0,0" Style="{StaticResource TileLabelStyle}" Text="目前没有限时祈愿" Visibility="{x:Bind Not(Events.HasWishes), Mode=OneWay}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Top" Padding="16,14" Style="{StaticResource TileStyle}">
+                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="活动" />
+                            <ItemsControl ItemTemplate="{StaticResource EventTemplate}" ItemsSource="{x:Bind Events.Events, Mode=OneWay}" />
+                            <TextBlock Margin="0,8,0,0" Style="{StaticResource TileLabelStyle}" Text="目前没有限时活动" Visibility="{x:Bind Not(Events.HasEvents), Mode=OneWay}" />
+                        </StackPanel>
                     </Grid>
                 </StackPanel>
             </Grid>

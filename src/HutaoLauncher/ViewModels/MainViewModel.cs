@@ -54,6 +54,7 @@ public sealed partial class MainViewModel : ObservableObject
         QueueSave();
         // 构造时还没有创建，由 App 负责第一次读取
         App.Account?.Refresh(value);
+        _ = App.Events?.RefreshAsync();
     }
 
     /// <summary>切换客户端后会变化的属性。</summary>
@@ -275,6 +276,16 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     // ---- 界面 ----
+    public bool ShowEvents
+    {
+        get => _settings.ShowEvents;
+        set
+        {
+            if (SetProperty(_settings.ShowEvents, value, _settings, (s, v) => s.ShowEvents = v))
+                QueueSave();
+        }
+    }
+
     public bool SidebarCollapsed
     {
         get => _settings.SidebarCollapsed;

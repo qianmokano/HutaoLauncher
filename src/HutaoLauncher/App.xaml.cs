@@ -1,4 +1,5 @@
 using HutaoLauncher.Core.Accounts;
+using HutaoLauncher.Core.Events;
 using HutaoLauncher.Core.Gacha;
 using HutaoLauncher.Core.Miyoushe;
 using HutaoLauncher.Core.PlayTime;
@@ -23,6 +24,7 @@ public partial class App : Application
     public static HttpClient Http { get; } = MihoyoApi.CreateClient();
     public static HomeViewModel Home { get; private set; } = null!;
     public static AccountViewModel Account { get; private set; } = null!;
+    public static EventViewModel Events { get; private set; } = null!;
     public static GachaViewModel Gacha { get; private set; } = null!;
     public static NoteViewModel Note { get; private set; } = null!;
     public static RecordViewModel Record { get; private set; } = null!;
@@ -61,6 +63,7 @@ public partial class App : Application
         Record = new RecordViewModel(miyoushe, records, new BattleRecordService(miyoushe, records), icons);
         Note = new NoteViewModel(miyoushe, new ToastScheduler("HutaoLauncher", Path.Combine(AppContext.BaseDirectory, "Assets", "Toast.png")));
         Home = new HomeViewModel(PlayTime, gacha, miyoushe);
+        Events = new EventViewModel(new GameEventClient(Http, GameEventClient.DefaultCacheFile), miyoushe);
         Window = new MainWindow();
         Window.Activate();
 
