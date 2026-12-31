@@ -53,6 +53,9 @@
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="{x:Bind ViewModel.BetterGiText, Mode=OneWay}" Header="BetterGI 位置">
                     <Button Click="BrowseBetterGi_Click" Content="浏览" />
                 </controls:SettingsCard>
+                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="{x:Bind ViewModel.ShortcutText, Mode=OneWay}" Header="桌面快捷方式">
+                    <Button Click="CreateShortcut_Click" Content="创建" IsEnabled="{x:Bind ViewModel.HasGame, Mode=OneWay}" />
+                </controls:SettingsCard>
 
                 <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="启动页" />
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="从官方的游戏内公告读取，不需要登录，也不发送账号信息" Header="显示祈愿和活动倒计时">

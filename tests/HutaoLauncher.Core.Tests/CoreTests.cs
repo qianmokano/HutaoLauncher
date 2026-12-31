@@ -118,6 +118,29 @@ public sealed class CoreTests : IDisposable
     }
 
     [Fact]
+    public void Shortcut_starts_launcher_with_client()
+    {
+        var exe = Path.Combine(_dir, "HutaoLauncher.exe");
+        File.WriteAllText(exe, "");
+        var game = new GameInstall(Path.Combine(_dir, "YuanShen.exe"), GameRegion.Bilibili, null);
+        var file = LaunchShortcut.Create(_dir, game, exe);
+        Assert.Equal("原神（B 服）.lnk", Path.GetFileName(file));
+        // 快捷方式里的字符串是 UTF-16
+        Assert.Contains("--launch hk4e_bilibili", System.Text.Encoding.Unicode.GetString(File.ReadAllBytes(file)) + System.Text.Encoding.Unicode.GetString(File.ReadAllBytes(file)[1..]));
+        LaunchShortcut.Create(_dir, game, exe);
+        Assert.Throws<IOException>(() => LaunchShortcut.Create(Path.Combine(_dir, "missing"), game, exe));
+    }
+
+    [Fact]
+    public void Shortcut_arguments_are_validated()
+    {
+        Assert.Equal("hk4e_global", LaunchShortcut.Parse(["--launch", "hk4e_global"]));
+        Assert.Null(LaunchShortcut.Parse(["--launch", "other"]));
+        Assert.Null(LaunchShortcut.Parse(["--launch"]));
+        Assert.Null(LaunchShortcut.Parse([]));
+    }
+
+    [Fact]
     public void Failed_backup_keeps_original_settings()
     {
         var path = Path.Combine(_dir, "settings.json");
