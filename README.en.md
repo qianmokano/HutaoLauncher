@@ -28,7 +28,7 @@ A Genshin Impact launcher for PC, supporting the China, Bilibili and global serv
 - **FPS unlock**: removes the 60 FPS cap, adjustable while the game is running.
 - **BetterGI integration**: starts BetterGI with the game and begins recognition automatically.
 - **Play time**: records and summarizes your play time, and can import history from Starward.
-- **Wish history**: syncs your wishes and tracks pity, rate-up results and your 50/50 win rate. Imports [UIGF](https://uigf.org) v2 to v4 and exports v4.
+- **Wish history**: syncs your wishes (without opening the game, if you play on the China server and are signed in to Miyoushe) and tracks pity, rate-up results and your 50/50 win rate. Imports [UIGF](https://uigf.org) v2 to v4 and exports v4.
 - **Real-time notes and daily check-in** (China server only): sign in by scanning a QR code with the Miyoushe app, view your real-time notes, and check in manually or automatically.
 - **Reminders**: sends a Windows notification when your resin reaches a chosen amount, all expeditions finish, your Realm Currency is full, or the Parametric Transformer is ready. The launcher doesn't need to stay in the background.
 - **Updates**: when a new version is found, one click downloads, verifies and installs it, then restarts the launcher. If the new version fails to start, the old one is restored automatically.
@@ -73,6 +73,11 @@ The launcher runs as administrator. If ordinary programs can modify it, or the p
 - With automatic check-in on, the launcher checks every 10 minutes while it is running. Characters that already have a result for the day don't trigger further requests. It retries after connection problems, timeouts and server errors, but stops for the day if it hits something like human verification.
 - Real-time notes and check-in use unofficial APIs and may trigger account risk controls. If human verification comes up, you can complete it yourself in the launcher, which requires the WebView2 runtime included with Windows. The launcher never solves or bypasses verification automatically.
 
+### Wish history
+
+- Once a China server character is signed in to Miyoushe on the "便笺" (notes) page, "更新记录" (update records) syncs directly from the official API without opening the game. For other accounts, open the wish history in the game first.
+- "每天自动更新" (update daily) in the "更多" (more) menu updates signed-in characters once a day while the launcher is running. It is off by default. This uses an unofficial API. If it stops working, choose "从游戏缓存更新" (update from game cache) instead.
+
 ### Reminders
 
 - With any reminder on, the launcher fetches your real-time notes each time the game exits and reschedules notifications from the latest data. If you have played on another device, opening the "便笺" (notes) page also updates them.
@@ -98,7 +103,7 @@ Settings and data are stored on your PC in `%LocalAppData%\HutaoLauncher`:
 
 The launcher goes online for the following:
 
-- **Wish history**: synced from miHoYo's official API. Character and weapon icons are also downloaded from miHoYo.
+- **Wish history**: synced from miHoYo's official API. If you are signed in to Miyoushe, your credentials are used to request access. Character and weapon icons are also downloaded from miHoYo.
 - **Real-time notes and check-in**: Miyoushe credentials are encrypted with Windows DPAPI, so only the current Windows user can decrypt them, and they are only sent to miHoYo domains. Signing out on the "便笺" (notes) page deletes them.
 - **Device registration**: the first time you fetch notes or check in, the launcher registers the device with miHoYo to get an identifier, because requests for notes are rejected without one. It submits a randomly generated device ID, your time zone, your language and the number of processor threads.
 - **Human verification**: the verification component is loaded from GeeTest (geetest.com), the provider Miyoushe uses. The page contains no login credentials.

@@ -178,6 +178,20 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    // ---- 祈愿记录 ----
+    public bool AutoSyncGacha
+    {
+        get => _settings.AutoSyncGacha;
+        set
+        {
+            if (!SetProperty(_settings.AutoSyncGacha, value, _settings, (s, v) => s.AutoSyncGacha = v))
+                return;
+            QueueSave();
+            // 打开后不用等到下一次检查
+            _ = AutoSyncGachaAsync();
+        }
+    }
+
     // ---- 提醒 ----
     public bool RemindResin
     {
@@ -246,7 +260,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     private DispatcherQueueTimer? _autoSignTimer;
     private DispatcherQueueTimer? _findGameTimer;
+    private DispatcherQueueTimer? _autoSyncTimer;
     private bool _isAutoSigning;
+    private bool _isAutoSyncing;
     private bool _isFindingGame;
 
     /// <summary>自动签到正在等待重试的提示。重试期间只提示一次，成功后撤下。</summary>
@@ -257,6 +273,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         // 定时检查才能在过了零点或网络恢复后签到；今天已处理过的角色不会再联网
         _autoSignTimer ??= Repeat(AutoSignInterval, AutoSignAsync);
+        _autoSyncTimer ??= Repeat(AutoSignInterval, AutoSyncGachaAsync);
         _findGameTimer ??= Repeat(FindGameInterval, FindGameAsync);
     }
 
@@ -289,6 +306,27 @@ public sealed partial class MainViewModel : ObservableObject
         finally
         {
             _isAutoSigning = false;
+        }
+    }
+
+    private async Task AutoSyncGachaAsync()
+    {
+        if (!AutoSyncGacha || _isAutoSyncing)
+            return;
+        _isAutoSyncing = true;
+        try
+        {
+            if (await App.Gacha.AutoSyncAsync() is { } problem)
+                AddWarning(problem);
+        }
+        catch (System.Data.Common.DbException e)
+        {
+            // 下次还会再试，不反复打扰
+            App.Log(e);
+        }
+        finally
+        {
+            _isAutoSyncing = false;
         }
     }
 

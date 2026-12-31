@@ -38,6 +38,10 @@ public sealed class GachaUrl
         return FromCache(memory.GetBuffer().AsSpan(0, (int)memory.Length), global);
     }
 
+    /// <summary>用米游社换来的 authkey 查询，只有国服支持。</summary>
+    internal static GachaUrl FromAuthKey(string authKey)
+        => new($"{ChinaApi}?authkey_ver=1&sign_type=2&auth_appid=webview_gacha&game_biz=hk4e_cn&authkey={Uri.EscapeDataString(authKey)}");
+
     internal static GachaUrl? FromCache(ReadOnlySpan<byte> data, bool global)
     {
         var page = Encoding.ASCII.GetBytes(global ? GlobalPage : ChinaPage);

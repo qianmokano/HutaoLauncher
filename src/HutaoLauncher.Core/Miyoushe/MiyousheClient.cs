@@ -42,6 +42,8 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
 
     private sealed record VerifyData(string Challenge);
 
+    private sealed record AuthKeyData(string? Authkey);
+
     // ---- 设备 ----
     private sealed record FingerprintData(int Code, string? DeviceFp);
 
@@ -152,6 +154,27 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
         {
             throw new ApiException(e.Code, $"实时便笺没有开启，请在米游社 App 的“我的角色”中开启。（{e.Code}）");
         }
+    }
+
+    // ---- 祈愿记录 ----
+    /// <summary>用 SToken 换取查询祈愿记录的 authkey，和游戏里打开祈愿历史时用的一样。不能写入日志或显示。</summary>
+    public async Task<string> CreateAuthKeyAsync(Credentials x, GameRole role, CancellationToken ct = default)
+    {
+        var body = new JsonObject
+        {
+            ["auth_appid"] = "webview_gacha",
+            ["game_biz"] = P.GameBiz,
+            ["game_uid"] = role.Uid,
+            ["region"] = role.Region,
+        }.ToJsonString();
+        var request = new HttpRequestMessage(HttpMethod.Post, "https://api-takumi.mihoyo.com/binding/api/genAuthKey") { Content = Json(body) };
+        // 这个接口只认 SToken，不带其他凭据
+        Add(request, ("User-Agent", P.UserAgent), ("Cookie", $"mid={x.Mid};stoken={x.SToken}"), ("Referer", "https://webstatic.mihoyo.com/"),
+            ("DS", P.SignV1(P.SaltLK2)), ("x-rpc-app_version", P.AppVersion), ("x-rpc-client_type", "5"), ("X-Requested-With", "com.mihoyo.hyperion"));
+        AddDevice(request);
+        var data = await SendAsync<AuthKeyData>(request, ct).ConfigureAwait(false);
+        return !string.IsNullOrEmpty(data.Authkey) ? data.Authkey
+            : throw new ApiException(ApiException.Network, "米游社没有返回祈愿记录的查询凭据，接口可能已经变化。");
     }
 
     // ---- 人机验证 ----

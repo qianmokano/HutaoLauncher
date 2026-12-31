@@ -37,6 +37,13 @@ public sealed class AccountStore(Database database)
 
     private static string AutoSignKey(string uid) => $"auto_sign:{uid}";
 
+    /// <summary>这个角色上次自动同步祈愿记录有结果的日期（北京时间）。</summary>
+    internal string? GetGachaSyncDate(string uid) => GetValue(GachaSyncKey(uid));
+
+    internal void SetGachaSyncDate(string uid, string date) => SetValue(GachaSyncKey(uid), date);
+
+    private static string GachaSyncKey(string uid) => $"gacha_sync:{uid}";
+
     /// <summary>上次查询到的便笺；没有或格式已变化时返回 null。</summary>
     public DailyNote? LoadNote(string uid)
     {
@@ -104,7 +111,7 @@ public sealed class AccountStore(Database database)
         // 覆盖被删除的内容，避免凭据留在文件里
         connection.Execute("PRAGMA secure_delete = ON");
         using var transaction = connection.BeginTransaction();
-        foreach (var prefix in new[] { NoteKey(""), AutoSignKey("") })
+        foreach (var prefix in new[] { NoteKey(""), AutoSignKey(""), GachaSyncKey("") })
             connection.Execute("DELETE FROM kv WHERE key IN (SELECT $prefix || uid FROM game_role WHERE aid = $aid)", ("$prefix", prefix), ("$aid", aid));
         connection.Execute("DELETE FROM game_role WHERE aid = $aid", ("$aid", aid));
         connection.Execute("DELETE FROM account WHERE aid = $aid", ("$aid", aid));

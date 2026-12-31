@@ -21,6 +21,8 @@ public sealed partial class GachaPage : Page
 
     private async void FullSync_Click(object sender, RoutedEventArgs e) => await ViewModel.SyncAsync(full: true);
 
+    private async void CacheSync_Click(object sender, RoutedEventArgs e) => await ViewModel.SyncFromCacheAsync(full: false);
+
     private async void Uigf_Click(object sender, RoutedEventArgs e)
         => await Windows.System.Launcher.LaunchUriAsync(new Uri("https://uigf.org"));
 

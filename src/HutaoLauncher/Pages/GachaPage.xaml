@@ -49,6 +49,12 @@
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedRight">
                                 <MenuFlyoutItem Click="FullSync_Click" Text="全部更新" ToolTipService.ToolTip="重新读取官方能查到的全部记录，用于补上遗漏" />
+                                <MenuFlyoutItem Click="CacheSync_Click" Text="从游戏缓存更新" ToolTipService.ToolTip="使用游戏内最近一次打开祈愿历史时的账号" />
+                                <ToggleMenuFlyoutItem
+                                    IsChecked="{x:Bind ViewModel.AutoSync, Mode=TwoWay}"
+                                    IsEnabled="{x:Bind ViewModel.HasRoles, Mode=OneWay}"
+                                    Text="每天自动更新"
+                                    ToolTipService.ToolTip="启动器打开时，每天为已登录米游社的角色更新一次" />
                                 <MenuFlyoutSeparator />
                                 <MenuFlyoutItem Click="Import_Click" Text="导入 UIGF 文件" />
                                 <MenuFlyoutItem Click="Export_Click" IsEnabled="{x:Bind ViewModel.HasUid, Mode=OneWay}" Text="导出 UIGF v4 文件" />
@@ -57,7 +63,7 @@
                         </Button.Flyout>
                     </Button>
                 </Grid>
-                <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.SourceText}" />
+                <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.SourceText, Mode=OneWay}" />
                 <InfoBar
                     CloseButtonClick="Message_Close"
                     IsOpen="{x:Bind ViewModel.HasMessage, Mode=OneWay}"
