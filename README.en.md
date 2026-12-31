@@ -34,6 +34,7 @@ A Genshin Impact launcher for PC, supporting the China, Bilibili and global serv
 - **Wish history**: syncs your wishes (without opening the game, if you play on the China server and are signed in to Miyoushe) and tracks pity, rate-up results and your 50/50 win rate. Imports [UIGF](https://uigf.org) v2 to v4 and exports v4.
 - **Real-time notes and daily check-in**: sign in by scanning a QR code with the Miyoushe app (China server) or through the built-in HoYoLAB page (global servers), view your real-time notes, and check in manually or automatically.
 - **Battle records**: view your Spiral Abyss and Imaginarium Theater results and teams. Each period is saved on your PC, so you can still view it after it is gone from the official API.
+- **Characters**: view the level, constellation, talents, weapon, artifacts and stats of the characters you own.
 - **Screenshots**: browse in-game screenshots, copy them or open them in their folder.
 - **Reminders**: sends a Windows notification when your resin reaches a chosen amount, all expeditions finish, your Realm Currency is full, or the Parametric Transformer is ready. The launcher doesn't need to stay in the background.
 - **Updates**: when a new version is found, one click downloads, verifies and installs it, then restarts the launcher. If the new version fails to start, the old one is restored automatically.
@@ -108,6 +109,12 @@ A saved login stops working after you sign out in the game or change your passwo
 - Records are only fetched when you open the page or refresh manually, automatically at most once an hour per character, and never in the background.
 - Saved records are kept after you sign out.
 
+### Characters
+
+- After signing in, open the "角色" (characters) page. Characters are only fetched when you open the page or refresh manually, automatically at most once an hour per account, and never in the background.
+- Only the latest result is kept, and it is deleted when you sign out.
+- Talent levels are the ones shown by the official app and may include bonuses from constellations.
+
 ### Reminders
 
 - With any reminder on, the launcher fetches your real-time notes each time the game exits and reschedules notifications from the latest data. If you have played on another device, opening the "便笺" (notes) page also updates them.
@@ -125,18 +132,18 @@ Settings and data are stored on your PC in `%LocalAppData%\HutaoLauncher`:
 | File | Contents |
 |---|---|
 | `settings.json` | Settings |
-| `data.db` | Play time, wish history, battle records, Miyoushe and HoYoLAB accounts, saved game accounts and the last fetched real-time notes (SQLite) |
+| `data.db` | Play time, wish history, battle records, Miyoushe and HoYoLAB accounts, saved game accounts and the last fetched real-time notes and characters (SQLite) |
 | `events.json` | Cached wish and event times. Safe to delete at any time |
-| `icons` | Character and weapon icons, downloaded from official miHoYo servers and cached. Safe to delete at any time |
+| `icons` | Character, weapon and artifact icons, downloaded from official miHoYo servers and cached. Safe to delete at any time |
 | `data.db.bak` | Temporary backup made during a launcher update, deleted the next time the launcher opens after updating |
 | `webview` | Browser data from the human verification and HoYoLAB sign-in pages, without login cookies. Safe to delete at any time |
 | `error.log` | Program errors, without login credentials |
 
 The launcher goes online for the following:
 
-- **Wish history**: synced from miHoYo's official API. If you are signed in to Miyoushe, your credentials are used to request access. Character and weapon icons are also downloaded from miHoYo.
-- **Real-time notes, check-in and battle records**: Miyoushe and HoYoLAB credentials are encrypted with Windows DPAPI, so only the current Windows user can decrypt them. Miyoushe credentials are only sent to miHoYo domains, and HoYoLAB credentials only to `hoyolab.com`. Signing out on the "便笺" (notes) page deletes them.
-- **Device registration**: on the China server, the first time you fetch notes or battle records, or check in, the launcher registers the device with miHoYo to get an identifier, because requests for notes are rejected without one. It submits a randomly generated device ID, your time zone, your language and the number of processor threads.
+- **Wish history**: synced from miHoYo's official API. If you are signed in to Miyoushe, your credentials are used to request access. Character, weapon and artifact icons are also downloaded from miHoYo.
+- **Real-time notes, check-in, battle records and characters**: Miyoushe and HoYoLAB credentials are encrypted with Windows DPAPI, so only the current Windows user can decrypt them. Miyoushe credentials are only sent to miHoYo domains, and HoYoLAB credentials only to `hoyolab.com`. Signing out on the "便笺" (notes) page deletes them.
+- **Device registration**: on the China server, the first time you fetch notes, battle records or characters, or check in, the launcher registers the device with miHoYo to get an identifier, because requests for notes are rejected without one. It submits a randomly generated device ID, your time zone, your language and the number of processor threads.
 - **Human verification**: the verification component is loaded from GeeTest (geetest.com), the provider Miyoushe uses. The page contains no login credentials.
 - **Wish and event countdowns**: read from the official in-game announcements when you open the home page, at most once every 4 hours. No account information is sent, and it can be turned off in settings.
 - **GitHub**: used to check for and download updates. Automatic checks run at most once a day, send no account or device information, and can be turned off in settings.

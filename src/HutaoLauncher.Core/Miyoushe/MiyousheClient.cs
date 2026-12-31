@@ -154,11 +154,12 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
 
     /// <summary>查询战绩，返回原始内容。</summary>
     /// <param name="query">角色以外的参数，以 &amp; 开头。</param>
-    public async Task<JsonElement> GetRecordAsync(Credentials x, GameRole role, string path, string query, string? challenge = null, CancellationToken ct = default)
+    /// <param name="body">不为 null 时用 POST 提交，内容是角色以外的参数。</param>
+    public async Task<JsonElement> GetRecordAsync(Credentials x, GameRole role, string path, string query, string? challenge = null, CancellationToken ct = default, JsonObject? body = null)
     {
         try
         {
-            return await SendAsync<JsonElement>(RecordRequest(x, role, path, query, challenge), ct).ConfigureAwait(false);
+            return await SendAsync<JsonElement>(body is null ? RecordRequest(x, role, path, query, challenge) : RecordPostRequest(x, role, path, body, challenge), ct).ConfigureAwait(false);
         }
         catch (ApiException e) when (NeedsCaptcha(e))
         {
@@ -184,6 +185,27 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
         if (challenge is not null)
             Add(request, ("x-rpc-challenge", challenge));
         return request;
+    }
+
+    private HttpRequestMessage RecordPostRequest(Credentials x, GameRole role, string path, JsonObject extra, string? challenge)
+    {
+        var body = RecordBody(role, extra);
+        var request = new HttpRequestMessage(HttpMethod.Post, Record + path) { Content = Json(body) };
+        Add(request, ("User-Agent", P.UserAgent), ("Cookie", x.Cookie), ("Referer", "https://webstatic.mihoyo.com/"));
+        AddDevice(request);
+        AddWebHeaders(request, "5", P.SaltX4, "", body);
+        if (challenge is not null)
+            Add(request, ("x-rpc-challenge", challenge));
+        return request;
+    }
+
+    /// <summary>换新凭据后会用同样的参数再请求一次，所以不修改 <paramref name="extra"/>。</summary>
+    internal static string RecordBody(GameRole role, JsonObject extra)
+    {
+        var body = (JsonObject)extra.DeepClone();
+        body["role_id"] = role.Uid;
+        body["server"] = role.Region;
+        return body.ToJsonString();
     }
 
     // ---- 祈愿记录 ----

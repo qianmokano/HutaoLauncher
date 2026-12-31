@@ -49,19 +49,19 @@ public sealed class BattleRecordService(MiyousheService miyoushe, BattleRecordSt
     /// <param name="captcha">上次查询要求的验证的结果。</param>
     public async Task SyncAsync(GameRole role, CaptchaResult? captcha = null, CancellationToken ct = default)
     {
-        (string Path, string Challenge)? passed = captcha is null ? null : await miyoushe.VerifyRecordCaptchaAsync(role, captcha, ct).ConfigureAwait(false);
+        (string Path, string Challenge)? passed = captcha is null ? null : await miyoushe.VerifyRecordCaptchaAsync(role, RecordGroup.Battle, captcha, ct).ConfigureAwait(false);
 
         // 1 是本期，2 是上期
         foreach (var schedule in new[] { 1, 2 })
         {
-            var json = await miyoushe.GetRecordAsync(role, AbyssPath, $"&schedule_type={schedule}", passed, ct).ConfigureAwait(false);
+            var json = await miyoushe.GetRecordAsync(role, RecordGroup.Battle, AbyssPath, $"&schedule_type={schedule}", passed, ct).ConfigureAwait(false);
             var x = Read<AbyssRecord>(json);
             // 还没有挑战时返回空内容，不能覆盖存档
             if (x.HasData)
                 store.Save(role.Uid, new BattleRecord(BattleKind.Abyss, x.ScheduleId, Time(x.StartTime), Time(x.EndTime), json.GetRawText()));
         }
 
-        var list = Read<TheaterList>(await miyoushe.GetRecordAsync(role, TheaterPath, "&need_detail=true", passed, ct).ConfigureAwait(false));
+        var list = Read<TheaterList>(await miyoushe.GetRecordAsync(role, RecordGroup.Battle, TheaterPath, "&need_detail=true", passed, ct).ConfigureAwait(false));
         foreach (var json in list.Data ?? [])
         {
             // 较早的一期可能只剩统计，不能覆盖带详情的存档

@@ -93,7 +93,7 @@ public sealed class BattleRecordTests : IDisposable
         Assert.Null(_miyoushe.GetRecordSyncTime(Role));
 
         _routes["spiralAbyss"] = x => x.Headers.Contains("x-rpc-challenge") ? FakeHttp.Error(1034) : abyss(x);
-        Assert.Equal(new Captcha("g", "c"), await _miyoushe.CreateRecordCaptchaAsync(Role));
+        Assert.Equal(new Captcha("g", "c"), await _miyoushe.CreateRecordCaptchaAsync(Role, RecordGroup.Battle));
         await service.SyncAsync(Role, new CaptchaResult("c", "v", "s"));
         Assert.Single(_store.Load(Role.Uid, BattleKind.Theater));
         Assert.All(_http.Requests.Where(x => x.Request.RequestUri!.AbsolutePath.EndsWith("Verification")),

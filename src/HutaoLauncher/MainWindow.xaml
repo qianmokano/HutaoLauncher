@@ -57,6 +57,11 @@
                         <FontIcon Glyph="&#xE7C1;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="角色" Tag="Character" ToolTipService.ToolTip="角色">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE716;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="截图" Tag="Screenshot" ToolTipService.ToolTip="截图">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE91B;" />

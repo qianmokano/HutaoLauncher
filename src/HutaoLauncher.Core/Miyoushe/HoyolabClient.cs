@@ -61,11 +61,16 @@ public sealed class HoyolabClient(HttpClient http)
 
     /// <summary>查询战绩，返回原始内容。</summary>
     /// <param name="query">角色以外的参数，以 &amp; 开头。</param>
-    public async Task<JsonElement> GetRecordAsync(Credentials x, GameRole role, string path, string query, CancellationToken ct = default)
+    /// <param name="body">不为 null 时用 POST 提交，内容是角色以外的参数。</param>
+    public async Task<JsonElement> GetRecordAsync(Credentials x, GameRole role, string path, string query, CancellationToken ct = default, JsonObject? body = null)
     {
         try
         {
-            return await SendAsync<JsonElement>(Get($"{Record}{path}?server={role.Region}&role_id={role.Uid}{query}", x), ct).ConfigureAwait(false);
+            if (body is null)
+                return await SendAsync<JsonElement>(Get($"{Record}{path}?server={role.Region}&role_id={role.Uid}{query}", x), ct).ConfigureAwait(false);
+            var request = Request(HttpMethod.Post, Record + path, x);
+            request.Content = new StringContent(MiyousheClient.RecordBody(role, body), Encoding.UTF8, "application/json");
+            return await SendAsync<JsonElement>(request, ct).ConfigureAwait(false);
         }
         catch (ApiException e) when (MiyousheClient.NeedsCaptcha(e))
         {
