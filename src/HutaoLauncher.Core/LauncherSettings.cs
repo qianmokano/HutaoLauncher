@@ -40,6 +40,8 @@ public sealed class LauncherSettings
     public bool RemindExpedition { get; set; }
     public bool RemindHomeCoin { get; set; }
     public bool RemindTransformer { get; set; }
+    /// <summary>在启动页显示祈愿和活动倒计时，需要联网读取公告。</summary>
+    public bool ShowEvents { get; set; } = true;
     public bool MinimizeAfterLaunch { get; set; } = true;
     public bool SidebarCollapsed { get; set; }
     public bool AutoCheckUpdate { get; set; } = true;

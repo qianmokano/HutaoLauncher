@@ -25,6 +25,7 @@ A Genshin Impact launcher for PC, supporting the China, Bilibili and global serv
 ## Features
 
 - **Game launch**: finds the game through the registry entries of the official HoYoPlay launcher, or lets you pick it manually. You can set the window mode and the game window size. Launch settings are kept separately for each client.
+- **Countdowns**: the home page shows the time left for current wishes and limited-time events. Can be turned off.
 - **Account switching**: saves the login of several game accounts and switches between them on the home page (not available for the Bilibili server).
 - **FPS unlock**: removes the 60 FPS cap, adjustable while the game is running.
 - **BetterGI integration**: starts BetterGI with the game and begins recognition automatically.
@@ -35,7 +36,7 @@ A Genshin Impact launcher for PC, supporting the China, Bilibili and global serv
 - **Reminders**: sends a Windows notification when your resin reaches a chosen amount, all expeditions finish, your Realm Currency is full, or the Parametric Transformer is ready. The launcher doesn't need to stay in the background.
 - **Updates**: when a new version is found, one click downloads, verifies and installs it, then restarts the launcher. If the new version fails to start, the old one is restored automatically.
 
-The home page shows today's play time, your resin and your current pity. It only reads local data and doesn't go online.
+The home page shows today's play time, your resin and your current pity. It only reads local data and doesn't go online. The countdowns come from official announcements and don't need a login.
 
 ## Installation
 
@@ -114,6 +115,7 @@ Settings and data are stored on your PC in `%LocalAppData%\HutaoLauncher`:
 |---|---|
 | `settings.json` | Settings |
 | `data.db` | Play time, wish history, battle records, Miyoushe and HoYoLAB accounts, saved game accounts and the last fetched real-time notes (SQLite) |
+| `events.json` | Cached wish and event times. Safe to delete at any time |
 | `icons` | Character and weapon icons, downloaded from official miHoYo servers and cached. Safe to delete at any time |
 | `data.db.bak` | Temporary backup made during a launcher update, deleted the next time the launcher opens after updating |
 | `webview` | Browser data from the human verification and HoYoLAB sign-in pages, without login cookies. Safe to delete at any time |
@@ -125,6 +127,7 @@ The launcher goes online for the following:
 - **Real-time notes, check-in and battle records**: Miyoushe and HoYoLAB credentials are encrypted with Windows DPAPI, so only the current Windows user can decrypt them. Miyoushe credentials are only sent to miHoYo domains, and HoYoLAB credentials only to `hoyolab.com`. Signing out on the "便笺" (notes) page deletes them.
 - **Device registration**: on the China server, the first time you fetch notes or battle records, or check in, the launcher registers the device with miHoYo to get an identifier, because requests for notes are rejected without one. It submits a randomly generated device ID, your time zone, your language and the number of processor threads.
 - **Human verification**: the verification component is loaded from GeeTest (geetest.com), the provider Miyoushe uses. The page contains no login credentials.
+- **Wish and event countdowns**: read from the official in-game announcements when you open the home page, at most once every 4 hours. No account information is sent, and it can be turned off in settings.
 - **GitHub**: used to check for and download updates. Automatic checks run at most once a day, send no account or device information, and can be turned off in settings.
 
 Saved game logins are also encrypted with DPAPI. They are only read and written on your PC and are never sent anywhere. Deleting one from the account menu removes it.
