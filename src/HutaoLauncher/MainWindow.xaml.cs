@@ -167,6 +167,7 @@ public sealed partial class MainWindow : Window
             "PlayTime" => typeof(PlayTimePage),
             "Gacha" => typeof(GachaPage),
             "Note" => typeof(NotePage),
+            "Record" => typeof(RecordPage),
             _ => typeof(HomePage),
         };
         ContentFrame.Navigate(page, null, args.RecommendedNavigationTransitionInfo);

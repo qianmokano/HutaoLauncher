@@ -17,7 +17,8 @@ public sealed class GachaIcons(HttpClient http, GachaStore store, GachaClient cl
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HutaoLauncher", "icons");
 
     /// <summary>返回本地图片路径；没有头像或下载失败时返回 null，本次运行不再重试。</summary>
-    public async Task<string?> GetAsync(string itemId, CancellationToken ct = default)
+    /// <param name="fallback">对照表里没有这个物品时使用的地址，同样只接受官方域名。</param>
+    public async Task<string?> GetAsync(string itemId, string? fallback = null, CancellationToken ct = default)
     {
         // ID 用作文件名，只接受数字
         if (itemId.Length is 0 or > 12 || !itemId.All(char.IsAsciiDigit) || _failed.ContainsKey(itemId))
@@ -27,7 +28,8 @@ public sealed class GachaIcons(HttpClient http, GachaStore store, GachaClient cl
             return file;
         try
         {
-            if (!Uri.TryCreate(await FindUrlAsync(itemId, ct).ConfigureAwait(false), UriKind.Absolute, out var uri) || !IsOfficial(uri))
+            var url = await FindUrlAsync(itemId, fallback is null, ct).ConfigureAwait(false);
+            if (!Uri.TryCreate(url.Length > 0 ? url : fallback, UriKind.Absolute, out var uri) || !IsOfficial(uri))
                 return Fail();
             using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > MaxBytes)
@@ -56,14 +58,27 @@ public sealed class GachaIcons(HttpClient http, GachaStore store, GachaClient cl
         }
     }
 
+    /// <summary>物品名称；对照表里没有或查询失败时返回 null。</summary>
+    public async Task<string?> GetNameAsync(string itemId, CancellationToken ct = default)
+    {
+        try
+        {
+            await FindUrlAsync(itemId, required: true, ct).ConfigureAwait(false);
+        }
+        catch (ApiException)
+        {
+        }
+        return _metadata?.NameOf(itemId);
+    }
+
     /// <summary>本地对照表没有头像地址时更新一次，每次运行最多一次。</summary>
-    private async Task<string> FindUrlAsync(string itemId, CancellationToken ct)
+    private async Task<string> FindUrlAsync(string itemId, bool required, CancellationToken ct)
     {
         await _lock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             _metadata ??= store.LoadMetadata();
-            if (_metadata.IconOf(itemId).Length == 0 && !_updated)
+            if (_metadata.IconOf(itemId).Length == 0 && required && !_updated)
             {
                 _updated = true;
                 _metadata = await client.UpdateMetadataAsync(ct).ConfigureAwait(false);
@@ -77,7 +92,8 @@ public sealed class GachaIcons(HttpClient http, GachaStore store, GachaClient cl
     }
 
     private static bool IsOfficial(Uri uri)
-        => uri.Scheme == Uri.UriSchemeHttps && uri.Host.EndsWith(".mihoyo.com", StringComparison.OrdinalIgnoreCase);
+        => uri.Scheme == Uri.UriSchemeHttps
+            && (uri.Host.EndsWith(".mihoyo.com", StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith(".hoyoverse.com", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>PNG、JPEG 或 WebP。</summary>
     private static bool IsImage(ReadOnlySpan<byte> x)

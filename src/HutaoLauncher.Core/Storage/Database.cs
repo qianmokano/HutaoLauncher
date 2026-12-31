@@ -69,6 +69,18 @@ public sealed class Database(string path)
             PRIMARY KEY (biz, uid)
         );
         """,
+        """
+        CREATE TABLE battle_record (
+            uid         TEXT    NOT NULL,
+            kind        TEXT    NOT NULL,
+            schedule_id INTEGER NOT NULL,
+            start_ms    INTEGER NOT NULL,
+            end_ms      INTEGER NOT NULL,
+            fetched_ms  INTEGER NOT NULL,
+            json        TEXT    NOT NULL,
+            PRIMARY KEY (uid, kind, schedule_id)
+        );
+        """,
     ];
 
     private readonly Lock _lock = new();

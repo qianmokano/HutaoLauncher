@@ -52,6 +52,11 @@
                         <FontIcon Glyph="&#xE70B;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="战绩" Tag="Record" ToolTipService.ToolTip="战绩">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE7C1;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
             </NavigationView.MenuItems>
             <Frame x:Name="ContentFrame" SizeChanged="ContentFrame_SizeChanged">
                 <Frame.RenderTransform>

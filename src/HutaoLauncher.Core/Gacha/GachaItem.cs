@@ -38,7 +38,7 @@ public static class GachaPools
     };
 }
 
-internal static class GachaTime
+public static class GachaTime
 {
     public const string Format = "yyyy-MM-dd HH:mm:ss";
 

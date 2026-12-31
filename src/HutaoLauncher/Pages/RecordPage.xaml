@@ -1,0 +1,187 @@
+<Page
+    x:Class="HutaoLauncher.Pages.RecordPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:HutaoLauncher.Controls"
+    xmlns:vm="using:HutaoLauncher.ViewModels">
+    <Page.Resources>
+        <DataTemplate x:Key="AvatarTemplate" x:DataType="vm:RecordAvatar">
+            <StackPanel Width="44" ToolTipService.ToolTip="{x:Bind Name, Mode=OneWay}">
+                <Border Width="40" Height="40" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="6">
+                    <Image AutomationProperties.Name="{x:Bind Name, Mode=OneWay}" Source="{x:Bind Icon, Mode=OneWay}" />
+                </Border>
+                <TextBlock HorizontalAlignment="Center" FontSize="11" Style="{StaticResource TileLabelStyle}" Text="{x:Bind Text}" TextWrapping="NoWrap" />
+            </StackPanel>
+        </DataTemplate>
+    </Page.Resources>
+    <ScrollViewer>
+        <!-- MaxWidth 不能直接放在 ScrollViewer 的子元素上，否则窗口较宽时内容会偏右并被裁掉 -->
+        <Grid Padding="24,20,24,20">
+            <StackPanel MaxWidth="1020" Spacing="{StaticResource SettingsCardSpacing}">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="战绩" />
+                    <ComboBox
+                        Grid.Column="1"
+                        MinWidth="180"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="角色"
+                        IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                        ItemsSource="{x:Bind ViewModel.Owners, Mode=OneWay}"
+                        SelectedItem="{x:Bind ViewModel.Owner, Mode=OneWay}"
+                        SelectionChanged="Owner_Changed"
+                        Visibility="{x:Bind ViewModel.HasOwner, Mode=OneWay}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:RecordOwner">
+                                <TextBlock Text="{x:Bind DisplayName}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button
+                        Grid.Column="2"
+                        Width="32"
+                        Height="32"
+                        Padding="0"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="刷新"
+                        Click="Refresh_Click"
+                        IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                        ToolTipService.ToolTip="刷新"
+                        Visibility="{x:Bind ViewModel.CanRefresh, Mode=OneWay}">
+                        <FontIcon FontSize="14" Glyph="&#xE72C;" />
+                    </Button>
+                </Grid>
+                <InfoBar
+                    CloseButtonClick="Message_Close"
+                    IsOpen="{x:Bind ViewModel.HasMessage, Mode=OneWay}"
+                    Message="{x:Bind ViewModel.Message, Mode=OneWay}"
+                    Severity="{x:Bind ViewModel.MessageSeverity, Mode=OneWay}">
+                    <InfoBar.ActionButton>
+                        <Button Click="Verify_Click" Content="完成验证" Visibility="{x:Bind ViewModel.CanVerify, Mode=OneWay}" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
+                <ProgressBar IsIndeterminate="{x:Bind ViewModel.IsBusy, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+
+                <StackPanel
+                    Margin="0,72,0,0"
+                    HorizontalAlignment="Center"
+                    Spacing="10"
+                    Visibility="{x:Bind ViewModel.NeedsLogin, Mode=OneWay}">
+                    <FontIcon FontSize="40" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE7C1;" />
+                    <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="登录后查看战绩" />
+                    <Button HorizontalAlignment="Center" Click="Login_Click" Content="前往“便笺”页登录" />
+                </StackPanel>
+
+                <StackPanel Spacing="{StaticResource SettingsCardSpacing}" Visibility="{x:Bind ViewModel.HasOwner, Mode=OneWay}">
+                    <SelectorBar x:Name="KindBar" SelectionChanged="Kind_Changed">
+                        <SelectorBarItem Text="深境螺旋" />
+                        <SelectorBarItem Text="幻想真境剧诗" />
+                    </SelectorBar>
+                    <StackPanel Margin="0,48,0,0" HorizontalAlignment="Center" Spacing="6" Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}">
+                        <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="还没有战绩" />
+                        <TextBlock HorizontalAlignment="Center" Style="{StaticResource TileLabelStyle}" Text="官方只能查到最近几期，查询后会保存在本机" />
+                    </StackPanel>
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ListView
+                            Width="190"
+                            VerticalAlignment="Top"
+                            AutomationProperties.Name="各期战绩"
+                            ItemsSource="{x:Bind ViewModel.Periods, Mode=OneWay}"
+                            SelectedItem="{x:Bind ViewModel.Period, Mode=OneWay}"
+                            SelectionChanged="Period_Changed"
+                            Visibility="{x:Bind IsNot(ViewModel.IsEmpty), Mode=OneWay}">
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="vm:RecordPeriod">
+                                    <StackPanel Padding="0,8">
+                                        <TextBlock Text="{x:Bind Title}" />
+                                        <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind Summary}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                        <StackPanel Grid.Column="1" Spacing="{StaticResource SettingsCardSpacing}">
+                            <ItemsControl ItemsSource="{x:Bind ViewModel.Detail.Tiles, Mode=OneWay}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <local:EqualGrid MinItemWidth="130" Spacing="8" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:NoteTile">
+                                        <local:StatTile Detail="{x:Bind Detail}" Label="{x:Bind Label}" Percent="{x:Bind Percent}" Unit="{x:Bind Unit}" Value="{x:Bind Value}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ItemsControl ItemsSource="{x:Bind ViewModel.Detail.Ranks, Mode=OneWay}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <local:EqualGrid MinItemWidth="150" Spacing="8" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:RecordRank">
+                                        <Grid Padding="12,10" ColumnSpacing="10" Style="{StaticResource TileGridStyle}" ToolTipService.ToolTip="{x:Bind Avatar.Name, Mode=OneWay}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Image Width="40" Height="40" AutomationProperties.Name="{x:Bind Avatar.Name, Mode=OneWay}" Source="{x:Bind Avatar.Icon, Mode=OneWay}" />
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind Label}" />
+                                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Avatar.Text}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ItemsControl ItemsSource="{x:Bind ViewModel.Detail.Sections, Mode=OneWay}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:RecordSection">
+                                        <StackPanel Margin="0,0,0,8" Spacing="10" Style="{StaticResource TileStyle}">
+                                            <Grid>
+                                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Title}" />
+                                                <TextBlock HorizontalAlignment="Right" Style="{StaticResource TileLabelStyle}" Text="{x:Bind Detail}" />
+                                            </Grid>
+                                            <ItemsControl ItemsSource="{x:Bind Rows}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <local:EqualGrid MinItemWidth="200" Spacing="12" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:RecordRow">
+                                                        <StackPanel Spacing="4">
+                                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind Title}" />
+                                                                <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind Detail}" />
+                                                            </StackPanel>
+                                                            <ItemsControl ItemTemplate="{StaticResource AvatarTemplate}" ItemsSource="{x:Bind Avatars}">
+                                                                <ItemsControl.ItemsPanel>
+                                                                    <ItemsPanelTemplate>
+                                                                        <StackPanel Orientation="Horizontal" Spacing="4" />
+                                                                    </ItemsPanelTemplate>
+                                                                </ItemsControl.ItemsPanel>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</Page>
