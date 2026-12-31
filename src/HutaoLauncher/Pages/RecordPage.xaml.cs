@@ -3,6 +3,7 @@ using HutaoLauncher.Core.Records;
 using HutaoLauncher.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Navigation;
 
 namespace HutaoLauncher.Pages;
@@ -33,6 +34,14 @@ public sealed partial class RecordPage : Page
             await ViewModel.SelectAsync((BattleKind)index);
     }
 
+    private void Mode_Click(object sender, RoutedEventArgs e)
+    {
+        var button = (ToggleButton)sender;
+        ViewModel.ShowCoop = (string)button.Tag == "Coop";
+        // 点击已选中的一项时会被取消选中，需要恢复
+        button.IsChecked = true;
+    }
+
     private void Period_Changed(object sender, SelectionChangedEventArgs e)
     {
         // 替换列表时会短暂清空选择，不用处理
@@ -45,6 +54,10 @@ public sealed partial class RecordPage : Page
     private async void Verify_Click(object sender, RoutedEventArgs e) => await ViewModel.VerifyAsync(x => CaptchaDialog.ShowAsync(XamlRoot, x));
 
     private void Login_Click(object sender, RoutedEventArgs e) => App.Window.Open("Note");
+
+    private bool? IsSingle(bool showCoop) => !showCoop;
+
+    private bool? IsCoop(bool showCoop) => showCoop;
 
     private Visibility IsNot(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
 }

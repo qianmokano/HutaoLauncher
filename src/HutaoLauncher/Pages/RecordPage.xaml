@@ -13,6 +13,19 @@
                 <TextBlock HorizontalAlignment="Center" FontSize="11" Style="{StaticResource TileLabelStyle}" Text="{x:Bind Text}" TextWrapping="NoWrap" />
             </StackPanel>
         </DataTemplate>
+        <DataTemplate x:Key="RankTemplate" x:DataType="vm:RecordRank">
+            <Grid Padding="12,10" ColumnSpacing="10" Style="{StaticResource TileGridStyle}" ToolTipService.ToolTip="{x:Bind Avatar.Name, Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Image Width="40" Height="40" AutomationProperties.Name="{x:Bind Avatar.Name, Mode=OneWay}" Source="{x:Bind Avatar.Icon, Mode=OneWay}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind Label}" />
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Avatar.Text}" />
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
     </Page.Resources>
     <ScrollViewer>
         <!-- MaxWidth 不能直接放在 ScrollViewer 的子元素上，否则窗口较宽时内容会偏右并被裁掉 -->
@@ -80,6 +93,7 @@
                     <SelectorBar x:Name="KindBar" SelectionChanged="Kind_Changed">
                         <SelectorBarItem Text="深境螺旋" />
                         <SelectorBarItem Text="幻想真境剧诗" />
+                        <SelectorBarItem Text="幽境危战" />
                     </SelectorBar>
                     <StackPanel Margin="0,48,0,0" HorizontalAlignment="Center" Spacing="6" Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}">
                         <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="还没有战绩" />
@@ -108,6 +122,16 @@
                             </ListView.ItemTemplate>
                         </ListView>
                         <StackPanel Grid.Column="1" Spacing="{StaticResource SettingsCardSpacing}">
+                            <StackPanel Orientation="Horizontal" Spacing="2" Visibility="{x:Bind ViewModel.CanChooseMode, Mode=OneWay}">
+                                <ToggleButton Click="Mode_Click" Content="单人" IsChecked="{x:Bind IsSingle(ViewModel.ShowCoop), Mode=OneWay}" Style="{StaticResource SegmentStyle}" Tag="Single" />
+                                <ToggleButton Click="Mode_Click" Content="联机" IsChecked="{x:Bind IsCoop(ViewModel.ShowCoop), Mode=OneWay}" Style="{StaticResource SegmentStyle}" Tag="Coop" />
+                            </StackPanel>
+                            <TextBlock
+                                Margin="0,48,0,0"
+                                HorizontalAlignment="Center"
+                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                Text="{x:Bind ViewModel.NoResultText, Mode=OneWay}"
+                                Visibility="{x:Bind ViewModel.HasNoResult, Mode=OneWay}" />
                             <ItemsControl ItemsSource="{x:Bind ViewModel.Detail.Tiles, Mode=OneWay}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -120,27 +144,12 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <ItemsControl ItemsSource="{x:Bind ViewModel.Detail.Ranks, Mode=OneWay}">
+                            <ItemsControl ItemTemplate="{StaticResource RankTemplate}" ItemsSource="{x:Bind ViewModel.Detail.Ranks, Mode=OneWay}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <local:EqualGrid MinItemWidth="150" Spacing="8" />
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:RecordRank">
-                                        <Grid Padding="12,10" ColumnSpacing="10" Style="{StaticResource TileGridStyle}" ToolTipService.ToolTip="{x:Bind Avatar.Name, Mode=OneWay}">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <Image Width="40" Height="40" AutomationProperties.Name="{x:Bind Avatar.Name, Mode=OneWay}" Source="{x:Bind Avatar.Icon, Mode=OneWay}" />
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind Label}" />
-                                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Avatar.Text}" />
-                                            </StackPanel>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <ItemsControl ItemsSource="{x:Bind ViewModel.Detail.Sections, Mode=OneWay}">
                                 <ItemsControl.ItemTemplate>
@@ -173,6 +182,13 @@
                                                         </StackPanel>
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <ItemsControl ItemTemplate="{StaticResource RankTemplate}" ItemsSource="{x:Bind Ranks}" Visibility="{x:Bind HasRanks}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <local:EqualGrid MinItemWidth="150" Spacing="8" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
                                             </ItemsControl>
                                         </StackPanel>
                                     </DataTemplate>

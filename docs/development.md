@@ -18,7 +18,7 @@
 | `src/HutaoLauncher.Core/Reminders` | 树脂和派遣提醒 |
 | `src/HutaoLauncher.Core/Update` | 启动器自身的更新 |
 | `src/HutaoLauncher.Core/PlayTime`、`Gacha`、`Miyoushe` | 时长、祈愿记录、便笺和签到 |
-| `src/HutaoLauncher.Core/Records` | 深境螺旋和幻想真境剧诗战绩 |
+| `src/HutaoLauncher.Core/Records` | 深境螺旋、幻想真境剧诗和幽境危战战绩 |
 | `src/HutaoLauncher.Core/Characters` | 已有角色的练度 |
 | `src/HutaoLauncher.Core/Cultivation` | 养成目标和材料计算 |
 | `installer/HutaoLauncher.Setup` | 安装界面（WPF，.NET Framework 4.8），内嵌下面的安装包并静默运行 |

@@ -3,7 +3,7 @@ using HutaoLauncher.Core.Web;
 
 namespace HutaoLauncher.Core.Records;
 
-public enum BattleKind { Abyss, Theater }
+public enum BattleKind { Abyss, Theater, Onslaught }
 
 /// <summary>一期战绩。保存接口的原始内容，以后要显示更多数据时旧存档仍可使用。</summary>
 public sealed record BattleRecord(BattleKind Kind, int ScheduleId, DateTimeOffset Start, DateTimeOffset End, string Json)
@@ -65,3 +65,24 @@ public sealed record TheaterAvatar(int AvatarId, int AvatarType, string? Name, s
 public sealed record TheaterFight(TheaterRank? MaxDefeatAvatar, TheaterRank? MaxDamageAvatar, TheaterRank? MaxTakeDamageAvatar, int TotalUseTime);
 
 public sealed record TheaterRank(int AvatarId, string? AvatarIcon, string? Value, int Rarity);
+
+// ---- 幽境危战 ----
+/// <param name="Mp">联机。</param>
+public sealed record OnslaughtRecord(OnslaughtSchedule? Schedule, OnslaughtMode? Single, OnslaughtMode? Mp);
+
+public sealed record OnslaughtSchedule(int ScheduleId, long StartTime, long EndTime, string? Name);
+
+/// <param name="Best">有成绩时也可能为 null，尤其是联机。</param>
+public sealed record OnslaughtMode(OnslaughtBest? Best, List<OnslaughtChallenge>? Challenge, bool HasData);
+
+/// <param name="Difficulty">从 1 开始：普通、进阶、困难、险恶、无畏、绝境。</param>
+public sealed record OnslaughtBest(int Difficulty, int Second);
+
+/// <param name="Name">首领的名字。</param>
+public sealed record OnslaughtChallenge(string? Name, int Second, List<OnslaughtAvatar>? Teams, List<OnslaughtDamage>? BestAvatar);
+
+public sealed record OnslaughtAvatar(int AvatarId, string? Name, string? Image, int Level, int Rarity);
+
+/// <param name="Dps">伤害数值，不是每秒伤害。</param>
+/// <param name="Type">1 是最强一击，2 是最高总伤害。</param>
+public sealed record OnslaughtDamage(int AvatarId, long Dps, int Type);

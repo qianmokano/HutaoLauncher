@@ -33,7 +33,7 @@ A Genshin Impact launcher for PC, supporting the China, Bilibili and global serv
 - **Play time**: records and summarizes your play time, and can import history from Starward.
 - **Wish history**: syncs your wishes (without opening the game, if you play on the China server and are signed in to Miyoushe) and tracks pity, rate-up results and your 50/50 win rate. Imports [UIGF](https://uigf.org) v2 to v4 and exports v4.
 - **Real-time notes and daily check-in**: sign in by scanning a QR code with the Miyoushe app (China server) or through the built-in HoYoLAB page (global servers), view your real-time notes, and check in manually or automatically.
-- **Battle records**: view your Spiral Abyss and Imaginarium Theater results and teams. Each period is saved on your PC, so you can still view it after it is gone from the official API.
+- **Battle records**: view your Spiral Abyss, Imaginarium Theater and Stygian Onslaught results and teams. Each period is saved on your PC, so you can still view it after it is gone from the official API.
 - **Characters**: view the level, constellation, talents, weapon, artifacts and stats of the characters you own.
 - **Build planner**: set goals for several characters, see the combined materials you still need, and which domains are open today.
 - **Screenshots**: browse in-game screenshots, copy them or open them in their folder.

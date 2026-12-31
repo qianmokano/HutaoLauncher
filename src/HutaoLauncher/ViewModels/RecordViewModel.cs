@@ -37,13 +37,17 @@ public sealed record RecordRank(string Label, RecordAvatar Avatar);
 
 public sealed record RecordRow(string Title, string Detail, IReadOnlyList<RecordAvatar> Avatars);
 
-public sealed record RecordSection(string Title, string Detail, IReadOnlyList<RecordRow> Rows);
+public sealed record RecordSection(string Title, string Detail, IReadOnlyList<RecordRow> Rows, IReadOnlyList<RecordRank> Ranks)
+{
+    public bool HasRanks => Ranks.Count > 0;
+}
 
 public sealed record RecordDetail(IReadOnlyList<NoteTile> Tiles, IReadOnlyList<RecordRank> Ranks, IReadOnlyList<RecordSection> Sections)
 {
     public static RecordDetail Empty { get; } = new([], [], []);
 
-    public IEnumerable<RecordAvatar> Avatars => Ranks.Select(x => x.Avatar).Concat(Sections.SelectMany(x => x.Rows).SelectMany(x => x.Avatars));
+    public IEnumerable<RecordAvatar> Avatars => Ranks.Select(x => x.Avatar).Concat(Sections.SelectMany(x => x.Rows).SelectMany(x => x.Avatars))
+        .Concat(Sections.SelectMany(x => x.Ranks).Select(x => x.Avatar));
 }
 
 public sealed partial class RecordViewModel(MiyousheService miyoushe, BattleRecordStore store, BattleRecordService service, GachaIcons icons) : PageViewModel
@@ -67,9 +71,25 @@ public sealed partial class RecordViewModel(MiyousheService miyoushe, BattleReco
     [ObservableProperty]
     public partial bool NeedsLogin { get; private set; }
 
-    public BattleKind Kind { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChooseMode))]
+    public partial BattleKind Kind { get; private set; }
+
+    /// <summary>幽境危战显示联机的成绩，否则显示单人的。</summary>
+    [ObservableProperty]
+    public partial bool ShowCoop { get; set; }
+
+    public bool CanChooseMode => Kind == BattleKind.Onslaught && Periods.Count > 0;
+
+    /// <summary>选中的一期没有当前模式的成绩。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNoResult))]
+    public partial string NoResultText { get; private set; } = "";
+
+    public bool HasNoResult => NoResultText.Length > 0;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChooseMode))]
     public partial IReadOnlyList<RecordPeriod> Periods { get; private set; } = [];
 
     [ObservableProperty]
@@ -205,10 +225,21 @@ public sealed partial class RecordViewModel(MiyousheService miyoushe, BattleReco
     });
 
     // ---- 显示 ----
-    async partial void OnPeriodChanged(RecordPeriod? value)
+    partial void OnPeriodChanged(RecordPeriod? value) => ShowDetail();
+
+    partial void OnShowCoopChanged(bool value) => ShowDetail();
+
+    private async void ShowDetail()
     {
-        var detail = value is null ? RecordDetail.Empty : value.Record.Kind == BattleKind.Abyss ? ToDetail(value.Record.Parse<AbyssRecord>()) : ToDetail(value.Record.Parse<TheaterRecord>());
+        var detail = Period?.Record switch
+        {
+            null => RecordDetail.Empty,
+            { Kind: BattleKind.Abyss } x => ToDetail(x.Parse<AbyssRecord>()),
+            { Kind: BattleKind.Theater } x => ToDetail(x.Parse<TheaterRecord>()),
+            var x => ToDetail(x.Parse<OnslaughtRecord>(), ShowCoop),
+        };
         Detail = detail;
+        NoResultText = Period?.Record.Kind == BattleKind.Onslaught && detail == RecordDetail.Empty ? $"这一期没有{(ShowCoop ? "联机" : "单人")}成绩" : "";
         var pixels = (int)Math.Ceiling(IconSize * (App.Window.Content.XamlRoot?.RasterizationScale ?? 1));
         // 先显示文字，头像和名字陆续补上
         foreach (var group in detail.Avatars.GroupBy(x => x.ItemId))
@@ -243,14 +274,28 @@ public sealed partial class RecordViewModel(MiyousheService miyoushe, BattleReco
         var zone = TimeSpan.FromHours(GachaTime.ZoneOf(uid));
         // 每期在凌晨 4 点结束，按前一天显示
         var title = $"{x.Start.ToOffset(zone):yyyy/MM/dd} - {x.End.ToOffset(zone).AddHours(-4):MM/dd}";
-        return new RecordPeriod(x, title, x.Kind == BattleKind.Abyss
-            ? x.Parse<AbyssRecord>() is { } abyss ? $"{abyss.MaxFloor} · {abyss.TotalStar} 星" : "无法识别"
-            : x.Parse<TheaterRecord>()?.Stat is { } stat ? $"{DifficultyOf(stat.DifficultyId)} · 第 {stat.Rounds} 幕" : "无法识别");
+        return new RecordPeriod(x, title, x.Kind switch
+        {
+            BattleKind.Abyss => x.Parse<AbyssRecord>() is { } abyss ? $"{abyss.MaxFloor} · {abyss.TotalStar} 星" : "无法识别",
+            BattleKind.Theater => x.Parse<TheaterRecord>()?.Stat is { } stat ? $"{DifficultyOf(stat.DifficultyId)} · 第 {stat.Rounds} 幕" : "无法识别",
+            _ => x.Parse<OnslaughtRecord>() is { } onslaught ? SummaryOf(onslaught) : "无法识别",
+        });
     }
 
     private static string DifficultyOf(int id) => id switch
     {
         1 => "轻简模式", 2 => "普通模式", 3 => "困难模式", 4 => "卓越模式", 5 => "月谕模式", _ => $"难度 {id}",
+    };
+
+    /// <summary>优先显示单人的成绩。</summary>
+    private static string SummaryOf(OnslaughtRecord x)
+        => x.Single?.Best is { } single ? $"{OnslaughtDifficultyOf(single.Difficulty)} · {single.Second} 秒"
+        : x.Mp?.Best is { } mp ? $"联机 {OnslaughtDifficultyOf(mp.Difficulty)} · {mp.Second} 秒"
+        : x.Mp is { HasData: true } ? "只有联机成绩" : "";
+
+    private static string OnslaughtDifficultyOf(int id) => id switch
+    {
+        1 => "普通", 2 => "进阶", 3 => "困难", 4 => "险恶", 5 => "无畏", 6 => "绝境", _ => $"难度 {id}",
     };
 
     private static RecordDetail ToDetail(AbyssRecord? x)
@@ -271,7 +316,7 @@ public sealed partial class RecordViewModel(MiyousheService miyoushe, BattleReco
                 .Select(r => new RecordRank(r.Label, new RecordAvatar(r.Top.AvatarId, r.Top.AvatarIcon, null, $"{r.Top.Value}")))],
             [.. (x.Floors ?? []).OrderByDescending(f => f.Index).Select(f => new RecordSection($"第 {f.Index} 层", $"{f.Star} / {f.MaxStar} 星",
                 [.. (f.Levels ?? []).SelectMany(l => (l.Battles ?? []).Select(b => new RecordRow($"第 {l.Index} 间 · {(b.Index == 1 ? "上半" : "下半")}", b.Index == 1 ? $"{l.Star} 星" : "",
-                    [.. (b.Avatars ?? []).Select(a => new RecordAvatar(a.Id, a.Icon, null, $"Lv.{a.Level}"))])))]))]);
+                    [.. (b.Avatars ?? []).Select(a => new RecordAvatar(a.Id, a.Icon, null, $"Lv.{a.Level}"))])))], []))]);
     }
 
     private static RecordDetail ToDetail(TheaterRecord? x)
@@ -293,7 +338,25 @@ public sealed partial class RecordViewModel(MiyousheService miyoushe, BattleReco
             rounds.Count == 0 ? [] :
             [
                 new RecordSection("演出详情", "", [.. rounds.Select(r => new RecordRow(r.IsTarot ? $"圣牌挑战 {r.TarotSerialNo}" : $"第 {r.RoundId} 幕", r.IsGetMedal ? "获得星章" : "",
-                    [.. (r.Avatars ?? []).Select(a => new RecordAvatar(a.AvatarId, a.Image, a.Name, a.AvatarType switch { 2 => "试用", 3 => "助演", _ => $"Lv.{a.Level}" }))]))]),
+                    [.. (r.Avatars ?? []).Select(a => new RecordAvatar(a.AvatarId, a.Image, a.Name, a.AvatarType switch { 2 => "试用", 3 => "助演", _ => $"Lv.{a.Level}" }))]))], []),
             ]);
+    }
+
+    private static RecordDetail ToDetail(OnslaughtRecord? x, bool coop)
+    {
+        if ((coop ? x?.Mp : x?.Single) is not { HasData: true } mode)
+            return RecordDetail.Empty;
+        return new RecordDetail(
+            mode.Best is not { } best ? [] :
+            [
+                new("最高难度", OnslaughtDifficultyOf(best.Difficulty), "", ""),
+                new("总用时", $"{best.Second}", "秒", ""),
+            ],
+            [],
+            [.. (mode.Challenge ?? []).Select(c => new RecordSection(c.Name ?? "", $"用时 {c.Second} 秒",
+                [new RecordRow("队伍", "", [.. (c.Teams ?? []).Select(a => new RecordAvatar(a.AvatarId, a.Image, a.Name, $"Lv.{a.Level}"))])],
+                // 这里的图标是侧脸，不传入，使用队伍里同一个角色的头像
+                [.. (c.BestAvatar ?? []).Where(d => d.Type is 1 or 2).Select(d => new RecordRank(d.Type == 1 ? "最强一击" : "最高总伤害",
+                    new RecordAvatar(d.AvatarId, null, c.Teams?.FirstOrDefault(a => a.AvatarId == d.AvatarId)?.Name, $"{d.Dps:N0}")))]))]);
     }
 }
