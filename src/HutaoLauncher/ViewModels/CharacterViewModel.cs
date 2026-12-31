@@ -4,23 +4,11 @@ using HutaoLauncher.Core.Gacha;
 using HutaoLauncher.Core.Miyoushe;
 using HutaoLauncher.Core.Web;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace HutaoLauncher.ViewModels;
 
-/// <summary>陆续加载的物品图标。</summary>
-public sealed partial class ItemIcon(int id, string url) : ObservableObject
-{
-    public string ItemId { get; } = $"{id}";
-    public string Url => url;
-
-    [ObservableProperty]
-    public partial ImageSource? Image { get; set; }
-}
-
 /// <summary>角色列表中的一项。</summary>
-public sealed class CharacterItem(Character x)
+public sealed partial class CharacterItem(Character x) : ObservableObject
 {
     public Character Character => x;
     public ItemIcon Icon { get; } = new(x.Id, x.Icon);
@@ -28,8 +16,12 @@ public sealed class CharacterItem(Character x)
     public string Level => $"Lv.{x.Level}";
     public string Constellation => $"{x.Constellation} 命";
 
+    /// <summary>已经加入养成。</summary>
+    [ObservableProperty]
+    public partial bool HasPlan { get; set; }
+
     /// <summary>屏幕阅读器用它朗读列表中的一项。</summary>
-    public override string ToString() => $"{x.Name}，{x.Level} 级，{x.Constellation} 命";
+    public override string ToString() => $"{x.Name}，{x.Level} 级，{x.Constellation} 命{(HasPlan ? "，已加入养成" : "")}";
 }
 
 public sealed record RelicItem(ItemIcon Icon, string Name, string Level, string Main, IReadOnlyList<CharacterStat> Subs);
@@ -48,7 +40,8 @@ public sealed record CharacterDetail(ItemIcon Icon, string Name, string Summary,
         var x = item.Character;
         var element = CharacterViewModel.ElementNameOf(x.Element);
         return new CharacterDetail(item.Icon, x.Name,
-            string.Join(" · ", new[] { $"{x.Rarity} 星", element, $"Lv.{x.Level}", $"{x.Constellation} 命", x.Fetter > 0 ? $"好感 {x.Fetter}" : "" }.Where(s => s.Length > 0)),
+            // 旁边有按钮，固定分成两行
+            $"{x.Rarity} 星 · {element}\n" + string.Join(" · ", new[] { $"Lv.{x.Level}", $"{x.Constellation} 命", x.Fetter > 0 ? $"好感 {x.Fetter}" : "" }.Where(s => s.Length > 0)),
             new ItemIcon(x.Weapon?.Id ?? 0, x.Weapon?.Icon ?? ""), x.Weapon?.Name ?? "没有武器信息",
             x.Weapon is { } weapon ? $"Lv.{weapon.Level} · 精炼 {weapon.Refinement}" : "",
             string.Join("  ", (x.Weapon?.Stats ?? []).Select(s => $"{s.Name} {s.Value}")),
@@ -59,13 +52,46 @@ public sealed record CharacterDetail(ItemIcon Icon, string Name, string Summary,
     }
 }
 
-public sealed partial class CharacterViewModel(MiyousheService miyoushe, CharacterService service, GachaIcons icons) : PageViewModel
+public sealed partial class CharacterViewModel : PageViewModel
 {
+    private readonly MiyousheService _miyoushe;
+    private readonly CharacterService _service;
+    private readonly GachaIcons _icons;
+
+    public CharacterViewModel(MiyousheService miyoushe, CharacterService service, CultivationViewModel cultivation, GachaIcons icons)
+    {
+        (_miyoushe, _service, Cultivation, _icons) = (miyoushe, service, cultivation, icons);
+        cultivation.PlansChanged += MarkPlans;
+    }
+
+    /// <summary>养成部分，单独显示提示和忙碌状态。</summary>
+    public CultivationViewModel Cultivation { get; }
+
+    /// <summary>0 是角色，1 是养成。</summary>
+    [ObservableProperty]
+    public partial int Tab { get; private set; }
+
+    public async Task SelectTabAsync(int tab)
+    {
+        if (tab == Tab)
+            return;
+        Tab = tab;
+        await ActivateTabAsync();
+    }
+
+    /// <summary>只更新正在看的部分，减少请求。</summary>
+    private Task ActivateTabAsync() => Tab != 0 ? Cultivation.ActivateAsync() : IsOld ? RunAsync(SyncIfOldAsync) : Task.CompletedTask;
+
+    public Task RefreshTabAsync() => Tab == 0 ? RefreshAsync() : Cultivation.RefreshAsync();
+
+    private void MarkPlans()
+    {
+        foreach (var x in _all)
+            x.HasPlan = Cultivation.HasPlan(x.Character.Id);
+    }
+
     /// <summary>和战绩一样容易触发风控，这段时间内重复进入页面不再请求。</summary>
     private static readonly TimeSpan CacheTime = TimeSpan.FromHours(1);
-
-    /// <summary>图标的最大显示大小，与 CharacterPage 中的 Image 一致。</summary>
-    private const int IconSize = 64;
 
     private static readonly (string Id, string Name)[] ElementNames =
         [("Pyro", "火元素"), ("Hydro", "水元素"), ("Anemo", "风元素"), ("Electro", "雷元素"), ("Dendro", "草元素"), ("Cryo", "冰元素"), ("Geo", "岩元素")];
@@ -113,36 +139,60 @@ public sealed partial class CharacterViewModel(MiyousheService miyoushe, Charact
     public partial CharacterDetail Detail { get; private set; } = CharacterDetail.Empty;
 
     // ---- 读取和查询 ----
-    public Task OpenAsync() => RunAsync(async () =>
+    public async Task OpenAsync()
+    {
+        await RunAsync(LoadRolesAsync);
+        // 读取失败时保留错误提示
+        if (!HasMessage)
+            await ActivateTabAsync();
+    }
+
+    private async Task LoadRolesAsync()
     {
         var uid = Role?.Uid;
-        var roles = await Task.Run(miyoushe.LoadRoles);
+        var roles = await Task.Run(_miyoushe.LoadRoles);
         // 先清空：替换列表会清掉下拉框的选择
         Role = null;
         Roles = roles;
         Role = roles.FirstOrDefault(x => x.Uid == uid) ?? roles.FirstOrDefault();
         NeedsLogin = Role is null;
         await LoadAsync();
-    });
+    }
 
-    public Task SelectAsync(GameRole role) => role == Role ? Task.CompletedTask : RunAsync(async () =>
+    public async Task SelectAsync(GameRole role)
     {
-        Role = role;
-        await LoadAsync();
-    });
+        if (role == Role)
+            return;
+        await RunAsync(async () =>
+        {
+            Role = role;
+            await LoadAsync();
+        });
+        if (!HasMessage)
+            await ActivateTabAsync();
+    }
 
-    public Task RefreshAsync() => RunAsync(() => SyncAsync(null));
+    private Task RefreshAsync() => RunAsync(() => SyncAsync(null));
 
     /// <summary>每个账号上次自动查询的时间。失败后也不反复查询，避免加重风控，用户可以手动刷新。</summary>
     private readonly Dictionary<string, DateTimeOffset> _attempts = [];
 
-    /// <summary>先显示上次的结果，过时了再查询。</summary>
+    private DateTimeOffset? _fetchedAt;
+
+    /// <summary>显示上次的结果，不联网。</summary>
     private async Task LoadAsync()
     {
         var role = Role;
-        var box = role is null ? null : await Task.Run(() => service.Load(role));
-        Apply(box);
-        if (role is null || DateTimeOffset.Now - box?.FetchedAt < CacheTime || DateTimeOffset.Now - _attempts.GetValueOrDefault(role.Uid) < CacheTime)
+        Apply(role is null ? null : await Task.Run(() => _service.Load(role)));
+        await Cultivation.SetRoleAsync(role);
+    }
+
+    /// <summary>需要自动查询。不需要时不能执行操作，否则会清掉还没处理的提示。</summary>
+    private bool IsOld => Role is { } role && !(DateTimeOffset.Now - _fetchedAt < CacheTime) && DateTimeOffset.Now - _attempts.GetValueOrDefault(role.Uid) >= CacheTime;
+
+    private async Task SyncIfOldAsync()
+    {
+        if (!IsOld || Role is not { } role)
             return;
         _attempts[role.Uid] = DateTimeOffset.Now;
         await SyncAsync(null);
@@ -154,7 +204,7 @@ public sealed partial class CharacterViewModel(MiyousheService miyoushe, Charact
             return;
         try
         {
-            Apply(await Task.Run(() => service.SyncAsync(role, captcha)));
+            Apply(await Task.Run(() => _service.SyncAsync(role, captcha)));
         }
         catch (ApiException e)
         {
@@ -179,7 +229,7 @@ public sealed partial class CharacterViewModel(MiyousheService miyoushe, Charact
     {
         try
         {
-            var captcha = await Task.Run(() => miyoushe.CreateRecordCaptchaAsync(role, RecordGroup.Character));
+            var captcha = await Task.Run(() => _miyoushe.CreateRecordCaptchaAsync(role, RecordGroup.Character));
             if (await verify(captcha) is { } result)
             {
                 await SyncAsync(result);
@@ -200,10 +250,12 @@ public sealed partial class CharacterViewModel(MiyousheService miyoushe, Charact
     {
         _all = [.. (box?.Characters ?? []).OrderByDescending(x => x.Level).ThenByDescending(x => x.Rarity).ThenByDescending(x => x.Constellation).ThenBy(x => x.Id)
             .Select(x => new CharacterItem(x))];
+        _fetchedAt = box?.FetchedAt;
+        MarkPlans();
         UpdatedText = box is null ? "" : $"更新于 {box.FetchedAt.LocalDateTime:MM/dd HH:mm}";
         Filter();
         var all = _all;
-        _ = LoadIconsAsync(all.Select(x => x.Icon), () => _all == all);
+        _ = ItemIcon.LoadAsync(_icons, all.Select(x => x.Icon), () => _all == all);
     }
 
     public void SelectElement(int index)
@@ -231,32 +283,6 @@ public sealed partial class CharacterViewModel(MiyousheService miyoushe, Charact
         var detail = value is null ? CharacterDetail.Empty : CharacterDetail.From(value);
         Detail = detail;
         if (value is not null)
-            _ = LoadIconsAsync(detail.Icons, () => Detail == detail);
-    }
-
-    /// <param name="isCurrent">返回 false 时不再继续，例如已经切换到别的角色。</param>
-    private async Task LoadIconsAsync(IEnumerable<ItemIcon> items, Func<bool> isCurrent)
-    {
-        var pixels = (int)Math.Ceiling(IconSize * (App.Window.Content.XamlRoot?.RasterizationScale ?? 1));
-        foreach (var item in items.Where(x => x.Url.Length > 0).ToList())
-        {
-            if (item.Image is not null)
-                continue;
-            var file = await Task.Run(async () =>
-            {
-                try
-                {
-                    return await icons.GetAsync(item.ItemId, item.Url);
-                }
-                catch (System.Data.Common.DbException)
-                {
-                    return null;
-                }
-            });
-            if (!isCurrent())
-                return;
-            if (file is not null)
-                item.Image ??= new BitmapImage(new Uri(file)) { DecodePixelWidth = pixels };
-        }
+            _ = ItemIcon.LoadAsync(_icons, detail.Icons, () => Detail == detail);
     }
 }

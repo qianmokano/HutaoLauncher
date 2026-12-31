@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using HutaoLauncher.Core.Characters;
+using HutaoLauncher.Core.Cultivation;
 using HutaoLauncher.Core.Gacha;
 using HutaoLauncher.Core.Web;
 
@@ -163,6 +164,15 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
     internal CharacterBox? LoadCharacters(GameRole role) => store.LoadCharacters(role.Uid);
 
     internal void SaveCharacters(GameRole role, CharacterBox box) => store.SaveCharacters(role.Uid, box);
+
+    // ---- 养成计算器 ----
+    internal Task<JsonElement> PostCalculatorAsync(GameRole role, string path, JsonObject body, CancellationToken ct)
+        => role.IsGlobal ? WithHoyolabAsync(role, x => _hoyolab.PostCalculatorAsync(x, path, body, ct))
+            : WithCredentialsAsync(role.Aid, x => Client.PostCalculatorAsync(x, path, body, ct), ct);
+
+    internal CultivationData? LoadCultivation(GameRole role) => store.LoadCultivation(role.Uid);
+
+    internal void SaveCultivation(GameRole role, CultivationData data) => store.SaveCultivation(role.Uid, data);
 
     private async Task<DailyNote> QueryNoteAsync(GameRole role, string? challenge, CancellationToken ct)
     {

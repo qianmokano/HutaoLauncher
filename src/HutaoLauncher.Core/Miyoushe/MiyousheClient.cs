@@ -13,6 +13,7 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
     private const string Passport = "https://passport-api.mihoyo.com/account/";
     private const string Record = "https://api-takumi-record.mihoyo.com/game_record/app/genshin/api/";
     private const string Card = "https://api-takumi-record.mihoyo.com/game_record/app/card/wapi/";
+    private const string Calculator = "https://api-takumi.mihoyo.com/event/e20200928calculate/";
     private const string Luna = "https://api-takumi.mihoyo.com/event/luna/hk4e/";
 
     /// <summary>为 null 时不发送。</summary>
@@ -206,6 +207,17 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
         body["role_id"] = role.Uid;
         body["server"] = role.Region;
         return body.ToJsonString();
+    }
+
+    // ---- 养成计算器 ----
+    public Task<JsonElement> PostCalculatorAsync(Credentials x, string path, JsonObject data, CancellationToken ct = default)
+    {
+        var body = data.ToJsonString();
+        var request = new HttpRequestMessage(HttpMethod.Post, Calculator + path) { Content = Json(body) };
+        Add(request, ("User-Agent", P.UserAgent), ("Cookie", x.Cookie), ("Referer", "https://webstatic.mihoyo.com/"));
+        AddDevice(request);
+        AddWebHeaders(request, "5", P.SaltX4, "", body);
+        return SendAsync<JsonElement>(request, ct);
     }
 
     // ---- 祈愿记录 ----
