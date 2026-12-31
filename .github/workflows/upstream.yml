@@ -1,0 +1,214 @@
+name: 跟进上游
+
+# 上游的 UnlockerStub 更新后，自动同步、构建、签名并公开新版本。说明见 docs/development.md
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 试运行，只构建和测试，不发布
+        type: boolean
+        default: false
+      force:
+        description: 上游没有变化时也执行，只能用于试运行
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+      issues: read
+    outputs:
+      proceed: ${{ steps.decide.outputs.proceed }}
+      upstream: ${{ steps.prepare.outputs.upstream }}
+      tag: ${{ steps.prepare.outputs.tag }}
+      branch: ${{ steps.prepare.outputs.branch }}
+      commit: ${{ steps.prepare.outputs.commit }}
+      game_version: ${{ steps.prepare.outputs.game_version }}
+    steps:
+      - name: 保持定时任务启用
+        # 公开仓库 60 天没有活动时，GitHub 会停用定时任务；重新启用会重新计时
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        run: gh api -X PUT "repos/$GH_REPO/actions/workflows/upstream.yml/enable"
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 检查上游并准备提交
+        id: prepare
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          args=()
+          if [ "$FORCE" = true ]; then
+            [ "$DRY_RUN" = true ] || { echo "::error::force 只能和 dry_run 一起使用"; exit 1; }
+            args+=(--force)
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          tools/prepare-upstream-release.sh "${args[@]}" | tee -a "$GITHUB_OUTPUT"
+      - name: 决定是否继续
+        id: decide
+        if: steps.prepare.outputs.changed == 'true'
+        env:
+          UPSTREAM: ${{ steps.prepare.outputs.upstream }}
+          BRANCH: ${{ steps.prepare.outputs.branch }}
+        run: |
+          # 只看工作流自己开的 Issue，别人开同名 Issue 不会影响发布
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            titles="$(gh api --paginate "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" --jq '.[].title')"
+            if grep -qxF "自动更新失败：上游 $UPSTREAM" <<< "$titles"; then
+              echo "::notice::上游 $UPSTREAM 上次处理失败，对应的 Issue 还没关闭，先跳过"
+              exit 0
+            fi
+          fi
+          git push --force origin "refs/heads/$BRANCH:refs/heads/$BRANCH"
+          echo proceed=true >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: prepare
+    if: needs.prepare.outputs.proceed == 'true'
+    uses: ./.github/workflows/package.yml
+    with:
+      ref: ${{ needs.prepare.outputs.commit }}
+      tag: ${{ needs.prepare.outputs.tag }}
+
+  # 这个任务能读取私钥，不要在里面编译或运行上游代码。每一步都可以重复执行
+  publish:
+    needs: [prepare, package]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+      COMMIT: ${{ needs.prepare.outputs.commit }}
+      BRANCH: ${{ needs.prepare.outputs.branch }}
+      UPSTREAM: ${{ needs.prepare.outputs.upstream }}
+      GAME_VERSION: ${{ needs.prepare.outputs.game_version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-${{ needs.prepare.outputs.tag }}
+          path: dist
+      - name: 推送标签
+        run: |
+          if existing="$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}")"; then
+            [ "$existing" = "$COMMIT" ] || { echo "::error::$TAG 已指向别的提交"; exit 1; }
+          else
+            git tag "$TAG" "$COMMIT"
+            git push origin "refs/tags/$TAG"
+          fi
+      - name: 创建草稿
+        id: draft
+        run: |
+          draft="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)"
+          case "$draft" in
+            '') gh release create "$TAG" dist/* --draft --verify-tag --title "$TAG" \
+                  --notes "- 同步帧率解锁组件到上游 ${UPSTREAM}（游戏版本 ${GAME_VERSION}）" ;;
+            true) gh release upload "$TAG" dist/* --clobber ;;
+            false) echo "::notice::$TAG 已经公开"; exit 0 ;;
+          esac
+          echo sign=true >> "$GITHUB_OUTPUT"
+      - name: 签名并公开
+        if: steps.draft.outputs.sign == 'true'
+        env:
+          SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          [ -n "$SIGNING_KEY" ] || { echo "::error::release 环境里没有 UPDATE_SIGNING_KEY"; exit 1; }
+          export HUTAO_SIGNING_KEY="$RUNNER_TEMP/signing-key.pem"
+          trap 'rm -f "$HUTAO_SIGNING_KEY"' EXIT
+          (umask 077 && printf '%s\n' "$SIGNING_KEY" > "$HUTAO_SIGNING_KEY")
+          unset SIGNING_KEY
+          tools/sign-release.sh "$TAG" --yes
+      - name: 合并回 main
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git pull --quiet --ff-only origin main
+          git merge --no-edit -m "合并自动发布的 $TAG" "$TAG"
+          git push origin HEAD:main
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
+            git push origin --delete "$BRANCH"
+          fi
+
+  cleanup:
+    needs: [prepare, package]
+    if: ${{ always() && inputs.dry_run && needs.prepare.outputs.proceed == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: 删除试运行的分支
+        env:
+          BRANCH: ${{ needs.prepare.outputs.branch }}
+        run: gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$BRANCH"
+
+  report:
+    needs: [prepare, package, publish]
+    if: ${{ failure() && !inputs.dry_run && !inputs.force }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: 开 Issue
+        env:
+          UPSTREAM: ${{ needs.prepare.outputs.upstream }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          PREPARE: ${{ needs.prepare.result }}
+          PACKAGE: ${{ needs.package.result }}
+          PUBLISH: ${{ needs.publish.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # 准备阶段失败多半是网络问题，用单独的标题，不会让之后的检查跳过
+          if [ "$PREPARE" = failure ]; then
+            title='自动更新失败：检查上游'
+            hint='检查上游或准备提交时出错。之后的定时检查会继续重试，恢复后关闭这个 Issue 即可。'
+          else
+            title="自动更新失败：上游 $UPSTREAM"
+            if [ "$PACKAGE" = failure ]; then
+              hint='构建或测试没有通过。如果是 `StubContractTests` 失败，说明上游改了共享内存协议，需要修改 `FpsUnlocker.cs` 后手动发布。'
+            # 只读权限看不到草稿，能看到就说明已经公开
+            elif gh release view "$TAG" --json tagName >/dev/null 2>&1; then
+              hint="$TAG 已经公开，用户能收到更新，但没有合并回 \`main\`，请手动合并标签 ${TAG}。"
+            else
+              hint="$TAG 没有公开。请在运行页面点“Re-run failed jobs”继续。"
+            fi
+            hint="$hint"$'\n\n关闭这个 Issue 之前，定时检查会跳过这个上游版本。'
+          fi
+          titles="$(gh api --paginate "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" --jq '.[].title')"
+          if grep -qxF "$title" <<< "$titles"; then
+            echo "Issue 已存在"
+            exit 0
+          fi
+          gh issue create --title "$title" --body "$hint"$'\n\n'"- 运行记录：$RUN_URL"$'\n'"- 检查：${PREPARE}，构建和测试：${PACKAGE}，发布：$PUBLISH"

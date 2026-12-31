@@ -1,47 +1,34 @@
 name: 发布
 
-# 推送版本标签后创建草稿，在本机运行 tools/sign-release.sh 签名后才会公开
+# 推送版本标签后创建草稿，在本机运行 tools/sign-release.sh 签名后才会公开。
+# 跟进上游的自动发布见 upstream.yml，它推送的标签不会触发这里
 on:
   push:
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  windows:
-    runs-on: windows-2022
-    timeout-minutes: 30
+  package:
+    uses: ./.github/workflows/package.yml
+    with:
+      ref: ${{ github.ref }}
+      tag: ${{ github.ref_name }}
+
+  draft:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
-      - name: 核对版本号
-        shell: pwsh
-        run: |
-          $version = ([xml](Get-Content Directory.Build.props)).SelectSingleNode('//Version').InnerText
-          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "标签 $env:GITHUB_REF_NAME 与 Directory.Build.props 的 $version 不一致" }
-          "VERSION=$version" >> $env:GITHUB_ENV
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/download-artifact@v4
         with:
-          global-json-file: global.json
-      - name: 编译
-        shell: powershell
-        run: tools/build.ps1 -Publish -Installer
-      - name: 测试
-        shell: powershell
-        run: tools/build.ps1 -Test
-      - name: 更新流程测试
-        shell: powershell
-        run: tools/test-update.ps1
-      - name: 安装程序测试
-        shell: powershell
-        run: tools/test-installer.ps1
+          name: release-${{ github.ref_name }}
+          path: dist
       - name: 创建草稿
-        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          $zip = "artifacts/HutaoLauncher-$env:VERSION-win-x64.zip"
-          $setup = "artifacts/HutaoLauncher-$env:VERSION-Setup.exe"
-          Compress-Archive artifacts/publish/HutaoLauncher/* $zip
-          gh release create $env:GITHUB_REF_NAME $setup $zip --draft --verify-tag --generate-notes --title $env:GITHUB_REF_NAME
-          if ($LASTEXITCODE -ne 0) { throw "创建草稿失败" }
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
