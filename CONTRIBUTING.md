@@ -10,7 +10,7 @@
 
 ## 提交代码
 
-1. 从 `main` 新建分支，构建环境和命令见 [README 的“构建”](README.md#构建)。
+1. 从 `main` 新建分支，构建环境和命令见 [开发和维护](docs/development.md#构建和测试)。
 2. 改动逻辑时补上对应的测试，并运行 `tools/build.ps1 -Test`。
 3. 改动更新流程或安装程序时，另外运行 `tools/test-update.ps1` 或 `tools/test-installer.ps1`。
 4. 向 `main` 提交 Pull Request，说明改了什么、为什么改、怎么验证的。界面改动请附截图。

@@ -1,0 +1,119 @@
+<div align="center">
+
+<img src="src/HutaoLauncher/Assets/App.svg" width="112" alt="HutaoLauncher icon">
+
+# HutaoLauncher
+
+A Genshin Impact launcher for PC, supporting the China, Bilibili and global servers
+
+[简体中文](README.md) | English
+
+[![Build](https://github.com/qianmokano/HutaoLauncher/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/qianmokano/HutaoLauncher/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/qianmokano/HutaoLauncher?label=release)](https://github.com/qianmokano/HutaoLauncher/releases/latest)
+[![License](https://img.shields.io/github/license/qianmokano/HutaoLauncher?label=license)](LICENSE)
+
+[Download](https://github.com/qianmokano/HutaoLauncher/releases/latest) · [Installation](#installation) · [Data and privacy](#data-and-privacy) · [Contributing](#contributing)
+
+</div>
+
+> [!WARNING]
+> FPS unlocking loads a third-party component into the game process, and BetterGI is an automation tool. Both may violate the game's terms of service and lead to disconnections or account penalties.
+
+> [!NOTE]
+> The launcher and its installer are only available in Simplified Chinese. This page gives the Chinese labels where you need them.
+
+## Features
+
+- **Game launch**: finds the game through the registry entries of the official HoYoPlay launcher, or lets you pick it manually. You can set the window mode and the game window size.
+- **FPS unlock**: removes the 60 FPS cap, adjustable while the game is running.
+- **BetterGI integration**: starts BetterGI with the game and begins recognition automatically.
+- **Play time**: records and summarizes your play time, and can import history from Starward.
+- **Wish history**: syncs your wishes and tracks pity, rate-up results and your 50/50 win rate. Imports [UIGF](https://uigf.org) v2 to v4 and exports v4.
+- **Real-time notes and daily check-in** (China server only): sign in by scanning a QR code with the Miyoushe app, view your real-time notes, and check in manually or automatically.
+- **Reminders**: sends a Windows notification when your resin reaches a chosen amount, all expeditions finish, your Realm Currency is full, or the Parametric Transformer is ready. The launcher doesn't need to stay in the background.
+- **Updates**: when a new version is found, one click downloads, verifies and installs it, then restarts the launcher. If the new version fails to start, the old one is restored automatically.
+
+The home page shows today's play time, your resin and your current pity. It only reads local data and doesn't go online.
+
+## Installation
+
+Requires 64-bit Windows 10 version 2004 or later.
+
+1. Download `HutaoLauncher-<version>-Setup.exe` from the [releases page](https://github.com/qianmokano/HutaoLauncher/releases/latest).
+2. Run the installer. It has no code signing certificate, so Windows may show "Windows protected your PC". Click "More info", then "Run anyway".
+3. Choose where to install. The default is `D:\HutaoLauncher`, or `C:\Program Files\HutaoLauncher` if there is no D drive. You can also choose another local NTFS drive.
+
+If the launcher is already installed, the installer keeps its current location. Choosing a different one removes the program from the old location and leaves your settings and data unchanged.
+
+### Using the zip package
+
+You can also download and extract `HutaoLauncher-<version>-win-x64.zip`. Put the whole folder somewhere standard users can't write to, such as `C:\Program Files\HutaoLauncher`, and not in Downloads or on the desktop. [Security notes](#security-notes) explains why.
+
+### Uninstalling
+
+Uninstall it from "Installed apps" in Windows. Your settings, wish history, play time and encrypted Miyoushe credentials are kept. If you no longer need them, delete `%LocalAppData%\HutaoLauncher` manually.
+
+### Security notes
+
+The launcher runs as administrator. If ordinary programs can modify it, or the programs it starts, malware on your PC could use that to gain administrator rights.
+
+- **The launcher**: the installer makes the installation folder writable by administrators only. It's best to install directly under a drive root or Program Files, because otherwise a parent folder could still be replaced.
+- **The game and BetterGI**: the launcher runs both as administrator, so they are also best kept in protected folders.
+- **Known limitation**: the paths of these two programs come from the current user's settings and registry. Malware running under your account could still change them, and the launcher can't fully prevent this.
+
+## Usage
+
+### Play time
+
+- While the launcher is open, it also records games started elsewhere, but doesn't load the unlock component or start BetterGI for them. Click "应用解锁和联动" (apply unlock and integrations) if you want that.
+- If you close the window while the game is running, the launcher keeps recording in the background and exits when the game does. Turn off "记录时长" (record play time) if you don't want it to stay in the background.
+
+### Check-in and human verification
+
+- With automatic check-in on, the launcher checks every 10 minutes while it is running. Characters that already have a result for the day don't trigger further requests. It retries after connection problems, timeouts and server errors, but stops for the day if it hits something like human verification.
+- Real-time notes and check-in use unofficial APIs and may trigger account risk controls. If human verification comes up, you can complete it yourself in the launcher, which requires the WebView2 runtime included with Windows. The launcher never solves or bypasses verification automatically.
+
+### Reminders
+
+- With any reminder on, the launcher fetches your real-time notes each time the game exits and reschedules notifications from the latest data. If you have played on another device, opening the "便笺" (notes) page also updates them.
+- You may not get a notification if the PC is off or asleep when it is due.
+- The official data only gives a rough remaining time for the Parametric Transformer, such as "6 days". The notification is set for the latest possible time, so it may be up to a day late.
+
+### After a game update
+
+The launcher tells you when your game is newer than the version the FPS unlock component supports. You can still start the game with FPS unlock turned off, then turn it back on once a launcher update adds support.
+
+## Data and privacy
+
+Settings and data are stored on your PC in `%LocalAppData%\HutaoLauncher`:
+
+| File | Contents |
+|---|---|
+| `settings.json` | Settings |
+| `data.db` | Play time, wish history, Miyoushe accounts and the last fetched real-time notes (SQLite) |
+| `icons` | Character and weapon icons, downloaded from official miHoYo servers and cached. Safe to delete at any time |
+| `data.db.bak` | Temporary backup made during a launcher update, deleted the next time the launcher opens after updating |
+| `webview` | Browser data from the human verification page. Safe to delete at any time |
+| `error.log` | Program errors, without login credentials |
+
+The launcher goes online for the following:
+
+- **Wish history**: synced from miHoYo's official API. Character and weapon icons are also downloaded from miHoYo.
+- **Real-time notes and check-in**: Miyoushe credentials are encrypted with Windows DPAPI, so only the current Windows user can decrypt them, and they are only sent to miHoYo domains. Signing out on the "便笺" (notes) page deletes them.
+- **Device registration**: the first time you fetch notes or check in, the launcher registers the device with miHoYo to get an identifier, because requests for notes are rejected without one. It submits a randomly generated device ID, your time zone, your language and the number of processor threads.
+- **Human verification**: the verification component is loaded from GeeTest (geetest.com), the provider Miyoushe uses. The page contains no login credentials.
+- **GitHub**: used to check for and download updates. Automatic checks run at most once a day, send no account or device information, and can be turned off in settings.
+
+## Contributing
+
+These documents are in Chinese:
+
+- [Contributing guide](CONTRIBUTING.md): please read it before opening an issue or submitting code
+- [Development and maintenance](docs/development.md): project structure, building, testing and releasing
+- [Security policy](SECURITY.md): please report vulnerabilities privately
+
+## License
+
+The code in this project is released under the [MIT License](LICENSE). Third-party components are covered by their own licenses, listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+This is an unofficial fan project and is not affiliated with miHoYo. Genshin Impact and its related names and images belong to miHoYo.
