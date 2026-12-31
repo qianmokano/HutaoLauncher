@@ -81,6 +81,21 @@ public sealed class Database(string path)
             PRIMARY KEY (uid, kind, schedule_id)
         );
         """,
+        """
+        CREATE TABLE cultivation_plan (
+            uid          TEXT    NOT NULL,
+            avatar_id    INTEGER NOT NULL,
+            level        INTEGER NOT NULL,
+            attack       INTEGER NOT NULL,
+            skill        INTEGER NOT NULL,
+            burst        INTEGER NOT NULL,
+            weapon_id    INTEGER NOT NULL,
+            weapon_level INTEGER NOT NULL,
+            enabled      INTEGER NOT NULL,
+            created_ms   INTEGER NOT NULL,
+            PRIMARY KEY (uid, avatar_id)
+        );
+        """,
     ];
 
     private readonly Lock _lock = new();

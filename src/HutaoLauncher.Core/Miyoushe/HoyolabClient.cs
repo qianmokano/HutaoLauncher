@@ -12,6 +12,7 @@ namespace HutaoLauncher.Core.Miyoushe;
 public sealed class HoyolabClient(HttpClient http)
 {
     private const string Record = "https://sg-act-public-api.hoyolab.com/event/game_record/app/genshin/api/";
+    private const string Calculator = "https://sg-public-api.hoyolab.com/event/e20200928calculate/";
     private const string Sol = "https://sg-hk4e-api.hoyolab.com/event/sol/";
     private const string SignActId = "e202102251931481";
     private const string AppVersion = "4.24.0";
@@ -85,6 +86,14 @@ public sealed class HoyolabClient(HttpClient http)
     /// <summary>换成别的错误码，避免界面提供只支持米游社的验证。</summary>
     private static ApiException NeedsCaptcha(ApiException e)
         => new(ApiException.Network, $"HoYoLAB 要求验证，请在 HoYoLAB App 或网页里查看一次战绩，完成验证后再刷新。（{e.Code}）");
+
+    // ---- 养成计算器 ----
+    public Task<JsonElement> PostCalculatorAsync(Credentials x, string path, JsonObject data, CancellationToken ct = default)
+    {
+        var request = Request(HttpMethod.Post, Calculator + path, x);
+        request.Content = new StringContent(data.ToJsonString(), Encoding.UTF8, "application/json");
+        return SendAsync<JsonElement>(request, ct);
+    }
 
     // ---- 签到 ----
     // 国际服按 HoYoLAB 账号签到，不区分角色
