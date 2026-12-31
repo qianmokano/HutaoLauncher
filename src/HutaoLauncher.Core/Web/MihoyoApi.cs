@@ -24,7 +24,7 @@ public sealed class ApiException(int code, string message) : Exception(message)
 /// <summary>米哈游接口共用的 {retcode, message, data} 格式。</summary>
 public static class MihoyoApi
 {
-    private static readonly JsonSerializerOptions Options = new()
+    internal static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         // 便笺里参量质变仪的时间字段首字母大写

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Text.Json;
 using HutaoLauncher.Core.Gacha;
 using HutaoLauncher.Core.Web;
 
@@ -102,7 +103,7 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
     public async Task<DailyNote> GetNoteAsync(GameRole role, CaptchaResult captcha, CancellationToken ct = default)
     {
         // 验证结果只能提交一次，不能和查询一起重试
-        var challenge = await WithCredentialsAsync(role.Aid, x => Client.VerifyCaptchaAsync(x, captcha, _traces.GetValueOrDefault(role.Uid), ct), ct).ConfigureAwait(false);
+        var challenge = await WithCredentialsAsync(role.Aid, x => Client.VerifyCaptchaAsync(x, captcha, MiyousheClient.NotePath, _traces.GetValueOrDefault(role.Uid), ct), ct).ConfigureAwait(false);
         return await QueryNoteAsync(role, challenge, ct).ConfigureAwait(false);
     }
 
@@ -110,7 +111,48 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
     public static bool NeedsCaptcha(ApiException e) => MiyousheClient.NeedsCaptcha(e);
 
     public Task<Captcha> CreateCaptchaAsync(GameRole role, CancellationToken ct = default)
-        => WithCredentialsAsync(role.Aid, x => Client.CreateCaptchaAsync(x, _traces.GetValueOrDefault(role.Uid), ct), ct);
+        => WithCredentialsAsync(role.Aid, x => Client.CreateCaptchaAsync(x, MiyousheClient.NotePath, _traces.GetValueOrDefault(role.Uid), ct), ct);
+
+    // ---- 战绩 ----
+    /// <summary>每个角色上次查询战绩时被要求验证的接口和请求编号。</summary>
+    private readonly ConcurrentDictionary<string, (string Path, string? TraceId)> _recordTraces = [];
+
+    /// <param name="passed">完成验证后得到的值，只用于触发验证的那个接口。</param>
+    internal async Task<JsonElement> GetRecordAsync(GameRole role, string path, string query, (string Path, string Challenge)? passed, CancellationToken ct)
+    {
+        if (role.IsGlobal)
+            return await WithHoyolabAsync(role, x => _hoyolab.GetRecordAsync(x, role, path, query, ct)).ConfigureAwait(false);
+        try
+        {
+            var challenge = passed?.Path == path ? passed.Value.Challenge : null;
+            return await WithCredentialsAsync(role.Aid, x => Client.GetRecordAsync(x, role, path, query, challenge, ct), ct).ConfigureAwait(false);
+        }
+        catch (ApiException e) when (NeedsCaptcha(e))
+        {
+            _recordTraces[role.Uid] = (path, e.TraceId);
+            throw;
+        }
+    }
+
+    /// <summary>查询战绩被要求验证后调用。</summary>
+    public Task<Captcha> CreateRecordCaptchaAsync(GameRole role, CancellationToken ct = default)
+    {
+        var (path, traceId) = RecordTraceOf(role);
+        return WithCredentialsAsync(role.Aid, x => Client.CreateCaptchaAsync(x, path, traceId, ct), ct);
+    }
+
+    internal async Task<(string Path, string Challenge)> VerifyRecordCaptchaAsync(GameRole role, CaptchaResult captcha, CancellationToken ct)
+    {
+        var (path, traceId) = RecordTraceOf(role);
+        return (path, await WithCredentialsAsync(role.Aid, x => Client.VerifyCaptchaAsync(x, captcha, path, traceId, ct), ct).ConfigureAwait(false));
+    }
+
+    private (string Path, string? TraceId) RecordTraceOf(GameRole role)
+        => _recordTraces.TryGetValue(role.Uid, out var value) ? value : throw new ApiException(ApiException.Network, "请先刷新一次战绩。");
+
+    public DateTimeOffset? GetRecordSyncTime(GameRole role) => store.GetRecordSyncTime(role.Uid);
+
+    internal void SetRecordSyncTime(GameRole role, DateTimeOffset time) => store.SetRecordSyncTime(role.Uid, time);
 
     private async Task<DailyNote> QueryNoteAsync(GameRole role, string? challenge, CancellationToken ct)
     {

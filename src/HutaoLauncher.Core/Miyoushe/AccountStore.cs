@@ -42,6 +42,14 @@ public sealed class AccountStore(Database database)
 
     internal void SetGachaSyncDate(string uid, string date) => SetValue(GachaSyncKey(uid), date);
 
+    /// <summary>上次查询战绩的时间，短时间内不再重复查询。</summary>
+    internal DateTimeOffset? GetRecordSyncTime(string uid)
+        => long.TryParse(GetValue(RecordSyncKey(uid)), out var value) ? DateTimeOffset.FromUnixTimeMilliseconds(value) : null;
+
+    internal void SetRecordSyncTime(string uid, DateTimeOffset time) => SetValue(RecordSyncKey(uid), $"{time.ToUnixTimeMilliseconds()}");
+
+    private static string RecordSyncKey(string uid) => $"record_sync:{uid}";
+
     private static string GachaSyncKey(string uid) => $"gacha_sync:{uid}";
 
     /// <summary>上次查询到的便笺；没有或格式已变化时返回 null。</summary>
@@ -111,7 +119,7 @@ public sealed class AccountStore(Database database)
         // 覆盖被删除的内容，避免凭据留在文件里
         connection.Execute("PRAGMA secure_delete = ON");
         using var transaction = connection.BeginTransaction();
-        foreach (var prefix in new[] { NoteKey(""), AutoSignKey(""), GachaSyncKey("") })
+        foreach (var prefix in new[] { NoteKey(""), AutoSignKey(""), GachaSyncKey(""), RecordSyncKey("") })
             connection.Execute("DELETE FROM kv WHERE key IN (SELECT $prefix || uid FROM game_role WHERE aid = $aid)", ("$prefix", prefix), ("$aid", aid));
         connection.Execute("DELETE FROM game_role WHERE aid = $aid", ("$aid", aid));
         connection.Execute("DELETE FROM account WHERE aid = $aid", ("$aid", aid));

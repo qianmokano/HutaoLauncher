@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using HutaoLauncher.Core.Web;
 
@@ -55,6 +56,24 @@ public sealed class HoyolabClient(HttpClient http)
         catch (ApiException e) when (e.Code is 10102 or 10104)
         {
             throw new ApiException(e.Code, $"实时便笺没有开启，请在 HoYoLAB 的战绩设置中开启。（{e.Code}）");
+        }
+    }
+
+    /// <summary>查询战绩，返回原始内容。</summary>
+    /// <param name="query">角色以外的参数，以 &amp; 开头。</param>
+    public async Task<JsonElement> GetRecordAsync(Credentials x, GameRole role, string path, string query, CancellationToken ct = default)
+    {
+        try
+        {
+            return await SendAsync<JsonElement>(Get($"{Record}{path}?server={role.Region}&role_id={role.Uid}{query}", x), ct).ConfigureAwait(false);
+        }
+        catch (ApiException e) when (MiyousheClient.NeedsCaptcha(e))
+        {
+            throw NeedsCaptcha(e);
+        }
+        catch (ApiException e) when (e.Code == 10102)
+        {
+            throw new ApiException(e.Code, $"战绩没有公开，请在 HoYoLAB 的战绩设置中开启。（{e.Code}）");
         }
     }
 

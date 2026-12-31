@@ -25,6 +25,9 @@ public sealed class GachaMetadata(IEnumerable<GachaMetaItem> items)
         };
     }
 
+    /// <summary>没有时返回 null。</summary>
+    internal string? NameOf(string itemId) => _byId.GetValueOrDefault(itemId)?.Name;
+
     internal string IconOf(string itemId) => _byId.GetValueOrDefault(itemId)?.Icon ?? "";
 
     public List<GachaItem> Complete(IEnumerable<GachaItem> items) => [.. items.Select(Complete)];

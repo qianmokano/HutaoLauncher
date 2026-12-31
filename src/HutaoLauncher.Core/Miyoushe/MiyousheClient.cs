@@ -130,15 +130,9 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
     /// <param name="challenge">完成验证后由 <see cref="VerifyCaptchaAsync"/> 得到。</param>
     public async Task<DailyNote> GetNoteAsync(Credentials x, GameRole role, string? challenge = null, CancellationToken ct = default)
     {
-        var query = $"role_id={role.Uid}&server={role.Region}";
-        var request = Get($"{Record}dailyNote?{query}", x);
-        request.Headers.Add("Referer", "https://webstatic.mihoyo.com/");
-        AddWebHeaders(request, "5", P.SaltX4, query, "");
-        if (challenge is not null)
-            Add(request, ("x-rpc-challenge", challenge));
         try
         {
-            var note = await SendAsync<DailyNote>(request, ct).ConfigureAwait(false);
+            var note = await SendAsync<DailyNote>(RecordRequest(x, role, NotePath, "", challenge), ct).ConfigureAwait(false);
             return note with { FetchedAt = DateTimeOffset.Now };
         }
         catch (ApiException e) when (NeedsCaptcha(e))
@@ -154,6 +148,42 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
         {
             throw new ApiException(e.Code, $"实时便笺没有开启，请在米游社 App 的“我的角色”中开启。（{e.Code}）");
         }
+    }
+
+    internal const string NotePath = "dailyNote";
+
+    /// <summary>查询战绩，返回原始内容。</summary>
+    /// <param name="query">角色以外的参数，以 &amp; 开头。</param>
+    public async Task<JsonElement> GetRecordAsync(Credentials x, GameRole role, string path, string query, string? challenge = null, CancellationToken ct = default)
+    {
+        try
+        {
+            return await SendAsync<JsonElement>(RecordRequest(x, role, path, query, challenge), ct).ConfigureAwait(false);
+        }
+        catch (ApiException e) when (NeedsCaptcha(e))
+        {
+            throw new ApiException(e.Code, challenge is null
+                ? $"米游社要求验证，完成后才能查看战绩。（{e.Code}）"
+                : $"已经完成验证，但米游社仍然没有返回战绩。请稍后再试，或在米游社 App 里查看一次战绩。（{e.Code}）")
+            {
+                TraceId = e.TraceId,
+            };
+        }
+        catch (ApiException e) when (e.Code == 10102)
+        {
+            throw new ApiException(e.Code, $"战绩没有公开，请在米游社 App 的“我的角色”中开启。（{e.Code}）");
+        }
+    }
+
+    private HttpRequestMessage RecordRequest(Credentials x, GameRole role, string path, string extra, string? challenge)
+    {
+        var query = $"role_id={role.Uid}&server={role.Region}{extra}";
+        var request = Get($"{Record}{path}?{query}", x);
+        request.Headers.Add("Referer", "https://webstatic.mihoyo.com/");
+        AddWebHeaders(request, "5", P.SaltX4, query, "");
+        if (challenge is not null)
+            Add(request, ("x-rpc-challenge", challenge));
+        return request;
     }
 
     // ---- 祈愿记录 ----
@@ -178,24 +208,25 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
     }
 
     // ---- 人机验证 ----
-    /// <summary>便笺接口要求验证时的错误码。</summary>
+    /// <summary>便笺和战绩接口要求验证时的错误码。</summary>
     public static bool NeedsCaptcha(ApiException e) => e.Code is 1034 or 5003 or 10035 or 10041;
 
-    /// <param name="traceId">被拒绝的便笺请求的编号，两步要一致。</param>
-    public async Task<Captcha> CreateCaptchaAsync(Credentials x, string? traceId = null, CancellationToken ct = default)
+    /// <param name="path">触发验证的接口，两步要一致。</param>
+    /// <param name="traceId">被拒绝的请求的编号，两步要一致。</param>
+    public async Task<Captcha> CreateCaptchaAsync(Credentials x, string path, string? traceId = null, CancellationToken ct = default)
     {
         const string query = "is_high=true";
         var request = Get($"{Card}createVerification?{query}", x);
         request.Headers.Add("Referer", "https://webstatic.mihoyo.com/");
         AddWebHeaders(request, "5", P.SaltX4, query, "");
-        AddChallengeHeaders(request, traceId);
+        AddChallengeHeaders(request, path, traceId);
         var captcha = await SendAsync<Captcha>(request, ct).ConfigureAwait(false);
         return !string.IsNullOrEmpty(captcha.Gt) && !string.IsNullOrEmpty(captcha.Challenge) ? captcha
             : throw new ApiException(ApiException.Network, "米游社没有返回可用的验证，请在米游社 App 里完成。");
     }
 
-    /// <summary>提交验证结果，返回查询便笺时要带上的值。</summary>
-    public async Task<string> VerifyCaptchaAsync(Credentials x, CaptchaResult result, string? traceId = null, CancellationToken ct = default)
+    /// <summary>提交验证结果，返回重新查询时要带上的值。</summary>
+    public async Task<string> VerifyCaptchaAsync(Credentials x, CaptchaResult result, string path, string? traceId = null, CancellationToken ct = default)
     {
         var body = new JsonObject
         {
@@ -207,7 +238,7 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
         Add(request, ("User-Agent", P.UserAgent), ("Cookie", x.Cookie), ("Referer", "https://webstatic.mihoyo.com/"));
         AddDevice(request);
         AddWebHeaders(request, "5", P.SaltX4, "", body);
-        AddChallengeHeaders(request, traceId);
+        AddChallengeHeaders(request, path, traceId);
         try
         {
             return (await SendAsync<VerifyData>(request, ct).ConfigureAwait(false)).Challenge;
@@ -219,9 +250,9 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
     }
 
     /// <summary>说明验证是哪个接口触发的，2 是原神。路径不能带域名，否则提交时会返回 10306。</summary>
-    private static void AddChallengeHeaders(HttpRequestMessage request, string? traceId)
+    private static void AddChallengeHeaders(HttpRequestMessage request, string path, string? traceId)
     {
-        Add(request, ("x-rpc-challenge_game", "2"), ("x-rpc-challenge_path", new Uri(Record + "dailyNote").AbsolutePath), ("x-rpc-page", "/ys"));
+        Add(request, ("x-rpc-challenge_game", "2"), ("x-rpc-challenge_path", new Uri(Record + path).AbsolutePath), ("x-rpc-page", "/ys"));
         if (!string.IsNullOrEmpty(traceId))
             Add(request, ("x-rpc-challenge_trace", traceId));
     }

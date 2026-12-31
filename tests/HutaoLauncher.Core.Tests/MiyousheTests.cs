@@ -374,6 +374,7 @@ public sealed class MiyousheTests : IDisposable
         _store.SaveNote(Role.Uid, new DailyNote(1, 200, 0, 0, 0, false, 0, 0, 0, 0, null, 0, 0, 0, null));
         _store.SetAutoSignDate(Role.Uid, "2026-12-29");
         _store.SetGachaSyncDate(Role.Uid, "2026-12-29");
+        _store.SetRecordSyncTime(Role.Uid, BeijingEvening);
         _routes["logout"] = _ => FakeHttp.Error(-1);
         await Service.LogoutAsync("42");
         Assert.Empty(_store.LoadRoles());
@@ -381,6 +382,7 @@ public sealed class MiyousheTests : IDisposable
         Assert.Null(_store.LoadNote(Role.Uid));
         Assert.Null(_store.GetAutoSignDate(Role.Uid));
         Assert.Null(_store.GetGachaSyncDate(Role.Uid));
+        Assert.Null(_store.GetRecordSyncTime(Role.Uid));
         Assert.Equal(1, Count("logout"));
     }
 
