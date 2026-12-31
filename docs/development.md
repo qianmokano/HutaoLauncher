@@ -105,6 +105,10 @@ tools/sync-upstream.sh 7.4   # 参数是上游已适配的游戏版本
 
 其中 `SaltLK2` 会随米游社 App 版本更换，只影响免开游戏同步祈愿记录。官方拒绝旧版本后，要把它和 `AppVersion` 换成同一个版本的值，只改一个会签名失败。
 
+### HoYoLAB 接口失效时
+
+国际服的地址、版本号和活动 ID 都在 `src/HutaoLauncher.Core/Miyoushe/HoyolabClient.cs`，登录网页在 `src/HutaoLauncher/Controls/HoyolabLoginDialog.cs`。
+
 ### 有新的常驻五星角色时
 
 抽卡页的“up!”标记靠常驻角色名单判断。官方把新角色加入常驻后，需要在 `src/HutaoLauncher.Core/Gacha/GachaUp.cs` 补上，否则会被误标为 UP。

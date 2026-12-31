@@ -186,7 +186,7 @@ public sealed partial class GachaViewModel(GachaStore store, GachaClient client,
     {
         (Uids, _roles) = await Task.Run(() =>
         {
-            var roles = miyoushe.LoadRoles();
+            var roles = miyoushe.LoadRoles().Where(x => !x.IsGlobal).ToList();
             // 还没有记录的角色也列出来，选中后就能同步
             return ((IReadOnlyList<string>)[.. store.LoadUids().Union(roles.Select(x => x.Uid))], (IReadOnlyList<GameRole>)roles);
         });

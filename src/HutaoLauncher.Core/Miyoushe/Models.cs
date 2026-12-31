@@ -2,17 +2,60 @@ using System.Text.Json;
 
 namespace HutaoLauncher.Core.Miyoushe;
 
-/// <summary>登录凭据。不能写入日志或显示，所以不生成包含内容的 ToString。</summary>
+/// <summary>米游社或 HoYoLAB 的登录凭据。不能写入日志或显示，所以不生成包含内容的 ToString。</summary>
 public sealed record Credentials(string Aid, string Mid, string SToken, string LToken = "", string CookieToken = "")
 {
     public override string ToString() => $"Credentials({Aid})";
 
-    internal string Cookie => $"account_id_v2={Aid};account_mid_v2={Mid};cookie_token_v2={CookieToken};ltuid_v2={Aid};ltmid_v2={Mid};ltoken_v2={LToken}";
+    /// <summary>HoYoLAB 的 <see cref="Aid"/> 带这个前缀，避免和米游社的账号编号重复。</summary>
+    internal const string HoyolabPrefix = "os:";
+
+    internal static bool IsHoyolab(string aid) => aid.StartsWith(HoyolabPrefix, StringComparison.Ordinal);
+
+    internal string Cookie
+    {
+        get
+        {
+            var id = IsHoyolab(Aid) ? Aid[HoyolabPrefix.Length..] : Aid;
+            return $"account_id_v2={id};account_mid_v2={Mid};cookie_token_v2={CookieToken};ltuid_v2={id};ltmid_v2={Mid};ltoken_v2={LToken}";
+        }
+    }
+
+    /// <summary>从 HoYoLAB 网页的 Cookie 中取出需要的几个；还没有登录或含有异常字符时返回 null。</summary>
+    public static Credentials? FromHoyolabCookies(IEnumerable<(string Name, string Value)> cookies)
+    {
+        var values = new Dictionary<string, string>();
+        foreach (var (name, value) in cookies)
+        {
+            // 值会放进请求头
+            if (value.Length is > 0 and <= 4096 && value.All(x => char.IsAscii(x) && !char.IsControl(x) && x is not (';' or ',' or ' ' or '"')))
+                values[name] = value;
+        }
+        return Find("account_id_v2", "ltuid_v2") is { } id && id.All(char.IsAsciiDigit) && Find("account_mid_v2", "ltmid_v2") is { } mid
+            && Find("ltoken_v2") is { } ltoken && Find("cookie_token_v2") is { } cookieToken
+            ? new Credentials(HoyolabPrefix + id, mid, "", ltoken, cookieToken)
+            : null;
+
+        string? Find(params string[] names) => names.Select(x => values.GetValueOrDefault(x)).FirstOrDefault(x => x is not null);
+    }
 }
 
 public sealed record GameRole(string Uid, string Aid, string Region, string Nickname, int Level)
 {
-    public string DisplayName => $"{Nickname}（{(Region == "cn_qd01" ? "B 服 " : "")}{Uid}）";
+    /// <summary>国际服角色，使用 HoYoLAB 的接口。</summary>
+    public bool IsGlobal => Region.StartsWith("os_", StringComparison.Ordinal);
+
+    public string DisplayName => $"{Nickname}（{RegionName}{Uid}）";
+
+    private string RegionName => Region switch
+    {
+        "cn_qd01" => "B 服 ",
+        "os_usa" => "美服 ",
+        "os_euro" => "欧服 ",
+        "os_asia" => "亚服 ",
+        "os_cht" => "港澳台服 ",
+        _ => "",
+    };
 }
 
 public sealed record QrCode(string Url, string Ticket);

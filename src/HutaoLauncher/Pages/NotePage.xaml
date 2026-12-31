@@ -55,7 +55,8 @@
                             <FontIcon FontSize="14" Glyph="&#xE712;" />
                             <Button.Flyout>
                                 <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                    <MenuFlyoutItem Click="Login_Click" Text="添加账号" />
+                                    <MenuFlyoutItem Click="Login_Click" Text="添加米游社账号" />
+                                    <MenuFlyoutItem Click="Hoyolab_Click" Text="添加 HoYoLAB 账号" />
                                     <MenuFlyoutItem Click="Logout_Click" Text="退出当前账号" />
                                 </MenuFlyout>
                             </Button.Flyout>
@@ -80,18 +81,23 @@
                     Spacing="10"
                     Visibility="{x:Bind ViewModel.NeedsLogin, Mode=OneWay}">
                     <FontIcon FontSize="40" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE77B;" />
-                    <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="登录米游社后查看便笺和签到" />
+                    <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="登录后查看便笺和签到" />
                     <TextBlock
                         HorizontalTextAlignment="Center"
                         Style="{StaticResource TileLabelStyle}"
-                        Text="只支持国服。登录凭据加密后保存在本机，只会发送给米哈游。" />
+                        Text="国服登录米游社，国际服登录 HoYoLAB。登录凭据加密后保存在本机，只会发送给官方。" />
                     <Button
                         Margin="0,8,0,0"
                         HorizontalAlignment="Center"
                         Click="Login_Click"
-                        Content="扫码登录"
+                        Content="扫码登录米游社"
                         IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
                         Style="{StaticResource AccentButtonStyle}" />
+                    <Button
+                        HorizontalAlignment="Center"
+                        Click="Hoyolab_Click"
+                        Content="登录 HoYoLAB"
+                        IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
                 </StackPanel>
 
                 <Grid

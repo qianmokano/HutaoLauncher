@@ -5,10 +5,10 @@ using HutaoLauncher.Core.Web;
 
 namespace HutaoLauncher.Core.Miyoushe;
 
-/// <summary>登录、便笺和签到流程，负责保存和更新凭据。</summary>
+/// <summary>登录、便笺和签到流程，负责保存和更新凭据。国服使用米游社，国际服使用 HoYoLAB。</summary>
 public sealed class MiyousheService(HttpClient http, AccountStore store)
 {
-    public const string SignPage = MiyousheProtocol.SignPage;
+    public static string SignPageOf(GameRole role) => role.IsGlobal ? HoyolabClient.SignPage : MiyousheProtocol.SignPage;
 
     private const int MaxQrCodes = 5;
     private const int Expired = -100;
@@ -16,6 +16,7 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
     private static readonly TimeSpan RegisterRetryDelay = TimeSpan.FromMinutes(5);
 
     private MiyousheClient? _client;
+    private readonly HoyolabClient _hoyolab = new(http);
 
     private readonly SemaphoreSlim _deviceLock = new(1);
     private DateTime _nextRegister;
@@ -68,12 +69,22 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
         store.Save(credentials, roles);
     }
 
+    /// <summary>保存 HoYoLAB 网页登录的结果。</summary>
+    public async Task LoginHoyolabAsync(Credentials credentials, CancellationToken ct = default)
+    {
+        var roles = await _hoyolab.GetRolesAsync(credentials, ct).ConfigureAwait(false);
+        if (roles.Count == 0)
+            throw new ApiException(ApiException.Network, "这个 HoYoLAB 账号没有国际服原神角色。");
+        store.Save(credentials, roles);
+    }
+
     /// <summary>删除本地凭据，并尽力通知官方作废；通知失败不影响本地删除。</summary>
     public async Task LogoutAsync(string aid, CancellationToken ct = default)
     {
         var credentials = store.LoadCredentials(aid);
         store.Delete(aid);
-        if (credentials is null)
+        // HoYoLAB 没有对应的接口，只删除本地的
+        if (credentials is null || Credentials.IsHoyolab(aid))
             return;
         try
         {
@@ -105,7 +116,8 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
     {
         try
         {
-            var note = await WithCredentialsAsync(role.Aid, x => Client.GetNoteAsync(x, role, challenge, ct), ct).ConfigureAwait(false);
+            var note = role.IsGlobal ? await WithHoyolabAsync(role, x => _hoyolab.GetNoteAsync(x, role, ct)).ConfigureAwait(false)
+                : await WithCredentialsAsync(role.Aid, x => Client.GetNoteAsync(x, role, challenge, ct), ct).ConfigureAwait(false);
             store.SaveNote(role.Uid, note);
             return note;
         }
@@ -120,12 +132,14 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
     public DailyNote? LoadNote(GameRole role) => store.LoadNote(role.Uid);
 
     public Task<SignResult?> GetSignedAsync(GameRole role, CancellationToken ct = default)
-        => WithCredentialsAsync(role.Aid, x => Client.GetSignedAsync(x, role, ct), ct);
+        => role.IsGlobal ? WithHoyolabAsync(role, x => _hoyolab.GetSignedAsync(x, ct))
+            : WithCredentialsAsync(role.Aid, x => Client.GetSignedAsync(x, role, ct), ct);
 
     /// <summary>凭据失效时接口会拒绝请求，不会签到，所以换新凭据后再试一次是安全的。</summary>
     /// <param name="captcha">上次签到返回 <see cref="SignState.NeedVerification"/> 时，用户完成验证的结果。</param>
     public Task<SignResult> SignAsync(GameRole role, CaptchaResult? captcha = null, CancellationToken ct = default)
-        => WithCredentialsAsync(role.Aid, x => Client.SignAsync(x, role, captcha, ct), ct);
+        => role.IsGlobal ? WithHoyolabAsync(role, x => _hoyolab.SignAsync(x, ct))
+            : WithCredentialsAsync(role.Aid, x => Client.SignAsync(x, role, captcha, ct), ct);
 
     /// <summary>
     /// 为今天（北京时间）还没有处理过的角色签到，可以反复调用。
@@ -135,10 +149,18 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
     {
         var today = BeijingDate(now);
         var attempts = new List<AutoSignAttempt>();
+        // 国际服按账号签到，同一账号的其他角色不再重复
+        var accounts = new Dictionary<string, AutoSignAttempt>();
         foreach (var role in store.LoadRoles())
         {
             if (store.GetAutoSignDate(role.Uid) == today)
                 continue;
+            if (role.IsGlobal && accounts.TryGetValue(role.Aid, out var done))
+            {
+                if (!done.WillRetry)
+                    store.SetAutoSignDate(role.Uid, today);
+                continue;
+            }
             if (attempts.Count > 0)
                 await Delay(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
             AutoSignAttempt attempt;
@@ -153,6 +175,7 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
             // 超时的请求可能已经签到成功，重试前会先查询状态，不会重复提交
             if (!attempt.WillRetry)
                 store.SetAutoSignDate(role.Uid, today);
+            accounts[role.Aid] = attempt;
             attempts.Add(attempt);
         }
         return attempts;
@@ -160,7 +183,7 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
 
     private static string BeijingDate(DateTimeOffset now) => now.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    /// <summary>不用打开游戏，直接取得查询祈愿记录的链接。</summary>
+    /// <summary>不用打开游戏，直接取得查询祈愿记录的链接，只支持国服。</summary>
     public async Task<GachaUrl> CreateGachaUrlAsync(GameRole role, CancellationToken ct = default)
         => GachaUrl.FromAuthKey(await WithCredentialsAsync(role.Aid, x => Client.CreateAuthKeyAsync(x, role, ct), ct).ConfigureAwait(false));
 
@@ -174,7 +197,7 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
         var attempts = new List<AutoSyncAttempt>();
         foreach (var role in store.LoadRoles())
         {
-            if (store.GetGachaSyncDate(role.Uid) == today)
+            if (role.IsGlobal || store.GetGachaSyncDate(role.Uid) == today)
                 continue;
             AutoSyncAttempt attempt;
             try
@@ -191,6 +214,20 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
             attempts.Add(attempt);
         }
         return attempts;
+    }
+
+    /// <summary>网页登录的凭据无法换新，失效后只能重新登录。</summary>
+    private async Task<T> WithHoyolabAsync<T>(GameRole role, Func<Credentials, Task<T>> action)
+    {
+        try
+        {
+            if (store.LoadCredentials(role.Aid) is { } credentials)
+                return await action(credentials).ConfigureAwait(false);
+        }
+        catch (ApiException e) when (IsExpired(e) || e.Code == 10103)
+        {
+        }
+        throw new ApiException(Expired, "HoYoLAB 登录已失效，请重新登录。");
     }
 
     private async Task<T> WithCredentialsAsync<T>(string aid, Func<Credentials, Task<T>> action, CancellationToken ct)

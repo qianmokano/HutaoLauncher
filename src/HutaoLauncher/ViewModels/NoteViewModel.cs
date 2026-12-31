@@ -59,7 +59,7 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
     [ObservableProperty]
     public partial bool CanSign { get; private set; } = true;
 
-    private const string SignHint = "在米游社签到，领取每日奖励";
+    private const string SignHint = "领取每日签到奖励";
 
     public bool AutoSign
     {
@@ -93,6 +93,16 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
         {
             return;
         }
+        await LoadRolesAsync(Role?.Uid);
+        await LoadRoleAsync(force: true);
+    });
+
+    /// <param name="login">让用户在网页里登录，取消时返回 null。</param>
+    public Task LoginHoyolabAsync(Func<Task<Credentials?>> login) => RunAsync(async () =>
+    {
+        if (await login() is not { } credentials)
+            return;
+        await Task.Run(() => service.LoginHoyolabAsync(credentials));
         await LoadRolesAsync(Role?.Uid);
         await LoadRoleAsync(force: true);
     });

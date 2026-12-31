@@ -326,7 +326,7 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             var (problem, willRetry) = await App.Note.AutoSignAsync();
-            SetAutoSignNotice(willRetry ? "自动签到没有连上米游社，稍后会自动重试。" : null);
+            SetAutoSignNotice(willRetry ? "自动签到没有连上服务器，稍后会自动重试。" : null);
             if (problem is not null)
                 AddWarning(problem);
         }
