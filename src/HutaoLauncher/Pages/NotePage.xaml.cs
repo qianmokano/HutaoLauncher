@@ -34,14 +34,19 @@ public sealed partial class NotePage : Page
     private Task<CaptchaResult?> ShowCaptchaAsync(Captcha captcha) => CaptchaDialog.ShowAsync(XamlRoot, captcha);
 
     private async void SignPage_Click(object sender, RoutedEventArgs e)
-        => await Windows.System.Launcher.LaunchUriAsync(new Uri(MiyousheService.SignPage));
+    {
+        if (ViewModel.Role is { } role)
+            await Windows.System.Launcher.LaunchUriAsync(new Uri(MiyousheService.SignPageOf(role)));
+    }
+
+    private async void Hoyolab_Click(object sender, RoutedEventArgs e) => await ViewModel.LoginHoyolabAsync(() => HoyolabLoginDialog.ShowAsync(XamlRoot));
 
     private async void Logout_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = "退出米游社账号？",
+            Title = "退出当前账号？",
             Content = "会删除本机保存的登录凭据和这个账号的角色。",
             PrimaryButtonText = "退出",
             CloseButtonText = "取消",

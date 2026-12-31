@@ -30,7 +30,7 @@ A Genshin Impact launcher for PC, supporting the China, Bilibili and global serv
 - **BetterGI integration**: starts BetterGI with the game and begins recognition automatically.
 - **Play time**: records and summarizes your play time, and can import history from Starward.
 - **Wish history**: syncs your wishes (without opening the game, if you play on the China server and are signed in to Miyoushe) and tracks pity, rate-up results and your 50/50 win rate. Imports [UIGF](https://uigf.org) v2 to v4 and exports v4.
-- **Real-time notes and daily check-in** (China server only): sign in by scanning a QR code with the Miyoushe app, view your real-time notes, and check in manually or automatically.
+- **Real-time notes and daily check-in**: sign in by scanning a QR code with the Miyoushe app (China server) or through the built-in HoYoLAB page (global servers), view your real-time notes, and check in manually or automatically.
 - **Reminders**: sends a Windows notification when your resin reaches a chosen amount, all expeditions finish, your Realm Currency is full, or the Parametric Transformer is ready. The launcher doesn't need to stay in the background.
 - **Updates**: when a new version is found, one click downloads, verifies and installs it, then restarts the launcher. If the new version fails to start, the old one is restored automatically.
 
@@ -52,7 +52,7 @@ You can also download and extract `HutaoLauncher-<version>-win-x64.zip`. Put the
 
 ### Uninstalling
 
-Uninstall it from "Installed apps" in Windows. Your settings, wish history, play time, and encrypted Miyoushe credentials and game logins are kept. If you no longer need them, delete `%LocalAppData%\HutaoLauncher` manually.
+Uninstall it from "Installed apps" in Windows. Your settings, wish history, play time, and encrypted Miyoushe and HoYoLAB credentials and game logins are kept. If you no longer need them, delete `%LocalAppData%\HutaoLauncher` manually.
 
 ### Security notes
 
@@ -81,6 +81,8 @@ A saved login stops working after you sign out in the game or change your passwo
 
 - With automatic check-in on, the launcher checks every 10 minutes while it is running. Characters that already have a result for the day don't trigger further requests. It retries after connection problems, timeouts and server errors, but stops for the day if it hits something like human verification.
 - Real-time notes and check-in use unofficial APIs and may trigger account risk controls. If human verification comes up, you can complete it yourself in the launcher, which requires the WebView2 runtime included with Windows. The launcher never solves or bypasses verification automatically.
+- On global servers, check-in is per HoYoLAB account, so an account with several characters checks in once a day. If HoYoLAB asks for verification, complete it in the HoYoLAB app or website.
+- HoYoLAB sign-in only supports email or username with a password, not Google, Facebook or other third-party sign-in. You need to sign in again when the login expires.
 
 ### Wish history
 
@@ -104,17 +106,17 @@ Settings and data are stored on your PC in `%LocalAppData%\HutaoLauncher`:
 | File | Contents |
 |---|---|
 | `settings.json` | Settings |
-| `data.db` | Play time, wish history, Miyoushe accounts, saved game accounts and the last fetched real-time notes (SQLite) |
+| `data.db` | Play time, wish history, Miyoushe and HoYoLAB accounts, saved game accounts and the last fetched real-time notes (SQLite) |
 | `icons` | Character and weapon icons, downloaded from official miHoYo servers and cached. Safe to delete at any time |
 | `data.db.bak` | Temporary backup made during a launcher update, deleted the next time the launcher opens after updating |
-| `webview` | Browser data from the human verification page. Safe to delete at any time |
+| `webview` | Browser data from the human verification and HoYoLAB sign-in pages, without login cookies. Safe to delete at any time |
 | `error.log` | Program errors, without login credentials |
 
 The launcher goes online for the following:
 
 - **Wish history**: synced from miHoYo's official API. If you are signed in to Miyoushe, your credentials are used to request access. Character and weapon icons are also downloaded from miHoYo.
-- **Real-time notes and check-in**: Miyoushe credentials are encrypted with Windows DPAPI, so only the current Windows user can decrypt them, and they are only sent to miHoYo domains. Signing out on the "便笺" (notes) page deletes them.
-- **Device registration**: the first time you fetch notes or check in, the launcher registers the device with miHoYo to get an identifier, because requests for notes are rejected without one. It submits a randomly generated device ID, your time zone, your language and the number of processor threads.
+- **Real-time notes and check-in**: Miyoushe and HoYoLAB credentials are encrypted with Windows DPAPI, so only the current Windows user can decrypt them. Miyoushe credentials are only sent to miHoYo domains, and HoYoLAB credentials only to `hoyolab.com`. Signing out on the "便笺" (notes) page deletes them.
+- **Device registration**: on the China server, the first time you fetch notes or check in, the launcher registers the device with miHoYo to get an identifier, because requests for notes are rejected without one. It submits a randomly generated device ID, your time zone, your language and the number of processor threads.
 - **Human verification**: the verification component is loaded from GeeTest (geetest.com), the provider Miyoushe uses. The page contains no login credentials.
 - **GitHub**: used to check for and download updates. Automatic checks run at most once a day, send no account or device information, and can be turned off in settings.
 
