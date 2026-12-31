@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using HutaoLauncher.Core.Gacha;
 using HutaoLauncher.Core.Web;
 
 namespace HutaoLauncher.Core.Miyoushe;
@@ -132,7 +133,7 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
     /// </summary>
     public async Task<List<AutoSignAttempt>> AutoSignAsync(DateTimeOffset now, CancellationToken ct = default)
     {
-        var today = now.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var today = BeijingDate(now);
         var attempts = new List<AutoSignAttempt>();
         foreach (var role in store.LoadRoles())
         {
@@ -152,6 +153,41 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
             // 超时的请求可能已经签到成功，重试前会先查询状态，不会重复提交
             if (!attempt.WillRetry)
                 store.SetAutoSignDate(role.Uid, today);
+            attempts.Add(attempt);
+        }
+        return attempts;
+    }
+
+    private static string BeijingDate(DateTimeOffset now) => now.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>不用打开游戏，直接取得查询祈愿记录的链接。</summary>
+    public async Task<GachaUrl> CreateGachaUrlAsync(GameRole role, CancellationToken ct = default)
+        => GachaUrl.FromAuthKey(await WithCredentialsAsync(role.Aid, x => Client.CreateAuthKeyAsync(x, role, ct), ct).ConfigureAwait(false));
+
+    /// <summary>
+    /// 为今天（北京时间）还没有同步过的角色同步祈愿记录，可以反复调用。
+    /// 和自动签到一样，只有暂时的失败会在下次调用时重试。
+    /// </summary>
+    public async Task<List<AutoSyncAttempt>> AutoSyncGachaAsync(GachaClient gacha, DateTimeOffset now, CancellationToken ct = default)
+    {
+        var today = BeijingDate(now);
+        var attempts = new List<AutoSyncAttempt>();
+        foreach (var role in store.LoadRoles())
+        {
+            if (store.GetGachaSyncDate(role.Uid) == today)
+                continue;
+            AutoSyncAttempt attempt;
+            try
+            {
+                var url = await CreateGachaUrlAsync(role, ct).ConfigureAwait(false);
+                attempt = new AutoSyncAttempt(role, (await gacha.SyncAsync(url, ct: ct).ConfigureAwait(false)).Added, null);
+            }
+            catch (ApiException e)
+            {
+                attempt = new AutoSyncAttempt(role, 0, e);
+            }
+            if (!attempt.WillRetry)
+                store.SetGachaSyncDate(role.Uid, today);
             attempts.Add(attempt);
         }
         return attempts;

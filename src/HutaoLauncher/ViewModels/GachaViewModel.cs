@@ -1,6 +1,8 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using HutaoLauncher.Core;
 using HutaoLauncher.Core.Gacha;
+using HutaoLauncher.Core.Miyoushe;
+using HutaoLauncher.Core.Web;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -83,21 +85,32 @@ public sealed record GachaPoolCard(string Name, string Total, string Period, str
     }
 }
 
-public sealed partial class GachaViewModel(GachaStore store, GachaClient client, GachaIcons icons) : PageViewModel
+public sealed partial class GachaViewModel(GachaStore store, GachaClient client, GachaIcons icons, MiyousheService miyoushe) : PageViewModel
 {
     [ObservableProperty]
     public partial IReadOnlyList<string> Uids { get; private set; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasUid))]
+    [NotifyPropertyChangedFor(nameof(HasUid), nameof(SourceText))]
     public partial string? Uid { get; set; }
 
     public bool HasUid => Uid is not null;
-    public bool IsEmpty => !HasUid && IsLoaded;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEmpty))]
-    private partial bool IsLoaded { get; set; }
+    public partial bool IsEmpty { get; private set; }
+
+    /// <summary>已登录米游社的国服角色，不用打开游戏就能同步。</summary>
+    private IReadOnlyList<GameRole> _roles = [];
+
+    private GameRole? Role => _roles.FirstOrDefault(x => x.Uid == Uid);
+
+    public bool HasRoles => _roles.Count > 0;
+
+    public bool AutoSync
+    {
+        get => App.ViewModel.AutoSyncGacha;
+        set => App.ViewModel.AutoSyncGacha = value;
+    }
 
     /// <summary>头像在列表中的显示大小，与 GachaCard 中的 Image 一致。</summary>
     private const int IconSize = 28;
@@ -111,13 +124,13 @@ public sealed partial class GachaViewModel(GachaStore store, GachaClient client,
     [ObservableProperty]
     public partial string Progress { get; private set; } = "";
 
-    public string SourceText => App.ViewModel.SelectedGame is { } game
+    public string SourceText => Role is not null ? "已登录米游社，不用打开游戏就能更新记录" : App.ViewModel.SelectedGame is { } game
         ? $"先在游戏内打开祈愿历史记录，再更新记录（{game.RegionName}）"
         : "请先在“启动”页选择游戏客户端";
 
     async partial void OnUidChanged(string? value)
     {
-        OnPropertyChanged(nameof(IsEmpty));
+        IsEmpty = false;
         try
         {
             var items = value is null ? [] : await Task.Run(() => store.Load(value));
@@ -125,6 +138,7 @@ public sealed partial class GachaViewModel(GachaStore store, GachaClient client,
             if (value != Uid)
                 return;
             Pools = [.. GachaStats.Analyze(items).Select(GachaPoolCard.From)];
+            IsEmpty = Pools.Count == 0;
             await LoadIconsAsync(Pools);
         }
         catch (System.Data.Common.DbException e)
@@ -170,14 +184,38 @@ public sealed partial class GachaViewModel(GachaStore store, GachaClient client,
 
     private async Task ReloadAsync(string? uid)
     {
-        Uids = await Task.Run(store.LoadUids);
-        IsLoaded = true;
+        (Uids, _roles) = await Task.Run(() =>
+        {
+            var roles = miyoushe.LoadRoles();
+            // 还没有记录的角色也列出来，选中后就能同步
+            return ((IReadOnlyList<string>)[.. store.LoadUids().Union(roles.Select(x => x.Uid))], (IReadOnlyList<GameRole>)roles);
+        });
+        OnPropertyChanged(nameof(HasRoles));
+        OnPropertyChanged(nameof(SourceText));
         // 先清空，同一个 UID 有新记录时也会重新统计
         Uid = null;
         Uid = uid is not null && Uids.Contains(uid) ? uid : Uids.FirstOrDefault();
+        IsEmpty |= Uid is null;
     }
 
-    public Task SyncAsync(bool full) => RunAsync(async () =>
+    /// <summary>当前账号登录过米游社时从米游社同步，否则使用游戏缓存里的链接。</summary>
+    public Task SyncAsync(bool full) => Role is not { } role ? SyncFromCacheAsync(full) : RunAsync(async () =>
+    {
+        GachaUrl url;
+        try
+        {
+            url = await Task.Run(() => miyoushe.CreateGachaUrlAsync(role));
+        }
+        catch (ApiException e)
+        {
+            // 不自动改用缓存，缓存里的可能是另一个账号
+            Show($"{e.Message}\n也可以在游戏内打开祈愿历史记录，再从“更多”里选择“从游戏缓存更新”。", InfoBarSeverity.Error);
+            return;
+        }
+        await SyncAsync(url, full);
+    });
+
+    public Task SyncFromCacheAsync(bool full) => RunAsync(async () =>
     {
         if (App.ViewModel.SelectedGame is not { } game)
         {
@@ -190,6 +228,11 @@ public sealed partial class GachaViewModel(GachaStore store, GachaClient client,
             Show("没有找到祈愿链接。请在游戏内打开祈愿历史记录，然后再同步。", InfoBarSeverity.Warning);
             return;
         }
+        await SyncAsync(url, full);
+    });
+
+    private async Task SyncAsync(GachaUrl url, bool full)
+    {
         var uid = Uid;
         try
         {
@@ -203,7 +246,25 @@ public sealed partial class GachaViewModel(GachaStore store, GachaClient client,
             // 中途失败时，已完成的卡池也已保存
             await ReloadAsync(uid ?? Uid);
         }
-    });
+    }
+
+    /// <summary>为今天还没有同步过的角色同步，由 <see cref="MainViewModel"/> 定时调用。</summary>
+    /// <returns>当天不再尝试的失败，没有时为 null。</returns>
+    public async Task<string?> AutoSyncAsync()
+    {
+        // 用户正在手动同步或导入，等下一次
+        if (IsBusy)
+            return null;
+        var attempts = await Task.Run(() => miyoushe.AutoSyncGachaAsync(client, DateTimeOffset.Now));
+        if (attempts.Any(x => x.Added > 0))
+        {
+            if (!IsBusy)
+                await RefreshAsync();
+            await App.Home.RefreshAsync();
+        }
+        var problems = attempts.Where(x => x.Error is not null && !x.WillRetry).Select(x => $"{x.Role.DisplayName}：{x.Error!.Message}").ToList();
+        return problems.Count == 0 ? null : $"祈愿记录没有自动更新，今天不会再自动尝试，可以在“抽卡”页手动更新。\n{string.Join('\n', problems)}";
+    }
 
     public Task ImportAsync(string file) => RunAsync(async () =>
     {

@@ -48,8 +48,8 @@ public partial class App : Application
         Update = new UpdateViewModel(new UpdateClient(UpdateClient.CreateHttp(), UpdateManifest.TrustedKeys), new UpdateLayout(AppContext.BaseDirectory));
         var gacha = new GachaStore(Database);
         var client = new GachaClient(Http, gacha);
-        Gacha = new GachaViewModel(gacha, client, new GachaIcons(Http, gacha, client, GachaIcons.DefaultFolder));
         var miyoushe = new MiyousheService(Http, new AccountStore(Database));
+        Gacha = new GachaViewModel(gacha, client, new GachaIcons(Http, gacha, client, GachaIcons.DefaultFolder), miyoushe);
         Note = new NoteViewModel(miyoushe, new ToastScheduler("HutaoLauncher", Path.Combine(AppContext.BaseDirectory, "Assets", "Toast.png")));
         Home = new HomeViewModel(PlayTime, gacha, miyoushe);
         Window = new MainWindow();

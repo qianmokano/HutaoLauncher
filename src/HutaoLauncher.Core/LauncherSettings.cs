@@ -28,6 +28,8 @@ public sealed class LauncherSettings
     public string BetterGiPath { get; set; } = "";
     public bool TrackPlayTime { get; set; } = true;
     public bool AutoSign { get; set; }
+    /// <summary>每天自动从米游社同步祈愿记录。</summary>
+    public bool AutoSyncGacha { get; set; }
     public bool RemindResin { get; set; }
     /// <summary>树脂达到这个数量时提醒。</summary>
     public int ResinReminderAt { get; set; } = 180;

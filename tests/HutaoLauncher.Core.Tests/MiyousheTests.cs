@@ -1,4 +1,5 @@
 using System.Text;
+using HutaoLauncher.Core.Gacha;
 using HutaoLauncher.Core.Miyoushe;
 using HutaoLauncher.Core.Storage;
 using HutaoLauncher.Core.Web;
@@ -53,6 +54,7 @@ public sealed class MiyousheTests : IDisposable
             MiyousheProtocol.Sign(MiyousheProtocol.SaltX4, "server=cn_gf01&role_id=100000001", "", 1700000000, "123456"));
         Assert.Equal("1700000000,abc123,2cc30df237d3a4c9b552fd038ced7764",
             MiyousheProtocol.Sign(MiyousheProtocol.SaltPassport, "", """{"a":1}""", 1700000000, "abc123"));
+        Assert.Equal("1700000000,abc123,1339330bbead8294cb7eed8e73e20d97", MiyousheProtocol.SignV1(MiyousheProtocol.SaltLK2, 1700000000, "abc123"));
     }
 
     [Fact]
@@ -320,17 +322,65 @@ public sealed class MiyousheTests : IDisposable
     }
 
     [Fact]
+    public async Task Gacha_link_only_sends_stoken()
+    {
+        SignedIn();
+        _routes["genAuthKey"] = _ => FakeHttp.Ok("""{"sign_type":2,"authkey_ver":1,"authkey":"a+b/c="}""");
+        var url = await Service.CreateGachaUrlAsync(Role);
+
+        var (request, body) = Assert.Single(_http.Requests);
+        Assert.Equal("https://api-takumi.mihoyo.com/binding/api/genAuthKey", request.RequestUri!.AbsoluteUri);
+        Assert.Equal("""{"auth_appid":"webview_gacha","game_biz":"hk4e_cn","game_uid":"100000001","region":"cn_gf01"}""", body);
+        Assert.Equal("mid=mid;stoken=stoken-secret", request.Headers.GetValues("Cookie").Single());
+        var ds = request.Headers.GetValues("DS").Single().Split(',');
+        Assert.Equal(MiyousheProtocol.SignV1(MiyousheProtocol.SaltLK2, long.Parse(ds[0]), ds[1]), string.Join(',', ds));
+        Assert.StartsWith("https://public-operation-hk4e.mihoyo.com/gacha_info/api/getGachaLog?", url.Page(301, 1, 0).AbsoluteUri);
+        Assert.Contains("&authkey=a%2Bb%2Fc%3D&", url.Page(301, 1, 0).AbsoluteUri);
+    }
+
+    [Fact]
+    public async Task Gacha_auto_sync_runs_once_a_day_and_retries_when_offline()
+    {
+        SignedIn();
+        var gacha = new GachaClient(_http.Client, new GachaStore(new Database(Path.Combine(_dir, "data.db")))) { Delay = (_, _) => Task.CompletedTask };
+        _routes["genAuthKey"] = _ => throw new HttpRequestException("offline");
+        Assert.True(Assert.Single(await Service.AutoSyncGachaAsync(gacha, BeijingEvening)).WillRetry);
+
+        _routes["genAuthKey"] = _ => FakeHttp.Ok("""{"authkey":"key"}""");
+        _routes["getGachaLog"] = x => FakeHttp.Ok(x.RequestUri!.Query.Contains("gacha_type=301")
+            ? """{"list":[{"uid":"100000001","id":"5","gacha_type":"301","item_id":"10000089","name":"芙宁娜","item_type":"角色","rank_type":"5","time":"2026-12-01 10:00:00"}]}"""
+            : """{"list":[]}""");
+        Assert.Equal(1, Assert.Single(await Service.AutoSyncGachaAsync(gacha, BeijingEvening)).Added);
+        Assert.Empty(await Service.AutoSyncGachaAsync(gacha, BeijingEvening));
+        Assert.Equal(0, Assert.Single(await Service.AutoSyncGachaAsync(gacha, BeijingEvening.AddDays(1))).Added);
+    }
+
+    [Fact]
+    public async Task Gacha_auto_sync_stops_for_the_day_when_refused()
+    {
+        SignedIn();
+        var gacha = new GachaClient(_http.Client, new GachaStore(new Database(Path.Combine(_dir, "data.db"))));
+        _routes["genAuthKey"] = _ => FakeHttp.Error(-10001, "invalid request");
+        var error = Assert.Single(await Service.AutoSyncGachaAsync(gacha, BeijingEvening)).Error!;
+        Assert.DoesNotContain("secret", error.ToString());
+        Assert.Empty(await Service.AutoSyncGachaAsync(gacha, BeijingEvening));
+        Assert.Equal(1, Count("genAuthKey"));
+    }
+
+    [Fact]
     public async Task Logout_always_deletes_local_credentials()
     {
         SignedIn();
         _store.SaveNote(Role.Uid, new DailyNote(1, 200, 0, 0, 0, false, 0, 0, 0, 0, null, 0, 0, 0, null));
         _store.SetAutoSignDate(Role.Uid, "2026-12-29");
+        _store.SetGachaSyncDate(Role.Uid, "2026-12-29");
         _routes["logout"] = _ => FakeHttp.Error(-1);
         await Service.LogoutAsync("42");
         Assert.Empty(_store.LoadRoles());
         Assert.Null(_store.LoadCredentials("42"));
         Assert.Null(_store.LoadNote(Role.Uid));
         Assert.Null(_store.GetAutoSignDate(Role.Uid));
+        Assert.Null(_store.GetGachaSyncDate(Role.Uid));
         Assert.Equal(1, Count("logout"));
     }
 

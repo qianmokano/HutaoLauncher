@@ -86,6 +86,12 @@ public enum SignState
 /// <param name="Captcha">需要验证时，官方给出的验证；没有给出时为 null。</param>
 public sealed record SignResult(SignState State, int Days = 0, string? Reward = null, Captcha? Captcha = null);
 
+/// <summary>一个角色的祈愿记录自动同步结果。</summary>
+public sealed record AutoSyncAttempt(GameRole Role, int Added, Web.ApiException? Error)
+{
+    public bool WillRetry => Error is { IsTransient: true };
+}
+
 /// <summary>一个角色的自动签到结果，<paramref name="Result"/> 和 <paramref name="Error"/> 只有一个不为 null。</summary>
 public sealed record AutoSignAttempt(GameRole Role, SignResult? Result, Web.ApiException? Error)
 {
