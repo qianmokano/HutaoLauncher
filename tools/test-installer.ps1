@@ -10,10 +10,11 @@ $target = "$env:ProgramFiles\HutaoLauncher"
 $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\HutaoLauncher_is1'
 $shortcut = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\HutaoLauncher.lnk"
 $log = Join-Path $root 'artifacts\setup.log'
+$fakeGame = Join-Path $env:TEMP 'YuanShen.exe'
 
 if (-not (Test-Path $setup)) { throw 'Run tools/build.ps1 -Publish -Installer first' }
 if ((Test-Path $target) -or (Test-Path 'D:\HutaoLauncher') -or (Test-Path $key)) { throw 'HutaoLauncher is already installed on this computer' }
-if (Get-Process HutaoLauncher -ErrorAction SilentlyContinue) { throw 'Close HutaoLauncher first' }
+if (Get-Process HutaoLauncher, YuanShen, GenshinImpact -ErrorAction SilentlyContinue) { throw 'Close HutaoLauncher and the game first' }
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 $theme = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
@@ -167,18 +168,26 @@ try {
     Assert (@(Get-Process HutaoLauncher -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$first\HutaoLauncher.exe" }).Count -eq 1) 'window: launcher was not opened'
     Write-Host 'window: passed'
 
-    # Another location: nothing is removed while the launcher is open, then the old one goes away
+    # Another location: nothing is closed or removed while the game is running. Without the game the open
+    # launcher is closed and the old location goes away
+    Copy-Item "$env:SystemRoot\System32\cmd.exe" $fakeGame
+    $game = Start-Process $fakeGame '/k' -WindowStyle Hidden -PassThru
+    Start-Sleep 1
+    Assert (Get-Process YuanShen -ErrorAction SilentlyContinue) 'move: stand-in for the game did not start'
     Set-ItemProperty $theme AppsUseLightTheme 0
     $second = if ($first -ne $target) { $target } else { "$env:ProgramFiles\Test Folder\HutaoLauncher" }
     $ui = Open-Setup "/DIR=`"$second`""
     Invoke-Button $ui
     Start-Sleep 8
-    Assert (Get-Element $ui 'ErrorText').Current.Name 'move: no error while the launcher is open'
-    Assert (Test-Path "$first\HutaoLauncher.exe") 'move: removed while the launcher is open'
+    Assert (Get-Element $ui 'ErrorText').Current.Name 'move: no error while the game is running'
+    Assert (Get-Process HutaoLauncher -ErrorAction SilentlyContinue) 'move: launcher was closed while the game is running'
+    Assert (Test-Path "$first\HutaoLauncher.exe") 'move: removed while the game is running'
     Save-Screen 'setup-4-error-dark'
-    Stop-Launcher
+    $game | Stop-Process -Force
+    $game | Wait-Process -ErrorAction SilentlyContinue
     Invoke-Button $ui
     Wait-Done $ui 'move'
+    Assert (-not (Get-Process HutaoLauncher -ErrorAction SilentlyContinue)) 'move: launcher is still open'
     Save-Screen 'setup-5-moved-dark'
     Assert (-not (Test-Path $first)) 'move: old folder is left'
     Assert (Test-Path "$second\HutaoLauncher.exe") 'move: not installed'
@@ -212,4 +221,7 @@ finally {
     if ($null -ne $oldTheme) { Set-ItemProperty $theme AppsUseLightTheme $oldTheme }
     else { Remove-ItemProperty $theme AppsUseLightTheme -ErrorAction SilentlyContinue }
     Stop-Launcher
+    if ($game) { $game | Stop-Process -Force -ErrorAction SilentlyContinue }
+    Start-Sleep 1
+    Remove-Item $fakeGame -ErrorAction SilentlyContinue
 }
