@@ -57,6 +57,11 @@
                         <FontIcon Glyph="&#xE7C1;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="截图" Tag="Screenshot" ToolTipService.ToolTip="截图">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE91B;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
             </NavigationView.MenuItems>
             <Frame x:Name="ContentFrame" SizeChanged="ContentFrame_SizeChanged">
                 <Frame.RenderTransform>

@@ -33,6 +33,7 @@ A Genshin Impact launcher for PC, supporting the China, Bilibili and global serv
 - **Wish history**: syncs your wishes (without opening the game, if you play on the China server and are signed in to Miyoushe) and tracks pity, rate-up results and your 50/50 win rate. Imports [UIGF](https://uigf.org) v2 to v4 and exports v4.
 - **Real-time notes and daily check-in**: sign in by scanning a QR code with the Miyoushe app (China server) or through the built-in HoYoLAB page (global servers), view your real-time notes, and check in manually or automatically.
 - **Battle records**: view your Spiral Abyss and Imaginarium Theater results and teams. Each period is saved on your PC, so you can still view it after it is gone from the official API.
+- **Screenshots**: browse in-game screenshots, copy them or open them in their folder.
 - **Reminders**: sends a Windows notification when your resin reaches a chosen amount, all expeditions finish, your Realm Currency is full, or the Parametric Transformer is ready. The launcher doesn't need to stay in the background.
 - **Updates**: when a new version is found, one click downloads, verifies and installs it, then restarts the launcher. If the new version fails to start, the old one is restored automatically.
 
