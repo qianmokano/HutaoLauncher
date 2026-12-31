@@ -52,6 +52,7 @@ public sealed partial class MainViewModel : ObservableObject
                 OnPropertyChanged(name);
         }
         QueueSave();
+        ShortcutText = ShortcutHint;
         // 构造时还没有创建，由 App 负责第一次读取
         App.Account?.Refresh(value);
         _ = App.Events?.RefreshAsync();
@@ -530,6 +531,14 @@ public sealed partial class MainViewModel : ObservableObject
         AddWarning(text);
     }
 
+    /// <summary>启动过程中的问题。窗口没有显示时要显示出来，否则用户看不到。</summary>
+    private void AddLaunchWarning(string text)
+    {
+        AddWarning(text);
+        if (_isSilent && App.Window.IsHidden)
+            App.Window.BringToFront();
+    }
+
     private void AddWarning(string text) => WarningText = HasWarning ? $"{WarningText}\n{text}" : text;
 
     private bool CanLaunch => HasGame && Stage is null or LaunchStage.Recording;
@@ -600,9 +609,9 @@ public sealed partial class MainViewModel : ObservableObject
         {
             // 已在 UI 线程时必须立即显示，否则判断是否最小化时还看不到警告
             if (_dispatcher.HasThreadAccess)
-                AddWarning(x);
+                AddLaunchWarning(x);
             else
-                _dispatcher.TryEnqueue(() => AddWarning(x));
+                _dispatcher.TryEnqueue(() => AddLaunchWarning(x));
         };
         session.StageChanged += stageChanged;
         return session;
@@ -619,6 +628,59 @@ public sealed partial class MainViewModel : ObservableObject
         await App.Home.RefreshAsync();
         // 游戏里可能换了账号
         App.Account.Refresh(SelectedGame);
+    }
+
+    /// <summary>从快捷方式启动，过程中不显示窗口。</summary>
+    private bool _isSilent;
+
+    /// <param name="biz">要启动的客户端。</param>
+    public async Task LaunchFromShortcutAsync(string biz)
+    {
+        var game = SelectedGame?.GameBiz == biz ? SelectedGame : Games.FirstOrDefault(x => x.GameBiz == biz);
+        // 已经在启动或运行、还没有了解风险，或找不到游戏时，都需要用户处理
+        if (!CanSelectGame || !RiskAccepted || game is null)
+        {
+            App.Window.BringToFront();
+            if (game is null)
+            {
+                ClearWarning();
+                WarningTitle = "游戏没有启动";
+                AddWarning("没有找到快捷方式对应的客户端，请重新选择游戏程序，然后在设置里重新创建快捷方式。");
+            }
+            return;
+        }
+        SelectedGame = game;
+        _isSilent = App.Window.IsHidden;
+        try
+        {
+            var launch = LaunchCommand.ExecuteAsync(null);
+            // 平时由窗口显示后开始
+            StartBackgroundTasks();
+            await launch;
+        }
+        finally
+        {
+            _isSilent = false;
+        }
+    }
+
+    [ObservableProperty]
+    public partial string ShortcutText { get; private set; } = ShortcutHint;
+
+    private const string ShortcutHint = "双击后直接启动当前客户端，不显示启动器界面";
+
+    public void CreateShortcut()
+    {
+        if (SelectedGame is not { } game)
+            return;
+        try
+        {
+            ShortcutText = $"已创建：{Path.GetFileName(LaunchShortcut.CreateOnDesktop(game, Environment.ProcessPath!))}";
+        }
+        catch (IOException e)
+        {
+            ShortcutText = e.Message;
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanLaunch))]
@@ -646,7 +708,10 @@ public sealed partial class MainViewModel : ObservableObject
             if (x != LaunchStage.Running || started)
                 return;
             started = true;
-            if (MinimizeAfterLaunch && !HasWarning)
+            // 不记录时长时没有必要留在后台
+            if (_isSilent && App.Window.IsHidden && !KeepRunningOnClose)
+                App.Window.Close();
+            else if (MinimizeAfterLaunch && !HasWarning)
                 App.Window.Minimize();
         });
         try
@@ -657,7 +722,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (Stage == LaunchStage.Starting)
                 WarningTitle = "游戏没有启动";
-            AddWarning(e.Message);
+            AddLaunchWarning(e.Message);
         }
         finally
         {

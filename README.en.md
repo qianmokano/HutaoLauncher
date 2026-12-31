@@ -26,6 +26,7 @@ A Genshin Impact launcher for PC, supporting the China, Bilibili and global serv
 
 - **Game launch**: finds the game through the registry entries of the official HoYoPlay launcher, or lets you pick it manually. You can set the window mode and the game window size. Launch settings are kept separately for each client.
 - **Countdowns**: the home page shows the time left for current wishes and limited-time events. Can be turned off.
+- **Desktop shortcut**: starts a chosen client directly without showing the launcher window.
 - **Account switching**: saves the login of several game accounts and switches between them on the home page (not available for the Bilibili server).
 - **FPS unlock**: removes the 60 FPS cap, adjustable while the game is running.
 - **BetterGI integration**: starts BetterGI with the game and begins recognition automatically.
@@ -66,6 +67,15 @@ The launcher runs as administrator. If ordinary programs can modify it, or the p
 - **Known limitation**: the paths of these two programs come from the current user's settings and registry. Malware running under your account could still change them, and the launcher can't fully prevent this.
 
 ## Usage
+
+### Desktop shortcut
+
+Choose a client on the home page, then create the shortcut in settings. When you start the game from it:
+
+- FPS unlock, BetterGI and play time recording work as usual, and the launcher exits after the game does. The launcher window only appears if there is a problem.
+- The launcher needs administrator rights, so the Windows User Account Control prompt still appears.
+- To use the launcher itself, open it as usual.
+- Create the shortcut again if you move the launcher. Uninstalling doesn't remove it.
 
 ### Switching game accounts
 

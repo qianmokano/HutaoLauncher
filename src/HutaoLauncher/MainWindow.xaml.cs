@@ -36,7 +36,7 @@ public sealed partial class MainWindow : Window
         };
         App.ViewModel.SessionEnded += () =>
         {
-            if (!AppWindow.IsVisible)
+            if (IsHidden)
                 Close();
         };
         Nav.IsPaneOpen = !App.ViewModel.SidebarCollapsed;
@@ -46,7 +46,15 @@ public sealed partial class MainWindow : Window
     /// <summary>切换到导航栏中的页面，<paramref name="tag"/> 对应菜单项的 Tag。</summary>
     public void Open(string tag) => Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(x => (string)x.Tag == tag);
 
-    public void Minimize() => _presenter.Minimize();
+    /// <summary>没有显示过或已经转到后台。</summary>
+    public bool IsHidden => !AppWindow.IsVisible;
+
+    public void Minimize()
+    {
+        // 最小化隐藏的窗口会让它出现在任务栏
+        if (!IsHidden)
+            _presenter.Minimize();
+    }
 
     public void BringToFront()
     {

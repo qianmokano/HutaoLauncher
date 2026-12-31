@@ -13,6 +13,8 @@ public sealed partial class SettingsPage : Page
 
     private Visibility HasText(string text) => text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+    private void CreateShortcut_Click(object sender, RoutedEventArgs e) => ViewModel.CreateShortcut();
+
     private async void BrowseBetterGi_Click(object sender, RoutedEventArgs e)
         => await ExePicker.PickAsync(this, ViewModel.SetBetterGi, "请选择 BetterGI 安装目录中的 BetterGI.exe。");
 }

@@ -1,3 +1,4 @@
+using HutaoLauncher.Core;
 using HutaoLauncher.Core.Accounts;
 using HutaoLauncher.Core.Events;
 using HutaoLauncher.Core.Gacha;
@@ -17,6 +18,7 @@ public partial class App : Application
 {
     internal const string InstanceName = @"Local\HutaoLauncher.Activate";
     private EventWaitHandle? _activate;
+    private EventWaitHandle[] _launches = [];
 
     public static MainWindow Window { get; private set; } = null!;
     public static Database Database { get; } = new(Database.DefaultPath);
@@ -39,11 +41,14 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        // 单实例：第二次打开时唤起已有窗口
+        var client = LaunchShortcut.Parse(Program.Arguments);
+        // 要在 InstanceName 之前创建，第二个启动器看到它时，这些一定已经可以使用
+        _launches = [.. LaunchShortcut.Clients.Select(x => new EventWaitHandle(false, EventResetMode.AutoReset, $@"Local\HutaoLauncher.Launch.{x}"))];
+        // 单实例：第二次打开时唤起已有窗口，从快捷方式打开时让已有的启动器启动游戏
         _activate = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName, out var isFirst);
         if (!isFirst)
         {
-            _activate.Set();
+            (client is null ? _activate : _launches[LaunchShortcut.Clients.ToList().IndexOf(client)]).Set();
             // 更新后用户自己先打开了新版，也算启动成功
             Updater.SignalReady(Program.Arguments);
             Exit();
@@ -55,22 +60,33 @@ public partial class App : Application
         Account.Refresh(ViewModel.SelectedGame);
         Update = new UpdateViewModel(new UpdateClient(UpdateClient.CreateHttp(), UpdateManifest.TrustedKeys), new UpdateLayout(AppContext.BaseDirectory));
         var gacha = new GachaStore(Database);
-        var client = new GachaClient(Http, gacha);
+        var gachaClient = new GachaClient(Http, gacha);
         var miyoushe = new MiyousheService(Http, new AccountStore(Database));
-        var icons = new GachaIcons(Http, gacha, client, GachaIcons.DefaultFolder);
-        Gacha = new GachaViewModel(gacha, client, icons, miyoushe);
+        var icons = new GachaIcons(Http, gacha, gachaClient, GachaIcons.DefaultFolder);
+        Gacha = new GachaViewModel(gacha, gachaClient, icons, miyoushe);
         var records = new BattleRecordStore(Database);
         Record = new RecordViewModel(miyoushe, records, new BattleRecordService(miyoushe, records), icons);
         Note = new NoteViewModel(miyoushe, new ToastScheduler("HutaoLauncher", Path.Combine(AppContext.BaseDirectory, "Assets", "Toast.png")));
         Home = new HomeViewModel(PlayTime, gacha, miyoushe);
         Events = new EventViewModel(new GameEventClient(Http, GameEventClient.DefaultCacheFile), miyoushe);
         Window = new MainWindow();
-        Window.Activate();
+        // 从快捷方式打开时不显示窗口，需要用户处理时才显示
+        if (client is null)
+            Window.Activate();
+        else
+            _ = ViewModel.LaunchFromShortcutAsync(client);
 
         var thread = new Thread(() =>
         {
-            while (_activate.WaitOne())
-                Window.DispatcherQueue.TryEnqueue(Window.BringToFront);
+            WaitHandle[] events = [_activate, .. _launches];
+            while (true)
+            {
+                var index = WaitHandle.WaitAny(events);
+                if (index == 0)
+                    Window.DispatcherQueue.TryEnqueue(Window.BringToFront);
+                else
+                    Window.DispatcherQueue.TryEnqueue(() => _ = ViewModel.LaunchFromShortcutAsync(LaunchShortcut.Clients[index - 1]));
+            }
         }) { IsBackground = true };
         thread.Start();
     }
