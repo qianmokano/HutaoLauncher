@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using HutaoLauncher.Core.Characters;
 using HutaoLauncher.Core.Storage;
 
 namespace HutaoLauncher.Core.Miyoushe;
@@ -69,6 +70,23 @@ public sealed class AccountStore(Database database)
 
     private static string NoteKey(string uid) => $"note:{uid}";
 
+    /// <summary>上次查询到的角色；没有或格式已变化时返回 null。</summary>
+    internal CharacterBox? LoadCharacters(string uid)
+    {
+        try
+        {
+            return GetValue(CharactersKey(uid)) is { } json ? JsonSerializer.Deserialize<CharacterBox>(json) : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    internal void SaveCharacters(string uid, CharacterBox box) => SetValue(CharactersKey(uid), JsonSerializer.Serialize(box));
+
+    private static string CharactersKey(string uid) => $"characters:{uid}";
+
     public List<GameRole> LoadRoles()
     {
         using var connection = database.Open();
@@ -119,7 +137,7 @@ public sealed class AccountStore(Database database)
         // 覆盖被删除的内容，避免凭据留在文件里
         connection.Execute("PRAGMA secure_delete = ON");
         using var transaction = connection.BeginTransaction();
-        foreach (var prefix in new[] { NoteKey(""), AutoSignKey(""), GachaSyncKey(""), RecordSyncKey("") })
+        foreach (var prefix in new[] { NoteKey(""), AutoSignKey(""), GachaSyncKey(""), RecordSyncKey(""), CharactersKey("") })
             connection.Execute("DELETE FROM kv WHERE key IN (SELECT $prefix || uid FROM game_role WHERE aid = $aid)", ("$prefix", prefix), ("$aid", aid));
         connection.Execute("DELETE FROM game_role WHERE aid = $aid", ("$aid", aid));
         connection.Execute("DELETE FROM account WHERE aid = $aid", ("$aid", aid));

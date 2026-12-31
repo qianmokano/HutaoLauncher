@@ -188,7 +188,7 @@ public sealed partial class RecordViewModel(MiyousheService miyoushe, BattleReco
     {
         try
         {
-            var captcha = await Task.Run(() => miyoushe.CreateRecordCaptchaAsync(role));
+            var captcha = await Task.Run(() => miyoushe.CreateRecordCaptchaAsync(role, RecordGroup.Battle));
             if (await verify(captcha) is { } result)
             {
                 await SyncAsync(result);
