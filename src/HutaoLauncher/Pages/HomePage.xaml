@@ -121,6 +121,7 @@
                                     VerticalAlignment="Center"
                                     VerticalContentAlignment="Center"
                                     AutomationProperties.Name="选择客户端"
+                                    IsEnabled="{x:Bind ViewModel.CanSelectGame, Mode=OneWay}"
                                     ItemsSource="{x:Bind ViewModel.Games}"
                                     SelectedItem="{x:Bind ViewModel.SelectedGame, Mode=TwoWay}"
                                     Visibility="{x:Bind ViewModel.HasGame, Mode=OneWay}">
@@ -131,11 +132,30 @@
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
                                 <Button
+                                    Height="44"
+                                    MaxWidth="150"
+                                    AutomationProperties.Name="切换游戏账号"
+                                    IsEnabled="{x:Bind ViewModel.CanSelectGame, Mode=OneWay}"
+                                    ToolTipService.ToolTip="切换游戏账号"
+                                    Visibility="{x:Bind Account.IsSupported, Mode=OneWay}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon FontSize="16" Glyph="&#xE77B;" />
+                                        <TextBlock MaxWidth="96" Text="{x:Bind Account.Text, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <Button.Flyout>
+                                        <MenuFlyout Opening="Accounts_Opening">
+                                            <!-- 占位，没有菜单项时可能打不开；打开时会重新生成 -->
+                                            <MenuFlyoutItem IsEnabled="False" Text="正在读取…" />
+                                        </MenuFlyout>
+                                    </Button.Flyout>
+                                </Button>
+                                <Button
                                     Width="44"
                                     Height="44"
                                     Padding="0"
                                     AutomationProperties.Name="选择游戏程序"
                                     Click="BrowseGame_Click"
+                                    IsEnabled="{x:Bind ViewModel.CanSelectGame, Mode=OneWay}"
                                     ToolTipService.ToolTip="选择游戏程序">
                                     <FontIcon FontSize="16" Glyph="&#xE838;" />
                                 </Button>

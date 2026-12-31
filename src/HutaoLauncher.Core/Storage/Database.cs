@@ -59,6 +59,16 @@ public sealed class Database(string path)
         );
         """,
         "ALTER TABLE gacha_meta ADD COLUMN icon TEXT NOT NULL DEFAULT ''",
+        """
+        CREATE TABLE game_account (
+            biz      TEXT    NOT NULL,
+            uid      TEXT    NOT NULL,
+            name     TEXT    NOT NULL,
+            secret   BLOB    NOT NULL,
+            saved_ms INTEGER NOT NULL,
+            PRIMARY KEY (biz, uid)
+        );
+        """,
     ];
 
     private readonly Lock _lock = new();

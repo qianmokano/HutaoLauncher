@@ -31,7 +31,7 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<GameInstall> Games { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasGame), nameof(GamePathText), nameof(IsUnlockOutdated), nameof(OutdatedMessage))]
+    [NotifyPropertyChangedFor(nameof(HasGame), nameof(GamePathText), nameof(ProfileText), nameof(IsUnlockOutdated), nameof(OutdatedMessage))]
     [NotifyCanExecuteChangedFor(nameof(LaunchCommand))]
     public partial GameInstall? SelectedGame { get; set; }
 
@@ -45,7 +45,38 @@ public sealed partial class MainViewModel : ObservableObject
         if (value is null)
             return;
         _settings.GamePath = value.ExePath;
+        if (_settings.ProfileBiz != value.GameBiz)
+        {
+            _settings.SwitchProfile(value.GameBiz);
+            foreach (var name in ProfileProperties)
+                OnPropertyChanged(name);
+        }
         QueueSave();
+        // 构造时还没有创建，由 App 负责第一次读取
+        App.Account?.Refresh(value);
+    }
+
+    /// <summary>切换客户端后会变化的属性。</summary>
+    private static readonly string[] ProfileProperties =
+    [
+        nameof(UnlockFps), nameof(TargetFps), nameof(PowerSave), nameof(IsFpsRisky), nameof(IsUnlockOutdated), nameof(StartBetterGi), nameof(CanToggleBetterGi),
+        nameof(WindowModeIndex), nameof(IsWindowed), nameof(WindowSizeIndex), nameof(ExtraArguments),
+    ];
+
+    /// <summary>由启动器运行游戏时不能切换，否则正在使用的帧率设置会换成另一个客户端的。</summary>
+    public bool CanSelectGame => Stage is null or LaunchStage.Recording;
+
+    public string ProfileText => SelectedGame is { } game ? $"游戏启动（{game.RegionName}）" : "游戏启动";
+    public string ProfileHint => Games.Select(x => x.GameBiz).Distinct().Count() > 1
+        ? "窗口、启动参数、后台省电、帧率和 BetterGI 开关按客户端分别保存，在“启动”页切换客户端" : "";
+
+    /// <summary>已在运行的可能不是选中的客户端，选中它才会使用正确的设置。</summary>
+    private void SelectRunning(System.Diagnostics.Process process)
+    {
+        if (GameInstall.FromProcess(process.Id) is not { } running)
+            return;
+        GameInstall.AddOrUpdate(Games, running);
+        SelectedGame = Games.First(x => x.ExePath.Equals(running.ExePath, StringComparison.OrdinalIgnoreCase));
     }
 
     private void RefreshGames()
@@ -443,7 +474,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     // ---- 启动 ----
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsPreparing), nameof(LaunchText), nameof(StatusText))]
+    [NotifyPropertyChangedFor(nameof(IsPreparing), nameof(CanSelectGame), nameof(LaunchText), nameof(StatusText))]
     [NotifyCanExecuteChangedFor(nameof(LaunchCommand))]
     public partial LaunchStage? Stage { get; private set; }
 
@@ -482,6 +513,12 @@ public sealed partial class MainViewModel : ObservableObject
         WarningTitle = DefaultWarningTitle;
     }
 
+    public void WarnAccount(string text)
+    {
+        WarningTitle = "账号没有切换或保存";
+        AddWarning(text);
+    }
+
     private void AddWarning(string text) => WarningText = HasWarning ? $"{WarningText}\n{text}" : text;
 
     private bool CanLaunch => HasGame && Stage is null or LaunchStage.Recording;
@@ -505,7 +542,10 @@ public sealed partial class MainViewModel : ObservableObject
             if (process is null || Stage is not null || process.Id == _unwatchable)
                 process?.Dispose();
             else
+            {
+                SelectRunning(process);
                 _watch = WatchAsync(process);
+            }
         }
         finally
         {
@@ -566,12 +606,19 @@ public sealed partial class MainViewModel : ObservableObject
         if (Stage is null)
             SessionEnded?.Invoke();
         await App.Home.RefreshAsync();
+        // 游戏里可能换了账号
+        App.Account.Refresh(SelectedGame);
     }
 
     [RelayCommand(CanExecute = nameof(CanLaunch))]
     private async Task LaunchAsync()
     {
         ClearWarning();
+        using (var running = GameSession.FindRunningGame())
+        {
+            if (running is not null)
+                SelectRunning(running);
+        }
         SaveNow();
         // 先占住状态，等待期间不会再自动开始记录
         Stage = LaunchStage.Starting;

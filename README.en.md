@@ -24,7 +24,8 @@ A Genshin Impact launcher for PC, supporting the China, Bilibili and global serv
 
 ## Features
 
-- **Game launch**: finds the game through the registry entries of the official HoYoPlay launcher, or lets you pick it manually. You can set the window mode and the game window size.
+- **Game launch**: finds the game through the registry entries of the official HoYoPlay launcher, or lets you pick it manually. You can set the window mode and the game window size. Launch settings are kept separately for each client.
+- **Account switching**: saves the login of several game accounts and switches between them on the home page (not available for the Bilibili server).
 - **FPS unlock**: removes the 60 FPS cap, adjustable while the game is running.
 - **BetterGI integration**: starts BetterGI with the game and begins recognition automatically.
 - **Play time**: records and summarizes your play time, and can import history from Starward.
@@ -51,7 +52,7 @@ You can also download and extract `HutaoLauncher-<version>-win-x64.zip`. Put the
 
 ### Uninstalling
 
-Uninstall it from "Installed apps" in Windows. Your settings, wish history, play time and encrypted Miyoushe credentials are kept. If you no longer need them, delete `%LocalAppData%\HutaoLauncher` manually.
+Uninstall it from "Installed apps" in Windows. Your settings, wish history, play time, and encrypted Miyoushe credentials and game logins are kept. If you no longer need them, delete `%LocalAppData%\HutaoLauncher` manually.
 
 ### Security notes
 
@@ -62,6 +63,14 @@ The launcher runs as administrator. If ordinary programs can modify it, or the p
 - **Known limitation**: the paths of these two programs come from the current user's settings and registry. Malware running under your account could still change them, and the launcher can't fully prevent this.
 
 ## Usage
+
+### Switching game accounts
+
+1. Sign in to the first account in the game, enter the game world once, then exit the game.
+2. On the home page, click the account button next to the client and choose "保存当前登录的账号" (save the signed-in account).
+3. Repeat for your other accounts, then switch between them from the same menu. You can only switch while the game is closed.
+
+A saved login stops working after you sign out in the game or change your password. Sign in again and save it again. The Bilibili server uses its own login and isn't supported.
 
 ### Play time
 
@@ -95,7 +104,7 @@ Settings and data are stored on your PC in `%LocalAppData%\HutaoLauncher`:
 | File | Contents |
 |---|---|
 | `settings.json` | Settings |
-| `data.db` | Play time, wish history, Miyoushe accounts and the last fetched real-time notes (SQLite) |
+| `data.db` | Play time, wish history, Miyoushe accounts, saved game accounts and the last fetched real-time notes (SQLite) |
 | `icons` | Character and weapon icons, downloaded from official miHoYo servers and cached. Safe to delete at any time |
 | `data.db.bak` | Temporary backup made during a launcher update, deleted the next time the launcher opens after updating |
 | `webview` | Browser data from the human verification page. Safe to delete at any time |
@@ -108,6 +117,8 @@ The launcher goes online for the following:
 - **Device registration**: the first time you fetch notes or check in, the launcher registers the device with miHoYo to get an identifier, because requests for notes are rejected without one. It submits a randomly generated device ID, your time zone, your language and the number of processor threads.
 - **Human verification**: the verification component is loaded from GeeTest (geetest.com), the provider Miyoushe uses. The page contains no login credentials.
 - **GitHub**: used to check for and download updates. Automatic checks run at most once a day, send no account or device information, and can be turned off in settings.
+
+Saved game logins are also encrypted with DPAPI. They are only read and written on your PC and are never sent anywhere. Deleting one from the account menu removes it.
 
 ## Contributing
 
