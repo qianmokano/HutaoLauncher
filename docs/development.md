@@ -13,6 +13,7 @@
 |---|---|
 | `src/HutaoLauncher` | WinUI 3 界面 |
 | `src/HutaoLauncher.Core` | 查找游戏、启动流程、帧率解锁、联动 |
+| `src/HutaoLauncher.Core/Accounts` | 保存和切换游戏账号 |
 | `src/HutaoLauncher.Core/Reminders` | 树脂和派遣提醒 |
 | `src/HutaoLauncher.Core/Update` | 启动器自身的更新 |
 | `src/HutaoLauncher.Core/PlayTime`、`Gacha`、`Miyoushe` | 时长、祈愿记录、便笺和签到 |

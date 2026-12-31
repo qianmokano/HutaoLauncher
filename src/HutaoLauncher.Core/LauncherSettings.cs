@@ -5,6 +5,10 @@ namespace HutaoLauncher.Core;
 
 public enum WindowMode { GameDefault, Fullscreen, Borderless, Windowed }
 
+/// <summary>一个客户端的启动设置。</summary>
+public sealed record LaunchProfile(bool UnlockFps, int TargetFps, bool PowerSave, WindowMode WindowMode, string WindowSize, string ExtraArguments, bool StartBetterGi);
+
+/// <summary>启动设置的属性始终是当前客户端的，其他客户端的保存在 <see cref="Profiles"/>，用 <see cref="SwitchProfile"/> 切换。</summary>
 public sealed class LauncherSettings
 {
     public const int MinFps = 30;
@@ -43,6 +47,27 @@ public sealed class LauncherSettings
     public DateTimeOffset? UpdateCheckedAt { get; set; }
     public bool RiskAccepted { get; set; }
 
+    /// <summary>以 <see cref="GameInstall.GameBiz"/> 为键。当前客户端的可能已经过时，以属性为准。</summary>
+    public Dictionary<string, LaunchProfile> Profiles { get; set; } = [];
+
+    /// <summary>启动设置现在属于哪个客户端；从旧版升级后第一次选择客户端前为空。</summary>
+    public string ProfileBiz { get; set; } = "";
+
+    /// <summary>换成另一个客户端的启动设置。第一次使用的客户端沿用当前的设置。</summary>
+    public void SwitchProfile(string biz)
+    {
+        if (biz == ProfileBiz)
+            return;
+        if (ProfileBiz.Length > 0)
+            Profiles[ProfileBiz] = new LaunchProfile(UnlockFps, TargetFps, PowerSave, WindowMode, WindowSize, ExtraArguments, StartBetterGi);
+        ProfileBiz = biz;
+        if (!Profiles.TryGetValue(biz, out var x))
+            return;
+        (UnlockFps, TargetFps, PowerSave, WindowMode, WindowSize, ExtraArguments, StartBetterGi)
+            = (x.UnlockFps, x.TargetFps, x.PowerSave, x.WindowMode, x.WindowSize, x.ExtraArguments, x.StartBetterGi);
+        Sanitize();
+    }
+
     public string BuildArguments()
     {
         var mode = WindowMode switch
@@ -69,6 +94,10 @@ public sealed class LauncherSettings
         GamePath ??= "";
         ExtraArguments ??= "";
         BetterGiPath ??= "";
+        ProfileBiz ??= "";
+        Profiles ??= [];
+        foreach (var biz in Profiles.Where(x => x.Value is null).Select(x => x.Key).ToList())
+            Profiles.Remove(biz);
         if (!Enum.IsDefined(WindowMode))
             WindowMode = WindowMode.GameDefault;
     }

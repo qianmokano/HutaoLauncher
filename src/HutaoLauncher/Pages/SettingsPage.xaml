@@ -9,7 +9,8 @@
             <StackPanel MaxWidth="1020" Spacing="{StaticResource SettingsCardSpacing}">
                 <TextBlock Margin="0,0,0,12" Style="{StaticResource TitleTextBlockStyle}" Text="设置" />
 
-                <TextBlock Margin="0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="游戏启动" />
+                <TextBlock Margin="0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.ProfileText, Mode=OneWay}" />
+                <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.ProfileHint}" TextWrapping="Wrap" Visibility="{x:Bind HasText(ViewModel.ProfileHint)}" />
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Header="窗口模式">
                     <ComboBox
                         MinWidth="140"

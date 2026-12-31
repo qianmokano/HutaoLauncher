@@ -1,3 +1,4 @@
+using HutaoLauncher.Core.Accounts;
 using HutaoLauncher.Core.Gacha;
 using HutaoLauncher.Core.Miyoushe;
 using HutaoLauncher.Core.PlayTime;
@@ -20,6 +21,7 @@ public partial class App : Application
     public static PlayTimeStore PlayTime { get; } = new(Database);
     public static HttpClient Http { get; } = MihoyoApi.CreateClient();
     public static HomeViewModel Home { get; private set; } = null!;
+    public static AccountViewModel Account { get; private set; } = null!;
     public static GachaViewModel Gacha { get; private set; } = null!;
     public static NoteViewModel Note { get; private set; } = null!;
     public static UpdateViewModel Update { get; private set; } = null!;
@@ -45,6 +47,8 @@ public partial class App : Application
         }
 
         ViewModel = new MainViewModel();
+        Account = new AccountViewModel(new GameAccounts(Database, new RegistryGameLogin()));
+        Account.Refresh(ViewModel.SelectedGame);
         Update = new UpdateViewModel(new UpdateClient(UpdateClient.CreateHttp(), UpdateManifest.TrustedKeys), new UpdateLayout(AppContext.BaseDirectory));
         var gacha = new GachaStore(Database);
         var client = new GachaClient(Http, gacha);

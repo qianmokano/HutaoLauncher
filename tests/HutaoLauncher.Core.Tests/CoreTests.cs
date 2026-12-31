@@ -69,6 +69,41 @@ public sealed class CoreTests : IDisposable
     }
 
     [Fact]
+    public void Each_client_keeps_its_own_launch_settings()
+    {
+        var store = new SettingsStore(Path.Combine(_dir, "settings.json"));
+        // 旧版的设置里没有客户端信息，归第一个选中的客户端
+        var settings = new LauncherSettings { TargetFps = 90, ExtraArguments = "-cn", AutoSign = true };
+        settings.SwitchProfile("hk4e_cn");
+        Assert.Equal((90, "-cn"), (settings.TargetFps, settings.ExtraArguments));
+
+        // 第一次使用的客户端沿用当前设置，之后互不影响
+        settings.SwitchProfile("hk4e_global");
+        Assert.Equal(90, settings.TargetFps);
+        (settings.TargetFps, settings.ExtraArguments, settings.UnlockFps, settings.WindowMode) = (60, "-os", false, WindowMode.Borderless);
+        store.Save(settings);
+
+        settings = store.Load();
+        settings.SwitchProfile("hk4e_cn");
+        Assert.Equal((90, "-cn", true, WindowMode.GameDefault), (settings.TargetFps, settings.ExtraArguments, settings.UnlockFps, settings.WindowMode));
+        settings.SwitchProfile("hk4e_global");
+        Assert.Equal((60, "-os", false, WindowMode.Borderless), (settings.TargetFps, settings.ExtraArguments, settings.UnlockFps, settings.WindowMode));
+        Assert.True(settings.AutoSign);
+    }
+
+    [Fact]
+    public void Broken_launch_profiles_are_repaired()
+    {
+        var path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(path, """{"ProfileBiz":"a","Profiles":{"b":{"TargetFps":9999,"WindowSize":"1x1"},"c":null}}""");
+        var settings = new SettingsStore(path).Load();
+        settings.SwitchProfile("c");
+        Assert.Equal(120, settings.TargetFps);
+        settings.SwitchProfile("b");
+        Assert.Equal((LauncherSettings.MaxFps, "", ""), (settings.TargetFps, settings.WindowSize, settings.ExtraArguments));
+    }
+
+    [Fact]
     public void Failed_backup_keeps_original_settings()
     {
         var path = Path.Combine(_dir, "settings.json");
