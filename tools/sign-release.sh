@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
-# 给 CI 创建的草稿 Release 签名并公开。私钥只放在本机，不要上传到 GitHub。
-# 用法: tools/sign-release.sh v0.2.0
+# 给 CI 创建的草稿 Release 签名并公开。
+# 用法: tools/sign-release.sh v0.2.0 [--yes]
+# --yes 跳过确认，供 .github/workflows/upstream.yml 使用。它的私钥存放在 GitHub 的 release 环境里，备用私钥不要上传。
 # 私钥默认为 ~/.config/hutao-launcher/signing-key.pem，可用 HUTAO_SIGNING_KEY 指定。需要 gh、jq 和 openssl。
 set -euo pipefail
 tag="${1:?用法: tools/sign-release.sh <标签，如 v0.2.0>}"
+yes=
+case "${2:-}" in
+  '') ;;
+  --yes) yes=1 ;;
+  *) echo "未知参数 $2" >&2; exit 1 ;;
+esac
 version="${tag#v}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 key="${HUTAO_SIGNING_KEY:-$HOME/.config/hutao-launcher/signing-key.pem}"
 keys="$root/src/HutaoLauncher.Core/Update"
-repo="qianmokano/HutaoLauncher"
+repo="${GITHUB_REPOSITORY:-qianmokano/HutaoLauncher}"
 setup="HutaoLauncher-$version-Setup.exe"
 zip="HutaoLauncher-$version-win-x64.zip"
 tmp="$(mktemp -d)"
@@ -42,7 +49,9 @@ jq -n --arg payload "$(openssl base64 -A -in "$tmp/payload")" --arg signature "$
 
 echo "提交: $local_commit"
 jq . "$tmp/payload"
-read -r -p "签名并公开 ${tag}？用户的启动器会收到这次更新 [y/N] " answer
-[ "$answer" = y ] || die "已取消"
+if [ -z "$yes" ]; then
+  read -r -p "签名并公开 ${tag}？用户的启动器会收到这次更新 [y/N] " answer
+  [ "$answer" = y ] || die "已取消"
+fi
 gh release upload "$tag" "$tmp/update.json" -R "$repo" --clobber
 gh release edit "$tag" -R "$repo" --draft=false --latest

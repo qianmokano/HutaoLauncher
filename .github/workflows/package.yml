@@ -1,0 +1,63 @@
+name: 打包
+
+# 构建、测试并打包指定的提交，由 release.yml 和 upstream.yml 调用
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: 要构建的提交或标签
+        required: true
+        type: string
+      tag:
+        description: 版本标签，必须与 Directory.Build.props 一致
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: 核对版本号
+        shell: pwsh
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props)).SelectSingleNode('//Version').InnerText
+          if ("v$version" -ne $env:TAG) { throw "标签 $env:TAG 与 Directory.Build.props 的 $version 不一致" }
+          "VERSION=$version" >> $env:GITHUB_ENV
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: 编译
+        shell: powershell
+        run: tools/build.ps1 -Publish -Installer
+      - name: 测试
+        shell: powershell
+        run: tools/build.ps1 -Test
+      - name: 更新流程测试
+        shell: powershell
+        run: tools/test-update.ps1
+      - name: 安装程序测试
+        shell: powershell
+        run: tools/test-installer.ps1
+      - name: 压缩
+        shell: pwsh
+        run: Compress-Archive artifacts/publish/HutaoLauncher/* "artifacts/HutaoLauncher-$env:VERSION-win-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ inputs.tag }}
+          path: |
+            artifacts/HutaoLauncher-*-win-x64.zip
+            artifacts/HutaoLauncher-*-Setup.exe
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 7

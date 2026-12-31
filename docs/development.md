@@ -71,7 +71,24 @@ tools/test-installer.ps1
 
 ### 跟进上游
 
-游戏更新后，失效的通常是 `UnlockerStub` 里的特征码。等 [34736384/genshin-fps-unlock](https://github.com/34736384/genshin-fps-unlock) 适配后：
+游戏更新后，失效的通常是 `UnlockerStub` 里的特征码，要等 [34736384/genshin-fps-unlock](https://github.com/34736384/genshin-fps-unlock) 适配。
+
+#### 自动发布
+
+`.github/workflows/upstream.yml` 每小时检查一次上游的正式版。`UnlockerStub` 有变化时，它会在本仓库**最新的已公开版本**上同步并递增修订号，构建和测试通过后直接签名、公开，再合并回 `main`。`main` 上还没发布的改动不会被带进去。整个过程没有人工确认，测试用的也是假游戏，不能证明解锁在真游戏里有效。
+
+- **适配的游戏版本**取自当时正式服的版本，不是上游声明的。取不到时沿用原值。
+- **失败时**会开一个 Issue，关闭之前不再重试这个上游版本。如果是公开过程中断，在那次运行里点“Re-run failed jobs”继续；其他情况处理后关闭 Issue，或手动运行工作流。
+- **试运行**：手动运行工作流并勾选 `dry_run`，只构建和测试。再勾选 `force`，上游没有变化时也会执行。
+- **停用**：在 Actions 页面停用“跟进上游”。想改成人工批准，给 `release` 环境设置审批人即可。
+
+签名用的主私钥存放在 `release` 环境的 `UPDATE_SIGNING_KEY` 里，这个环境只允许 `main` 分支使用。更换私钥后需要重新上传，备用私钥不要上传：
+
+```bash
+gh secret set UPDATE_SIGNING_KEY --env release -R qianmokano/HutaoLauncher < ~/.config/hutao-launcher/signing-key.pem
+```
+
+#### 手动同步
 
 ```bash
 tools/sync-upstream.sh 7.4   # 参数是上游已适配的游戏版本
