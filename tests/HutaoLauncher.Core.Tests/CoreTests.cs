@@ -104,6 +104,20 @@ public sealed class CoreTests : IDisposable
     }
 
     [Fact]
+    public void Lists_screenshots_newest_first()
+    {
+        var game = Detect("YuanShen.exe", null)!;
+        Assert.Empty(Screenshots.Load(game));
+        var folder = Directory.CreateDirectory(Path.Combine(_dir, "ScreenShot")).FullName;
+        foreach (var (name, day) in new[] { ("a.png", 1), ("b.PNG", 3), ("c.jpg", 2), ("d.txt", 4) })
+        {
+            File.WriteAllText(Path.Combine(folder, name), "");
+            File.SetLastWriteTime(Path.Combine(folder, name), new DateTime(2026, 12, day));
+        }
+        Assert.Equal(["b.PNG", "c.jpg", "a.png"], Screenshots.Load(game).Select(x => x.Name));
+    }
+
+    [Fact]
     public void Failed_backup_keeps_original_settings()
     {
         var path = Path.Combine(_dir, "settings.json");
