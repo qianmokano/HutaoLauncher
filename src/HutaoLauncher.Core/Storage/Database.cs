@@ -96,6 +96,15 @@ public sealed class Database(string path)
             PRIMARY KEY (uid, avatar_id)
         );
         """,
+        """
+        CREATE TABLE travel_ledger (
+            uid        TEXT    NOT NULL,
+            month      TEXT    NOT NULL,
+            fetched_ms INTEGER NOT NULL,
+            json       TEXT    NOT NULL,
+            PRIMARY KEY (uid, month)
+        );
+        """,
     ];
 
     private readonly Lock _lock = new();

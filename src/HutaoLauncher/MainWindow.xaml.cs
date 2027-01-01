@@ -177,6 +177,7 @@ public sealed partial class MainWindow : Window
             "Note" => typeof(NotePage),
             "Record" => typeof(RecordPage),
             "Character" => typeof(CharacterPage),
+            "Ledger" => typeof(LedgerPage),
             "Screenshot" => typeof(ScreenshotPage),
             _ => typeof(HomePage),
         };
