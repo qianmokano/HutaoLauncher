@@ -57,6 +57,16 @@ public sealed class AchievementTests : IDisposable
     public void Rejects_invalid_files(string json) => Assert.Throws<InvalidDataException>(() => Uiaf.Parse(json));
 
     [Fact]
+    public void Older_import_keeps_progress_rewards_and_known_time()
+    {
+        _store.Import(Uid, [new(1, 80, AchievementStatus.Unfinished, 0), new(2, 100, AchievementStatus.RewardTaken, 123)]);
+        Assert.Equal(0, _store.Import(Uid, [new(1, 30, AchievementStatus.Unfinished, 0), new(2, 90, AchievementStatus.Finished, 456)]));
+        var saved = _store.Load(Uid);
+        Assert.Equal(80, saved[1].Current);
+        Assert.Equal(new AchievementRecord(2, 100, AchievementStatus.RewardTaken, 123), saved[2]);
+    }
+
+    [Fact]
     public void Import_never_loses_progress()
     {
         Assert.Equal(1, _store.Import(Uid, [new(1, 1, AchievementStatus.RewardTaken, 1700000000), new(2, 3, AchievementStatus.Unfinished, AchievementRecord.UnknownTime)]));
