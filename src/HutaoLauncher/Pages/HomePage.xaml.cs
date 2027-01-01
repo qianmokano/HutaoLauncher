@@ -99,7 +99,7 @@ public sealed partial class HomePage : Page
     private async Task RenameAsync(GameAccount account)
     {
         var box = new TextBox { Text = account.Name, PlaceholderText = account.Uid, MaxLength = 20 };
-        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "重命名账号", Content = box, PrimaryButtonText = "保存", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Primary };
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, RequestedTheme = App.Window.Theme, Title = "重命名账号", Content = box, PrimaryButtonText = "保存", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Primary };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
             Account.Rename(account, box.Text);
     }
@@ -109,6 +109,7 @@ public sealed partial class HomePage : Page
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
+            RequestedTheme = App.Window.Theme,
             Title = title,
             Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
             PrimaryButtonText = action,

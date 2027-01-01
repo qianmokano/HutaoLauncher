@@ -5,6 +5,9 @@ namespace HutaoLauncher.Core;
 
 public enum WindowMode { GameDefault, Fullscreen, Borderless, Windowed }
 
+/// <summary>启动器的主题，顺序与设置页的选项一致。</summary>
+public enum AppTheme { Dark, Light, System }
+
 /// <summary>一个客户端的启动设置。</summary>
 public sealed record LaunchProfile(bool UnlockFps, int TargetFps, bool PowerSave, WindowMode WindowMode, string WindowSize, string ExtraArguments, bool StartBetterGi);
 
@@ -84,6 +87,7 @@ public sealed class LauncherSettings
     public string DismissedCodes { get; set; } = "";
     public bool MinimizeAfterLaunch { get; set; } = true;
     public bool SidebarCollapsed { get; set; }
+    public AppTheme Theme { get; set; } = AppTheme.Dark;
     public bool AutoCheckUpdate { get; set; } = true;
     /// <summary>上次自动检查且没有新版本的时间；有新版本时不记录，下次打开仍会提示。</summary>
     public DateTimeOffset? UpdateCheckedAt { get; set; }
@@ -143,6 +147,8 @@ public sealed class LauncherSettings
             Profiles.Remove(biz);
         if (!Enum.IsDefined(WindowMode))
             WindowMode = WindowMode.GameDefault;
+        if (!Enum.IsDefined(Theme))
+            Theme = AppTheme.Dark;
     }
 }
 

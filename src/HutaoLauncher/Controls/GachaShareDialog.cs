@@ -35,6 +35,7 @@ public static class GachaShareDialog
         var dialog = new ContentDialog
         {
             XamlRoot = root,
+            RequestedTheme = App.Window.Theme,
             Title = "分享祈愿统计",
             Content = new StackPanel
             {

@@ -395,6 +395,20 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     // ---- 其他设置 ----
+    public AppTheme Theme => _settings.Theme;
+
+    public int ThemeIndex
+    {
+        get => (int)_settings.Theme;
+        set
+        {
+            if (value < 0 || !SetProperty(_settings.Theme, (AppTheme)value, _settings, (s, v) => s.Theme = v))
+                return;
+            OnPropertyChanged(nameof(Theme));
+            QueueSave();
+        }
+    }
+
     public int WindowModeIndex
     {
         get => (int)_settings.WindowMode;

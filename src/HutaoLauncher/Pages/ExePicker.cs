@@ -16,6 +16,7 @@ internal static class ExePicker
         await new ContentDialog
         {
             XamlRoot = root,
+            RequestedTheme = App.Window.Theme,
             Title = "不是正确的程序",
             Content = hint,
             CloseButtonText = "好",

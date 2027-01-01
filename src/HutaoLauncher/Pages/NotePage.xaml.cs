@@ -46,6 +46,7 @@ public sealed partial class NotePage : Page
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
+            RequestedTheme = App.Window.Theme,
             Title = "退出当前账号？",
             Content = "会删除本机保存的登录凭据和这个账号的角色。",
             PrimaryButtonText = "退出",
@@ -64,6 +65,7 @@ public sealed partial class NotePage : Page
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
+            RequestedTheme = App.Window.Theme,
             Title = "扫码登录米游社",
             CloseButtonText = "取消",
             Content = new StackPanel

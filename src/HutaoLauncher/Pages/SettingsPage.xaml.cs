@@ -49,6 +49,7 @@ public sealed partial class SettingsPage : Page
         return await new ContentDialog
         {
             XamlRoot = root,
+            RequestedTheme = App.Window.Theme,
             Title = "恢复这份备份？",
             Content = new TextBlock
             {

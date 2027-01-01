@@ -41,6 +41,7 @@ public static class GoalDialog
         var dialog = new ContentDialog
         {
             XamlRoot = root,
+            RequestedTheme = App.Window.Theme,
             Title = $"{avatar.Name}的养成目标",
             Content = new ScrollViewer { Content = panel },
             PrimaryButtonText = plan is null ? "加入养成" : "保存",

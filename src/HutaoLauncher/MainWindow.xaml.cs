@@ -1,3 +1,4 @@
+using HutaoLauncher.Core;
 using HutaoLauncher.Core.Update;
 using HutaoLauncher.Pages;
 using Microsoft.UI.Windowing;
@@ -26,6 +27,12 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "App.ico"));
         _presenter = (OverlappedPresenter)AppWindow.Presenter;
+        ApplyTheme();
+        App.ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(App.ViewModel.Theme))
+                ApplyTheme();
+        };
         Closed += (_, _) => App.ViewModel.SaveNow();
         AppWindow.Closing += (sender, e) =>
         {
@@ -52,6 +59,20 @@ public sealed partial class MainWindow : Window
 
     /// <summary>切换到导航栏中的页面，<paramref name="tag"/> 对应菜单项的 Tag。</summary>
     public void Open(string tag) => Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(x => (string)x.Tag == tag);
+
+    /// <summary>当前主题。对话框不在窗口的元素树里，不会继承，要单独设置。</summary>
+    public ElementTheme Theme => Root.RequestedTheme;
+
+    private void ApplyTheme()
+    {
+        // 不设置 Application.RequestedTheme：它启动后不能再改，设置后 Default 也不再跟随系统
+        (Root.RequestedTheme, AppWindow.TitleBar.PreferredTheme) = App.ViewModel.Theme switch
+        {
+            AppTheme.Light => (ElementTheme.Light, TitleBarTheme.Light),
+            AppTheme.System => (ElementTheme.Default, TitleBarTheme.UseDefaultAppMode),
+            _ => (ElementTheme.Dark, TitleBarTheme.Dark),
+        };
+    }
 
     /// <summary>没有显示过或已经转到后台。</summary>
     public bool IsHidden => !AppWindow.IsVisible;
@@ -114,6 +135,7 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
+            RequestedTheme = Theme,
             Title = "使用前请了解风险",
             Content = new TextBlock
             {

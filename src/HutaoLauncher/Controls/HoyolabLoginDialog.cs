@@ -31,6 +31,7 @@ public static class HoyolabLoginDialog
         var dialog = new ContentDialog
         {
             XamlRoot = root,
+            RequestedTheme = App.Window.Theme,
             Title = "登录 HoYoLAB",
             CloseButtonText = "取消",
             Content = new StackPanel

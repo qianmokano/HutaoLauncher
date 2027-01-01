@@ -29,6 +29,7 @@ public static class CaptchaDialog
         var dialog = new ContentDialog
         {
             XamlRoot = root,
+            RequestedTheme = App.Window.Theme,
             Title = "完成米游社验证",
             CloseButtonText = "取消",
             Content = new Grid { Children = { loading, web } },

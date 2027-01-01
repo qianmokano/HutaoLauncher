@@ -42,6 +42,7 @@ A Genshin Impact launcher for PC, supporting the China, Bilibili and global serv
 - **Screenshots**: browse in-game screenshots, copy them or open them in their folder, or select several to copy or move to the Recycle Bin.
 - **Backup and restore**: saves your records to one file that you can restore after reinstalling Windows or moving to another PC. Restoring merges them with the records already there.
 - **Reminders**: sends a Windows notification when your resin reaches a chosen amount, all expeditions finish, your Realm Currency is full, the Parametric Transformer is ready, or a Spiral Abyss, Imaginarium Theater or Stygian Onslaught period is about to end unfinished. The launcher doesn't need to stay in the background.
+- **Theme**: dark by default. You can switch to "浅色" (light) or "跟随系统" (follow the system) in settings.
 - **Updates**: when a new version is found, one click downloads, verifies and installs it, then restarts the launcher. If the new version fails to start, the old one is restored automatically.
 
 The home page shows today's play time, your resin, your current pity and the build materials you can farm today. It only reads local data and doesn't go online. The countdowns come from official announcements and the livestream codes from official Miyoushe pages. Neither needs a login.
