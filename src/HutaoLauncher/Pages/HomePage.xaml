@@ -254,6 +254,55 @@
                             </Flyout>
                         </Button.Flyout>
                     </Button>
+                    <Button
+                        Width="44"
+                        Padding="0"
+                        AutomationProperties.Name="切换背景"
+                        Style="{StaticResource PillStyle}"
+                        ToolTipService.ToolTip="切换背景"
+                        Visibility="{x:Bind News.CanSelectBackground, Mode=OneWay}">
+                        <FontIcon FontSize="14" Glyph="&#xE8B9;" />
+                        <Button.Flyout>
+                            <Flyout FlyoutPresenterStyle="{StaticResource GlassFlyoutStyle}" Opening="Backgrounds_Opening" Placement="BottomEdgeAlignedRight">
+                                <StackPanel Width="344" Spacing="8">
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="切换背景" />
+                                        <TextBlock Style="{StaticResource TileLabelStyle}" Text="主题色会跟着变。选第一张时，以后自动使用最新的" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <GridView
+                                        x:Name="BackgroundList"
+                                        Margin="0,0,-4,0"
+                                        AutomationProperties.Name="背景"
+                                        IsItemClickEnabled="True"
+                                        ItemClick="Background_Click">
+                                        <GridView.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <ItemsWrapGrid MaximumRowsOrColumns="2" Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </GridView.ItemsPanel>
+                                        <GridView.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:BackgroundItem">
+                                                <Grid
+                                                    Width="168"
+                                                    Height="94.5"
+                                                    AutomationProperties.Name="{x:Bind Name}"
+                                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                                    <Image Source="{x:Bind Thumbnail}" Stretch="UniformToFill" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </GridView.ItemTemplate>
+                                    </GridView>
+                                    <ProgressBar IsIndeterminate="{x:Bind News.IsSelecting, Mode=OneWay}" Visibility="{x:Bind News.IsSelecting, Mode=OneWay}" />
+                                    <TextBlock
+                                        AutomationProperties.LiveSetting="Polite"
+                                        Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                        Text="背景下载失败，请稍后再试"
+                                        Visibility="{x:Bind News.IsSelectFailed, Mode=OneWay}" />
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
                     <ComboBox
                         MinWidth="116"
                         Height="36"

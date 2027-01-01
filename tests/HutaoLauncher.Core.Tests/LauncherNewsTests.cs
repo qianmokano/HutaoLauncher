@@ -43,7 +43,8 @@ public sealed class LauncherNewsTests : IDisposable
     public async Task Reads_latest_background_and_groups_posts()
     {
         var news = (await Client.GetAsync(false, Now))!;
-        Assert.Equal(_background + Jpeg, news.Background);
+        Assert.Equal(new LauncherBackground("a", _background + Jpeg, _background + "?x-oss-process=image/resize,w_480/format,jpg"), news.Backgrounds[0]);
+        Assert.Equal(["a", "b"], news.Backgrounds.Select(x => x.Id));
         // 图片只接受官方域名，没有链接的横幅仍然显示
         Assert.Equal(["https://www.miyoushe.com/ys/article/1", ""], news.Banners.Select(x => x.Url));
         Assert.Equal(new LauncherPost("1月生日会", "01/01", "https://www.miyoushe.com/ys/article/3"), Assert.Single(news.Activities));
@@ -58,7 +59,7 @@ public sealed class LauncherNewsTests : IDisposable
     public async Task Keeps_address_that_cannot_or_need_not_be_converted(string url)
     {
         _background = url;
-        Assert.Equal(url, (await Client.GetAsync(true, Now))!.Background);
+        Assert.Equal(url, (await Client.GetAsync(true, Now))!.Backgrounds[0].Url);
     }
 
     [Fact]
@@ -93,10 +94,20 @@ public sealed class LauncherNewsTests : IDisposable
     }
 
     [Fact]
+    public async Task Uses_chosen_background_until_it_is_gone()
+    {
+        var news = (await Client.GetAsync(false, Now))!;
+        Assert.Equal("b", news.Select("b")!.Id);
+        Assert.Equal("a", news.Select("")!.Id);
+        Assert.Equal("a", news.Select("上个版本的")!.Id);
+        Assert.Null((news with { Backgrounds = [] }).Select("b"));
+    }
+
+    [Fact]
     public async Task Ignores_damaged_cache()
     {
         Directory.CreateDirectory(Path.Combine(_dir, "launcher"));
-        foreach (var text in new[] { "{", "null", "{}" })
+        foreach (var text in new[] { "{", "null", "{}", """{"IsGlobal":false,"Background":"https://x","Banners":[],"Activities":[],"Announcements":[],"Infos":[]}""" })
         {
             File.WriteAllText(Path.Combine(_dir, "launcher", "china.json"), text);
             Assert.Null(Client.Load(false));
@@ -108,12 +119,12 @@ public sealed class LauncherNewsTests : IDisposable
     {
         var client = Client;
         var news = (await client.GetAsync(false, Now))!;
-        Assert.Null(client.FindBackground(news));
-        var file = (await client.GetBackgroundAsync(news, Now))!;
+        Assert.Null(client.FindBackground(news.Select("")));
+        var file = (await client.GetBackgroundAsync(news.Select(""), Now))!;
         Assert.Equal(_image, File.ReadAllText(file));
-        Assert.Equal(file, Client.FindBackground(news));
+        Assert.Equal(file, Client.FindBackground(news.Select("")));
         _http.Requests.Clear();
-        Assert.Equal(file, await client.GetBackgroundAsync(news, Now));
+        Assert.Equal(file, await client.GetBackgroundAsync(news.Select(""), Now));
         Assert.Empty(_http.Requests);
     }
 
@@ -123,17 +134,19 @@ public sealed class LauncherNewsTests : IDisposable
         _image = "<html>";
         var client = Client;
         var news = (await client.GetAsync(false, Now))!;
-        Assert.Null(await client.GetBackgroundAsync(news, Now));
+        Assert.Null(await client.GetBackgroundAsync(news.Select(""), Now));
         _image = "RIFF image";
         // 刚失败过，过几分钟才重试
-        Assert.Null(await client.GetBackgroundAsync(news, Now.AddMinutes(1)));
-        Assert.NotNull(await client.GetBackgroundAsync(news, Now.AddMinutes(6)));
+        Assert.Null(await client.GetBackgroundAsync(news.Select(""), Now.AddMinutes(1)));
+        // 用户主动选择时立即重试
+        Assert.NotNull(await client.GetBackgroundAsync(news.Select("b"), Now.AddMinutes(1), retry: true));
+        Assert.NotNull(await client.GetBackgroundAsync(news.Select(""), Now.AddMinutes(6)));
     }
 
     [Fact]
     public async Task Skips_background_from_other_sites()
     {
         _background = "https://example.com/new.webp";
-        Assert.Equal("https://launcher-webstatic.mihoyo.com/old.webp" + Jpeg, (await Client.GetAsync(false, Now))!.Background);
+        Assert.Equal("https://launcher-webstatic.mihoyo.com/old.webp" + Jpeg, Assert.Single((await Client.GetAsync(false, Now))!.Backgrounds).Url);
     }
 }

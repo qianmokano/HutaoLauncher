@@ -337,6 +337,17 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    public string GetBackground(bool isGlobal) => isGlobal ? _settings.GlobalBackground : _settings.ChinaBackground;
+
+    public void SetBackground(bool isGlobal, string id)
+    {
+        if (isGlobal)
+            _settings.GlobalBackground = id;
+        else
+            _settings.ChinaBackground = id;
+        QueueSave();
+    }
+
     /// <summary>从背景图取的主题色；为 null 时使用 Windows 的主题色。</summary>
     public Rgb? Accent
     {

@@ -162,6 +162,20 @@ public sealed partial class HomePage : Page
         PostList.ItemsSource = tab == ActivityTab ? News.Activities : tab == AnnouncementTab ? News.Announcements : tab == InfoTab ? News.Infos : null;
     }
 
+    private void Backgrounds_Opening(object sender, object e)
+    {
+        var (items, selected) = News.LoadBackgrounds();
+        BackgroundList.ItemsSource = items;
+        BackgroundList.SelectedItem = selected;
+    }
+
+    private async void Background_Click(object sender, ItemClickEventArgs e)
+    {
+        var previous = BackgroundList.SelectedItem;
+        if (!await News.SelectBackgroundAsync(((BackgroundItem)e.ClickedItem).Background))
+            BackgroundList.SelectedItem = previous;
+    }
+
     private void Post_Click(object sender, ItemClickEventArgs e) => OpenLink(((LauncherPost)e.ClickedItem).Url);
 
     private void Banner_Click(object sender, RoutedEventArgs e) => OpenLink((string)((Button)sender).Tag);

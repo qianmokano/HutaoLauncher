@@ -10,6 +10,9 @@ namespace HutaoLauncher.ViewModels;
 
 public sealed record BannerItem(ImageSource Image, string Url);
 
+/// <param name="Name">官方没有给出名称，只用于朗读。</param>
+public sealed record BackgroundItem(LauncherBackground Background, string Name, ImageSource Thumbnail);
+
 /// <summary>启动页的官方背景和资讯，跟随选中的客户端。</summary>
 public sealed partial class NewsViewModel(LauncherNewsClient client) : ObservableObject
 {
@@ -46,7 +49,7 @@ public sealed partial class NewsViewModel(LauncherNewsClient client) : Observabl
         }
         // 没有找到游戏时显示国服的
         var isGlobal = App.ViewModel.SelectedGame?.Region == GameRegion.Global;
-        var (news, file) = await Task.Run(() => client.Load(isGlobal) is { } x ? (x, client.FindBackground(x)) : (null, null));
+        var (news, file) = await Task.Run(() => client.Load(isGlobal) is { } x ? (x, client.FindBackground(Selected(x))) : (null, null));
         if (version != _version)
             return;
         Show(news, file);
@@ -55,9 +58,64 @@ public sealed partial class NewsViewModel(LauncherNewsClient client) : Observabl
             return;
         // 新背景下载完之前继续显示原来的
         Show(news, _backgroundFile);
-        file = await Task.Run(() => client.GetBackgroundAsync(news, DateTimeOffset.Now));
-        if (version == _version && file is not null)
+        var selected = Selected(news);
+        file = await Task.Run(() => client.GetBackgroundAsync(selected, DateTimeOffset.Now));
+        // 下载期间用户可能选了另一张
+        if (version == _version && file is not null && selected == Selected(news))
             Show(news, file);
+    }
+
+    private static LauncherBackground? Selected(LauncherNews news) => news.Select(App.ViewModel.GetBackground(news.IsGlobal));
+
+    // ---- 切换背景 ----
+    /// <summary>只有一张时没有必要切换。</summary>
+    [ObservableProperty]
+    public partial bool CanSelectBackground { get; private set; }
+
+    [ObservableProperty]
+    public partial bool IsSelecting { get; private set; }
+
+    [ObservableProperty]
+    public partial bool IsSelectFailed { get; private set; }
+
+    private LauncherBackground? _selecting;
+
+    /// <summary>可选的背景和正在使用的一张。打开列表时才调用，平时不下载缩略图。</summary>
+    public (IReadOnlyList<BackgroundItem> Items, BackgroundItem? Selected) LoadBackgrounds()
+    {
+        IsSelectFailed = false;
+        if (_news is null)
+            return ([], null);
+        var items = _news.Backgrounds.Select((x, i) => new BackgroundItem(x, $"背景 {i + 1}", new BitmapImage(new Uri(x.Thumbnail)) { DecodePixelWidth = 480 })).ToList();
+        var selected = Selected(_news);
+        return (items, items.FirstOrDefault(x => x.Background == selected));
+    }
+
+    /// <summary>下载完才切换和保存；失败时返回 false，继续使用原来的。</summary>
+    public async Task<bool> SelectBackgroundAsync(LauncherBackground background)
+    {
+        if (_news is not { } news)
+            return false;
+        _selecting = background;
+        IsSelectFailed = false;
+        IsSelecting = true;
+        var file = await Task.Run(() => client.GetBackgroundAsync(background, DateTimeOffset.Now, retry: true));
+        // 下载期间又选了另一张，由后一次处理
+        if (_selecting != background)
+            return true;
+        IsSelecting = false;
+        // 下载期间切换了客户端、关闭了显示，或官方换了背景
+        if (_news?.IsGlobal != news.IsGlobal || !_news.Backgrounds.Contains(background))
+            return false;
+        if (file is null)
+        {
+            IsSelectFailed = true;
+            return false;
+        }
+        // 选最新的一张时不保存编号，以后官方换了新背景会跟着换
+        App.ViewModel.SetBackground(news.IsGlobal, background == _news.Backgrounds[0] ? "" : background.Id);
+        Show(_news, file);
+        return true;
     }
 
     private void Show(LauncherNews? news, string? background)
@@ -73,6 +131,7 @@ public sealed partial class NewsViewModel(LauncherNewsClient client) : Observabl
         if (ReferenceEquals(news, _news))
             return;
         _news = news;
+        CanSelectBackground = news?.Backgrounds.Count > 1;
         Banners = [.. (news?.Banners ?? []).Select(x => new BannerItem(new BitmapImage(new Uri(x.ImageUrl)), x.Url))];
         Activities = news?.Activities ?? [];
         Announcements = news?.Announcements ?? [];

@@ -10,16 +10,25 @@ public sealed record LauncherPost(string Title, string Date, string Url);
 
 public sealed record LauncherBanner(string ImageUrl, string Url);
 
+/// <param name="Id">官方的编号，换版本后会变，国服和国际服也不同。</param>
+/// <param name="Url">背景图的地址，图上已经带有版本标题。</param>
+/// <param name="Thumbnail">缩略图的地址，国际服没有单独的小图，与背景图相同。</param>
+public sealed record LauncherBackground(string Id, string Url, string Thumbnail);
+
 /// <summary>官方启动器首页的背景和资讯。</summary>
-/// <param name="Background">背景图的地址，图上已经带有版本标题；没有时为空。</param>
+/// <param name="Backgrounds">最新的排在最前面。</param>
 public sealed record LauncherNews(
     bool IsGlobal,
     DateTimeOffset FetchedAt,
-    string Background,
+    IReadOnlyList<LauncherBackground> Backgrounds,
     IReadOnlyList<LauncherBanner> Banners,
     IReadOnlyList<LauncherPost> Activities,
     IReadOnlyList<LauncherPost> Announcements,
-    IReadOnlyList<LauncherPost> Infos);
+    IReadOnlyList<LauncherPost> Infos)
+{
+    /// <summary>用户选的背景；没有选过，或换版本后已经没有这张时用最新的。</summary>
+    public LauncherBackground? Select(string? id) => Backgrounds.FirstOrDefault(x => x.Id == id) ?? Backgrounds.FirstOrDefault();
+}
 
 /// <summary>读取官方启动器首页的内容，不需要登录。</summary>
 /// <param name="folder">缓存结果和背景图的文件夹。</param>
@@ -34,7 +43,7 @@ public sealed class LauncherNewsClient(HttpClient http, string folder)
 
     private sealed record Link(string? Url, [property: System.Text.Json.Serialization.JsonPropertyName("link")] string? Target);
 
-    private sealed record Background([property: System.Text.Json.Serialization.JsonPropertyName("background")] Link? Image);
+    private sealed record Background(string? Id, [property: System.Text.Json.Serialization.JsonPropertyName("background")] Link? Image);
 
     private sealed record GameInfo(List<Background>? Backgrounds);
 
@@ -66,7 +75,7 @@ public sealed class LauncherNewsClient(HttpClient http, string folder)
         try
         {
             if (File.Exists(FileOf(isGlobal))
-                && JsonSerializer.Deserialize<LauncherNews>(File.ReadAllText(FileOf(isGlobal))) is { Background: not null, Banners: not null, Activities: not null, Announcements: not null, Infos: not null } news
+                && JsonSerializer.Deserialize<LauncherNews>(File.ReadAllText(FileOf(isGlobal))) is { Backgrounds: not null, Banners: not null, Activities: not null, Announcements: not null, Infos: not null } news
                 && news.IsGlobal == isGlobal)
                 return _cache = news;
         }
@@ -114,22 +123,23 @@ public sealed class LauncherNewsClient(HttpClient http, string folder)
     }
 
     /// <summary>已经下载过的背景图；没有时返回 null，不联网。</summary>
-    public string? FindBackground(LauncherNews news) => news.Background.Length > 0 && File.Exists(PathOf(news.Background)) ? PathOf(news.Background) : null;
+    public string? FindBackground(LauncherBackground? background) => background is not null && File.Exists(PathOf(background.Url)) ? PathOf(background.Url) : null;
 
     /// <summary>返回背景图的本地路径，没有时下载；失败时返回 null。</summary>
-    public async Task<string?> GetBackgroundAsync(LauncherNews news, DateTimeOffset now, CancellationToken ct = default)
+    /// <param name="retry">用户主动选择时为 true，刚失败过也立即重试。</param>
+    public async Task<string?> GetBackgroundAsync(LauncherBackground? background, DateTimeOffset now, bool retry = false, CancellationToken ct = default)
     {
         await _downloadLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (FindBackground(news) is { } cached)
+            if (FindBackground(background) is { } cached)
                 return cached;
-            if (news.Background.Length == 0 || _failedBackground is { } failed && failed.Url == news.Background && now - failed.Time < RetryDelay)
+            if (background is null || !retry && _failedBackground is { } failed && failed.Url == background.Url && now - failed.Time < RetryDelay)
                 return null;
             try
             {
-                var file = PathOf(news.Background);
-                if (await OfficialImage.DownloadAsync(http, news.Background, file, MaxBackgroundBytes, ct).ConfigureAwait(false))
+                var file = PathOf(background.Url);
+                if (await OfficialImage.DownloadAsync(http, background.Url, file, MaxBackgroundBytes, ct).ConfigureAwait(false))
                 {
                     DeleteOld(file, now);
                     return file;
@@ -139,7 +149,7 @@ public sealed class LauncherNewsClient(HttpClient http, string folder)
                 || (e is OperationCanceledException && !ct.IsCancellationRequested))
             {
             }
-            _failedBackground = (news.Background, now);
+            _failedBackground = (background.Url, now);
             return null;
         }
         finally
@@ -148,7 +158,7 @@ public sealed class LauncherNewsClient(HttpClient http, string folder)
         }
     }
 
-    private string PathOf(string url) => Path.Combine(folder, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url)))[..32] + ".img");
+    private string PathOf(string url) => Path.Combine(folder, System.Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url)))[..32] + ".img");
 
     private void DeleteOld(string current, DateTimeOffset now)
     {
@@ -169,21 +179,25 @@ public sealed class LauncherNewsClient(HttpClient http, string folder)
     {
         var info = await SendAsync<InfoList>("getAllGameBasicInfo", isGlobal, ct).ConfigureAwait(false);
         var content = (await SendAsync<ContentData>("getGameContent", isGlobal, ct).ConfigureAwait(false)).Content;
-        // 最新的排在最前面
-        var background = (info.GameInfoList ?? []).SelectMany(x => x.Backgrounds ?? []).Select(x => x.Image?.Url).FirstOrDefault(x => OfficialImage.IsOfficial(x, out _));
-        background = background is null ? "" : ToJpeg(background);
+        var backgrounds = (info.GameInfoList ?? []).SelectMany(x => x.Backgrounds ?? [])
+            .Where(x => !string.IsNullOrEmpty(x.Id) && OfficialImage.IsOfficial(x.Image?.Url, out _))
+            .Select(x => new LauncherBackground(x.Id!, Convert(x.Image!.Url!, "format,jpg/quality,q_95", ".webp"), Convert(x.Image.Url!, "resize,w_480/format,jpg")))
+            .DistinctBy(x => x.Id).ToList();
         var posts = (content?.Posts ?? []).Where(x => !string.IsNullOrWhiteSpace(x.Title) && IsWeb(x.Link)).ToList();
-        return new LauncherNews(isGlobal, now, background,
+        return new LauncherNews(isGlobal, now, backgrounds,
             [.. (content?.Banners ?? []).Where(x => OfficialImage.IsOfficial(x.Image?.Url, out _)).Select(x => new LauncherBanner(x.Image!.Url!, IsWeb(x.Image.Target) ? x.Image.Target! : ""))],
             Posts("POST_TYPE_ACTIVITY"), Posts("POST_TYPE_ANNOUNCE"), Posts("POST_TYPE_INFO"));
 
         IReadOnlyList<LauncherPost> Posts(string type) => [.. posts.Where(x => x.Type == type).Select(x => new LauncherPost(x.Title!.Trim(), x.Date ?? "", x.Link!))];
     }
 
-    /// <summary>有的 Windows 没有 WebP 解码器。国服的图片服务器可以转换成 JPEG，国际服的不支持。</summary>
-    private static string ToJpeg(string url)
-        => new Uri(url) is { Query: "" } uri && uri.Host.EndsWith(".mihoyo.com", StringComparison.OrdinalIgnoreCase) && uri.AbsolutePath.EndsWith(".webp", StringComparison.OrdinalIgnoreCase)
-            ? $"{url}?x-oss-process=image/format,jpg/quality,q_95" : url;
+    /// <summary>
+    /// 国服的图片服务器可以转换格式和大小，国际服的不支持，返回原来的地址。有的 Windows 没有 WebP 解码器，所以要转换成 JPEG。
+    /// </summary>
+    /// <param name="extension">只转换这种格式的图片，为空时都转换。</param>
+    private static string Convert(string url, string options, string extension = "")
+        => new Uri(url) is { Query: "" } uri && uri.Host.EndsWith(".mihoyo.com", StringComparison.OrdinalIgnoreCase) && uri.AbsolutePath.EndsWith(extension, StringComparison.OrdinalIgnoreCase)
+            ? $"{url}?x-oss-process=image/{options}" : url;
 
     /// <summary>链接会用浏览器打开，不接受其他协议。国际服会链接到社交网站，所以不限制域名。</summary>
     private static bool IsWeb(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
