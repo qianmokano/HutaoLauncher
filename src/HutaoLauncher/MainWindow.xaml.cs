@@ -102,6 +102,7 @@ public sealed partial class MainWindow : Window
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
         {
             App.ViewModel.AcceptRisk();
+            _ = App.Update.AutoCheckAsync();
             App.ViewModel.StartBackgroundTasks();
         }
         else
