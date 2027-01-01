@@ -190,7 +190,7 @@ The launcher goes online for the following:
 - **Human verification**: the verification component is loaded from GeeTest (geetest.com), the provider Miyoushe uses. The page contains no login credentials.
 - **Wish and event countdowns**: read from the official in-game announcements when you open the home page, at most once every 4 hours. No account information is sent, and it can be turned off in settings.
 - **Livestream codes**: read from the official account's posts and the livestream page on Miyoushe when you open the home page, at most once every 6 hours, or every 3 minutes during the show. No account information is sent, and it can be turned off in settings.
-- **GitHub**: used to check for and download updates. Automatic checks run at most once a day, send no account or device information, and can be turned off in settings.
+- **GitHub**: used to check for and download updates. Automatic checks run each time the launcher starts (skipped for an hour after finding no update), send no account or device information, and can be turned off in settings.
 
 Saved game logins are also encrypted with DPAPI. They are only read and written on your PC and are never sent anywhere. Deleting one from the account menu removes it.
 

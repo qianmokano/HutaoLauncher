@@ -71,7 +71,7 @@
                 </controls:SettingsCard>
 
                 <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="关于" />
-                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="每天最多一次，从 GitHub 获取。只检查，不会自动安装" Header="自动检查更新">
+                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="每次启动时从 GitHub 获取。只检查，不会自动安装" Header="自动检查更新">
                     <ToggleSwitch AutomationProperties.Name="自动检查更新" IsOn="{x:Bind ViewModel.AutoCheckUpdate, Mode=TwoWay}" />
                 </controls:SettingsCard>
                 <Grid Style="{StaticResource TileGridStyle}">

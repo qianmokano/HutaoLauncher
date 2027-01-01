@@ -9,7 +9,8 @@ namespace HutaoLauncher.ViewModels;
 /// <summary>检查、下载和安装启动器的新版本。启动页的提示条和设置页共用。</summary>
 public sealed partial class UpdateViewModel : PageViewModel
 {
-    private static readonly TimeSpan CheckInterval = TimeSpan.FromDays(1);
+    /// <summary>每次启动都检查，只避免反复开关时重复请求。</summary>
+    private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(1);
     private static readonly Version Current = typeof(UpdateViewModel).Assembly.GetName().Version!;
 
     private readonly UpdateClient _client;
