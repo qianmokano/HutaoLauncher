@@ -9,6 +9,12 @@ public static class CultivationMaterials
     public static int DayOf(string uid, DateTimeOffset now)
         => ((int)now.ToOffset(TimeSpan.FromHours(GachaTime.ZoneOf(uid))).AddHours(-4).DayOfWeek + 6) % 7 + 1;
 
+    /// <summary>今天开放、还缺材料的秘境。目标或练度变化后还没有重新计算时返回空列表，避免显示旧的材料。</summary>
+    /// <param name="day"><see cref="DayOf"/> 的结果。</param>
+    public static List<MaterialPlace> Today(CultivationData data, IReadOnlyList<CultivationPlan> plans, int day)
+        => data.Result is { } result && CultivationService.IsCurrent(data, plans)
+            ? Group(result, day).FirstOrDefault(x => x.Kind == MaterialGroupKind.Today)?.Places ?? [] : [];
+
     /// <summary>没有材料的组不返回。</summary>
     /// <param name="day"><see cref="DayOf"/> 的结果。</param>
     public static List<MaterialGroup> Group(CultivationResult result, int day)

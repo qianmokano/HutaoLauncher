@@ -171,6 +171,21 @@ public sealed class CultivationTests : IDisposable
     }
 
     [Fact]
+    public async Task Today_lists_open_domains_for_current_goals()
+    {
+        var synced = await Service.SyncAsync(Role);
+        Assert.Empty(CultivationMaterials.Today(synced, [Plan], 4));
+        var data = await Service.ComputeAsync(Role, synced, [Plan], force: false);
+        Assert.Equal("太山府", Assert.Single(CultivationMaterials.Today(data, [Plan], 4)).Name);
+        Assert.Empty(CultivationMaterials.Today(data, [Plan], 3));
+        // 改了目标还没有重新计算
+        Assert.Empty(CultivationMaterials.Today(data, [Plan with { Level = 85 }], 4));
+        // 材料已经足够
+        var enough = data with { Result = data.Result! with { Materials = [.. data.Result.Materials.Select(x => x with { Lack = 0 })] } };
+        Assert.Empty(CultivationMaterials.Today(enough, [Plan], 4));
+    }
+
+    [Fact]
     public async Task Shows_total_when_bag_is_unavailable()
     {
         _routes["batch_compute"] = _ => FakeHttp.Ok(Computed.Replace("\"has_user_info\":true", "\"has_user_info\":false"));
