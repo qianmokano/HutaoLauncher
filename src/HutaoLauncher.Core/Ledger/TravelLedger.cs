@@ -62,7 +62,7 @@ public sealed class LedgerService(MiyousheService miyoushe, LedgerStore store)
             var income = Read<LedgerIncome>(data.MonthData);
             var x = new LedgerMonth(MonthOf(data.DataMonth, now, role.Uid), now, data.MonthData.GetRawText());
             // 同一个月的收入只会增加，变少说明返回的内容不完整，不能覆盖存档
-            if (saved.GetValueOrDefault(x.Month)?.Income is not { } old || income.CurrentPrimogems >= old.CurrentPrimogems && income.CurrentMora >= old.CurrentMora)
+            if (saved.GetValueOrDefault(x.Month)?.Income is not { } old || income.CanReplace(old))
                 store.Save(role.Uid, x);
             return data;
         }
