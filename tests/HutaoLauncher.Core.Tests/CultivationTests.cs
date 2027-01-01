@@ -90,6 +90,14 @@ public sealed class CultivationTests : IDisposable
     }
 
     [Fact]
+    public async Task Weapon_materials_exclude_finished_weapons_of_the_same_type()
+    {
+        var data = await Service.ComputeAsync(Role, await Service.SyncAsync(Role),
+            [Plan, Plan with { AvatarId = 2, WeaponLevel = 80 }], force: true);
+        Assert.Equal([1], data.Result!.Materials.Single(x => x.Id == 303).AvatarIds);
+    }
+
+    [Fact]
     public async Task Recomputes_only_when_goals_or_levels_change()
     {
         var data = await Service.ComputeAsync(Role, await Service.SyncAsync(Role), [Plan], force: false);

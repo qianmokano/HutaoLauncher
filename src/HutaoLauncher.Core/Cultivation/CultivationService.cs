@@ -162,7 +162,8 @@ public sealed class CultivationService(MiyousheService miyoushe)
         var sources = new[] { groups?.AvatarConsume, groups?.AvatarSkillConsume, groups?.WeaponConsume }.SelectMany(x => x ?? [])
             .SelectMany(x => (x.Consume ?? []).Select(m => (m.Id, Source: x))).ToLookup(x => x.Id, x => x.Source);
         // 武器材料只给出武器，要找回装备它的角色
-        var weapons = plans.Where(x => x.Enabled && x.WeaponId != 0).ToLookup(x => x.WeaponId, x => x.AvatarId);
+        var weapons = plans.Where(p => p.Enabled && current.Avatars.Any(a => a.Id == p.AvatarId && p.HasWeaponRemaining(a)))
+            .ToLookup(x => x.WeaponId, x => x.AvatarId);
         return new CultivationResult(key, data.HasUserInfo, [.. data.OverallConsume.Select(x =>
         {
             var source = sources[x.Id].FirstOrDefault();

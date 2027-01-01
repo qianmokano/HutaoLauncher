@@ -39,7 +39,7 @@ public static class GachaStats
         var complete = fives.Where(x => !x.IsLowerBound).ToList();
         var (guaranteed, wins, chances) = CountChances(fives);
         return new GachaPoolStats(pool, ordered.Count, pity, truncated && fives.Count == 0, fives, fours,
-            complete.Count == 0 ? null : complete.Average(x => x.Pulls), AverageUp(complete), fourPity,
+            complete.Count == 0 ? null : complete.Average(x => x.Pulls), AverageUp(fives), fourPity,
             guaranteed, wins, chances, ordered[0].Time, ordered[^1].Time);
     }
 
@@ -66,13 +66,20 @@ public static class GachaStats
     private static double? AverageUp(List<GachaPull> pulls)
     {
         var costs = new List<int>();
-        var cost = 0;
+        // 两个已知 UP 之间的抽数才完整。中途有未知五星时，从下一个 UP 重新计数。
+        int? cost = null;
         foreach (var x in pulls.AsEnumerable().Reverse())
         {
+            if (x.IsUp is null)
+            {
+                cost = null;
+                continue;
+            }
             cost += x.Pulls;
             if (x.IsUp != true)
                 continue;
-            costs.Add(cost);
+            if (cost is { } complete)
+                costs.Add(complete);
             cost = 0;
         }
         return costs.Count == 0 ? null : costs.Average();
