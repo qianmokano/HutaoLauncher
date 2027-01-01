@@ -15,6 +15,7 @@ using HutaoLauncher.Core.Update;
 using HutaoLauncher.Core.Web;
 using HutaoLauncher.ViewModels;
 using Microsoft.UI.Xaml;
+using Windows.UI.ViewManagement;
 
 namespace HutaoLauncher;
 
@@ -35,6 +36,7 @@ public partial class App : Application
     public static HomeViewModel Home { get; private set; } = null!;
     public static AccountViewModel Account { get; private set; } = null!;
     public static EventViewModel Events { get; private set; } = null!;
+    public static NewsViewModel News { get; private set; } = null!;
     public static TodayMaterialViewModel Today { get; private set; } = null!;
     public static LiveCodeViewModel Codes { get; private set; } = null!;
     public static GachaViewModel Gacha { get; private set; } = null!;
@@ -69,6 +71,7 @@ public partial class App : Application
         }
 
         ViewModel = new MainViewModel();
+        ApplyAccent();
         Account = new AccountViewModel(new GameAccounts(Database, new RegistryGameLogin()));
         Account.Refresh(ViewModel.SelectedGame);
         Update = new UpdateViewModel(new UpdateClient(UpdateClient.CreateHttp(), UpdateManifest.TrustedKeys), new UpdateLayout(AppContext.BaseDirectory));
@@ -91,6 +94,7 @@ public partial class App : Application
         Note = new NoteViewModel(miyoushe, new ToastScheduler("HutaoLauncher", Path.Combine(AppContext.BaseDirectory, "Assets", "Toast.png")));
         Home = new HomeViewModel(PlayTime, gacha, miyoushe);
         Events = new EventViewModel(new GameEventClient(Http, GameEventClient.DefaultCacheFile), miyoushe);
+        News = new NewsViewModel(new LauncherNewsClient(Http, LauncherNewsClient.DefaultFolder));
         Codes = new LiveCodeViewModel(new LiveCodeClient(Http, LiveCodeClient.DefaultCacheFile));
         Window = new MainWindow();
         UpdateTaskbarMenu();
@@ -114,6 +118,28 @@ public partial class App : Application
             }
         }) { IsBackground = true };
         thread.Start();
+    }
+
+    /// <summary>用背景图的颜色代替 Windows 的主题色。已经显示的控件要重新应用主题后才会变化。</summary>
+    internal static void ApplyAccent()
+    {
+        var palette = ViewModel.Accent is { } color ? AccentPalette.Create(color) : null;
+        var system = new UISettings();
+        Set("", palette?.Base, UIColorType.Accent);
+        Set("Light1", palette?.Light1, UIColorType.AccentLight1);
+        Set("Light2", palette?.Light2, UIColorType.AccentLight2);
+        Set("Light3", palette?.Light3, UIColorType.AccentLight3);
+        Set("Dark1", palette?.Dark1, UIColorType.AccentDark1);
+        Set("Dark2", palette?.Dark2, UIColorType.AccentDark2);
+        Set("Dark3", palette?.Dark3, UIColorType.AccentDark3);
+
+        void Set(string shade, Rgb? value, UIColorType type)
+        {
+            var color = value is { } x ? Windows.UI.Color.FromArgb(255, x.R, x.G, x.B) : system.GetColorValue(type);
+            // 控件库的画刷只认主题字典里的颜色，只写在外层不起作用。高对比度保持系统的颜色
+            foreach (var theme in new[] { "Light", "Default" })
+                ((ResourceDictionary)Current.Resources.ThemeDictionaries[theme])[$"SystemAccentColor{shade}"] = color;
+        }
     }
 
     /// <summary>任务栏菜单只是便捷入口，更新失败时不打扰用户。</summary>

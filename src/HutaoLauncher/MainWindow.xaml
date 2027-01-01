@@ -2,20 +2,37 @@
     x:Class="HutaoLauncher.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:HutaoLauncher.Controls"
     Title="HutaoLauncher">
     <Window.SystemBackdrop>
-        <MicaBackdrop />
+        <controls:GlassBackdrop />
     </Window.SystemBackdrop>
     <Grid x:Name="Root" Loaded="Root_Loaded">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+        <!-- 只在启动页显示 -->
+        <controls:HomeBackdrop x:Name="Backdrop" Grid.RowSpan="2">
+            <controls:HomeBackdrop.OpacityTransition>
+                <ScalarTransition Duration="0:0:0.2" />
+            </controls:HomeBackdrop.OpacityTransition>
+        </controls:HomeBackdrop>
         <TitleBar
             x:Name="AppTitleBar"
             Title="HutaoLauncher"
             IsPaneToggleButtonVisible="True"
             PaneToggleRequested="AppTitleBar_PaneToggleRequested">
+            <TitleBar.Resources>
+                <!-- 默认的图标压在收起的侧栏的边线上，向右移出侧栏 -->
+                <Thickness x:Key="TitleBarIconMargin">10,0,12,0</Thickness>
+                <!-- 启动页的标题栏和侧栏底色不同，窗口失去焦点时控件会用错颜色，所以与侧栏的图标一样固定 -->
+                <DataTemplate x:Key="PaneToggleTemplate">
+                    <FontIcon FontSize="16" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Glyph="&#xE700;" />
+                </DataTemplate>
+                <!-- 与侧栏的图标居中对齐 -->
+                <x:Double x:Key="TitleBarPaneToggleButtonWidth">44</x:Double>
+            </TitleBar.Resources>
             <TitleBar.IconSource>
                 <ImageIconSource ImageSource="ms-appx:///Assets/App.ico" />
             </TitleBar.IconSource>
@@ -31,6 +48,12 @@
             PaneDisplayMode="Auto"
             DisplayModeChanged="Nav_DisplayModeChanged"
             SelectionChanged="Nav_SelectionChanged">
+            <NavigationView.Resources>
+                <!-- 内容区的底色和圆角改由 ContentLayer 显示，启动页要去掉它们，露出窗口的背景 -->
+                <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
+                <Thickness x:Key="NavigationViewContentGridBorderThickness">0</Thickness>
+                <CornerRadius x:Key="NavigationViewContentGridCornerRadius">0</CornerRadius>
+            </NavigationView.Resources>
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Name="HomeItem" Content="启动" Tag="Home" ToolTipService.ToolTip="启动">
                     <NavigationViewItem.Icon>
@@ -82,11 +105,19 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
-            <Frame x:Name="ContentFrame" SizeChanged="ContentFrame_SizeChanged">
-                <Frame.RenderTransform>
-                    <TranslateTransform x:Name="ContentShift" />
-                </Frame.RenderTransform>
-            </Frame>
+            <Grid>
+                <Border
+                    x:Name="ContentLayer"
+                    Background="{ThemeResource LayerFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1,1,0,0"
+                    CornerRadius="8,0,0,0" />
+                <Frame x:Name="ContentFrame" SizeChanged="ContentFrame_SizeChanged">
+                    <Frame.RenderTransform>
+                        <TranslateTransform x:Name="ContentShift" />
+                    </Frame.RenderTransform>
+                </Frame>
+            </Grid>
         </NavigationView>
     </Grid>
 </Window>

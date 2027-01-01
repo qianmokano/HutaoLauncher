@@ -33,12 +33,12 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<GameInstall> Games { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasGame), nameof(GamePathTip), nameof(StatusText), nameof(ProfileText), nameof(IsUnlockOutdated), nameof(OutdatedMessage))]
+    [NotifyPropertyChangedFor(nameof(HasGame), nameof(GamePath), nameof(StatusText), nameof(HasStatus), nameof(ProfileText), nameof(IsUnlockOutdated), nameof(OutdatedMessage))]
     [NotifyCanExecuteChangedFor(nameof(LaunchCommand))]
     public partial GameInstall? SelectedGame { get; set; }
 
     public bool HasGame => SelectedGame is not null;
-    public string GamePathTip => $"更换游戏程序\n当前：{SelectedGame?.ExePath}";
+    public string GamePath => SelectedGame?.ExePath ?? "";
     public bool IsUnlockOutdated => UnlockFps && UpstreamInfo.Current.IsOutdatedFor(SelectedGame?.Version);
     public string OutdatedMessage => $"内置组件适配到 {UpstreamInfo.Current.GameVersion}，当前游戏是 {SelectedGame?.Version}，可能无法解锁。可以关闭帧率解锁后启动。";
 
@@ -58,6 +58,7 @@ public sealed partial class MainViewModel : ObservableObject
         // 构造时还没有创建，由 App 负责第一次读取
         App.Account?.Refresh(value);
         _ = App.Today?.RefreshAsync();
+        _ = App.News?.RefreshAsync();
         _ = App.Events?.RefreshAsync();
         _ = App.Codes?.RefreshAsync();
     }
@@ -65,7 +66,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>切换客户端后会变化的属性。</summary>
     private static readonly string[] ProfileProperties =
     [
-        nameof(UnlockFps), nameof(TargetFps), nameof(PowerSave), nameof(IsFpsRisky), nameof(IsUnlockOutdated), nameof(StartBetterGi), nameof(CanToggleBetterGi),
+        nameof(UnlockFps), nameof(TargetFps), nameof(FpsText), nameof(PowerSave), nameof(IsFpsRisky), nameof(IsUnlockOutdated), nameof(StartBetterGi), nameof(CanToggleBetterGi),
         nameof(WindowModeIndex), nameof(IsWindowed), nameof(WindowSizeIndex), nameof(ExtraArguments),
     ];
 
@@ -111,6 +112,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (!SetProperty(_settings.UnlockFps, value, _settings, (s, v) => s.UnlockFps = v))
                 return;
+            OnPropertyChanged(nameof(FpsText));
             OnPropertyChanged(nameof(IsFpsRisky));
             OnPropertyChanged(nameof(IsUnlockOutdated));
             ApplyFps();
@@ -131,6 +133,7 @@ public sealed partial class MainViewModel : ObservableObject
             var fps = Math.Clamp((int)Math.Round(value), LauncherSettings.MinFps, LauncherSettings.MaxFps);
             if (!SetProperty(_settings.TargetFps, fps, _settings, (s, v) => s.TargetFps = v))
                 return;
+            OnPropertyChanged(nameof(FpsText));
             OnPropertyChanged(nameof(IsFpsRisky));
             ApplyFps();
         }
@@ -145,6 +148,9 @@ public sealed partial class MainViewModel : ObservableObject
                 ApplyFps();
         }
     }
+
+    /// <summary>显示在启动按钮旁边。</summary>
+    public string FpsText => UnlockFps ? $"{_settings.TargetFps} 帧" : "";
 
     public bool IsFpsRisky => UnlockFps && _settings.TargetFps > LauncherSettings.SafeFps;
 
@@ -318,6 +324,30 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    public bool ShowNews
+    {
+        get => _settings.ShowNews;
+        set
+        {
+            if (!SetProperty(_settings.ShowNews, value, _settings, (s, v) => s.ShowNews = v))
+                return;
+            QueueSave();
+            // 主题色来自背景图，立即更新
+            _ = App.News.RefreshAsync();
+        }
+    }
+
+    /// <summary>从背景图取的主题色；为 null 时使用 Windows 的主题色。</summary>
+    public Rgb? Accent
+    {
+        get => Rgb.Parse(_settings.AccentColor);
+        set
+        {
+            if (SetProperty(_settings.AccentColor, $"{value}", _settings, (s, v) => s.AccentColor = v))
+                QueueSave();
+        }
+    }
+
     public string DismissedCodes
     {
         get => _settings.DismissedCodes;
@@ -483,7 +513,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     // ---- 启动 ----
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsPreparing), nameof(CanSelectGame), nameof(LaunchText), nameof(StatusText))]
+    [NotifyPropertyChangedFor(nameof(IsPreparing), nameof(CanSelectGame), nameof(LaunchText), nameof(StatusText), nameof(HasStatus))]
     [NotifyCanExecuteChangedFor(nameof(LaunchCommand))]
     public partial LaunchStage? Stage { get; private set; }
 
@@ -513,8 +543,10 @@ public sealed partial class MainViewModel : ObservableObject
         LaunchStage.Unlocking => "正在解锁帧率…",
         LaunchStage.StartingBetterGi => "正在启动 BetterGI…",
         LaunchStage.Recording => TrackPlayTime ? "游戏已在运行，正在记录时长" : "游戏已在运行",
-        _ => "可以在这里实时调整帧率",
+        _ => "游戏运行中，可以在启动设置里调整帧率",
     };
+    /// <summary>准备就绪时启动按钮已经说明了状态，不用再显示。</summary>
+    public bool HasStatus => Stage is not null || !HasGame;
 
     public void ClearWarning()
     {

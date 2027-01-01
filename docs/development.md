@@ -14,7 +14,7 @@
 | `src/HutaoLauncher` | WinUI 3 界面 |
 | `src/HutaoLauncher.Core` | 查找游戏、启动流程、帧率解锁、联动 |
 | `src/HutaoLauncher.Core/Accounts` | 保存和切换游戏账号 |
-| `src/HutaoLauncher.Core/Events` | 从游戏内公告读取祈愿和活动时间，从米游社读取前瞻兑换码 |
+| `src/HutaoLauncher.Core/Events` | 从游戏内公告读取祈愿和活动时间，从米游社读取前瞻兑换码，从官方启动器读取背景和资讯 |
 | `src/HutaoLauncher.Core/Reminders` | 便笺和战绩提醒 |
 | `src/HutaoLauncher.Core/Update` | 启动器自身的更新 |
 | `src/HutaoLauncher.Core/PlayTime`、`Gacha`、`Miyoushe` | 时长、祈愿记录、便笺和签到 |
@@ -131,6 +131,10 @@ tools/sync-upstream.sh 7.4   # 参数是上游已适配的游戏版本
 ### 活动倒计时缺少内容时
 
 公告没有结构化的活动时间，`src/HutaoLauncher.Core/Events/GameEvents.cs` 从正文里查找。官方换了写法后，对照公告修改其中的正则表达式，并把新的写法加进 `EventTests`。
+
+### 启动页没有背景或资讯时
+
+地址、启动器编号和游戏编号在 `src/HutaoLauncher.Core/Events/LauncherNews.cs`，取自官方的米哈游启动器和 HoYoPlay。B 服使用国服的内容。
 
 ### 查不到前瞻兑换码时
 

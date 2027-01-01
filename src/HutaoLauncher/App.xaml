@@ -36,7 +36,7 @@
             <x:Double x:Key="SettingsCardSpacing">8</x:Double>
             <CornerRadius x:Key="TileCornerRadius">8</CornerRadius>
 
-            <!-- 横幅：跟随 Windows 主题色，深浅色模式下相同 -->
+            <!-- 启动页没有官方背景时显示：跟随 Windows 主题色，深浅色模式下相同 -->
             <LinearGradientBrush x:Key="HeroBackgroundBrush" StartPoint="0,0" EndPoint="1,0.35">
                 <GradientStop Offset="0" Color="{ThemeResource SystemAccentColorDark3}" />
                 <GradientStop Offset="0.5" Color="{ThemeResource SystemAccentColorDark2}" />

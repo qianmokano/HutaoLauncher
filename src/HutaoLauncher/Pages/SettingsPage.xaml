@@ -95,6 +95,12 @@
                 </controls:SettingsCard>
 
                 <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="启动页" />
+                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="主题色也会取自背景，关闭后使用 Windows 的主题色。从官方启动器的接口读取，不需要登录，也不发送账号信息" Header="显示官方背景和资讯">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE91B;" />
+                    </controls:SettingsCard.HeaderIcon>
+                    <ToggleSwitch AutomationProperties.Name="显示官方背景和资讯" IsOn="{x:Bind ViewModel.ShowNews, Mode=TwoWay}" />
+                </controls:SettingsCard>
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="从官方的游戏内公告读取，不需要登录，也不发送账号信息" Header="显示祈愿和活动倒计时">
                     <controls:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE787;" />

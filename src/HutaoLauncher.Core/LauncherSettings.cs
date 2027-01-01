@@ -83,6 +83,10 @@ public sealed class LauncherSettings
     public bool ShowEvents { get; set; } = true;
     /// <summary>在启动页显示前瞻特别节目的兑换码，需要联网查询。</summary>
     public bool ShowCodes { get; set; } = true;
+    /// <summary>在启动页显示官方启动器的背景和资讯，需要联网读取。</summary>
+    public bool ShowNews { get; set; } = true;
+    /// <summary>上次从背景图取的主题色，启动时直接使用；为空时使用 Windows 的主题色。</summary>
+    public string AccentColor { get; set; } = "";
     /// <summary>用户不想再看到兑换码的那一次节目。</summary>
     public string DismissedCodes { get; set; } = "";
     public bool MinimizeAfterLaunch { get; set; } = true;
@@ -142,6 +146,7 @@ public sealed class LauncherSettings
         BetterGiPath ??= "";
         ProfileBiz ??= "";
         DismissedCodes ??= "";
+        AccentColor ??= "";
         Profiles ??= [];
         foreach (var biz in Profiles.Where(x => x.Value is null).Select(x => x.Key).ToList())
             Profiles.Remove(biz);
