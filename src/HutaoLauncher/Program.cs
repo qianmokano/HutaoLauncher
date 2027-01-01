@@ -42,10 +42,13 @@ public static class Program
         var layout = new UpdateLayout(AppContext.BaseDirectory);
         if (layout.IsLocked())
             return false;
+        var database = new Database(Database.DefaultPath);
+        if (database.UpdatePending)
+            return true;
         layout.CleanUp();
         try
         {
-            new Database(Database.DefaultPath).DeleteBackup();
+            database.DeleteBackup();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

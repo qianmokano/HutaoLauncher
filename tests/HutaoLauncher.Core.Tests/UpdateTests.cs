@@ -248,6 +248,26 @@ public sealed class UpdateTests : IDisposable
     }
 
     [Fact]
+    public void Failed_file_rollback_still_restores_database_and_preserves_backup()
+    {
+        var path = Path.Combine(_dir, "data.db");
+        var database = new Database(path);
+        database.Open().Dispose();
+        database.Backup();
+        database.BeginUpdate();
+        using (var connection = database.Open())
+            connection.Execute("PRAGMA user_version = 999");
+        Assert.Throws<AggregateException>(() => Updater.Rollback(() => throw new IOException(), database));
+        using (var restored = new Database(path).Open())
+            Assert.Equal(Database.LatestVersion, Database.Version(restored));
+        Assert.True(new Database(path).UpdatePending);
+        Assert.Throws<IOException>(database.Backup);
+        Assert.True(File.Exists(path + ".bak"));
+        Updater.Rollback(() => { }, database);
+        Assert.False(database.UpdatePending);
+    }
+
+    [Fact]
     public void Restores_database_only_when_schema_changed()
     {
         var path = Path.Combine(_dir, "data.db");
