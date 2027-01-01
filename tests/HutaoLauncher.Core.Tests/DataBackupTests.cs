@@ -181,24 +181,26 @@ public sealed class DataBackupTests : IDisposable
     [Fact]
     public void Archives_keep_the_latest_version()
     {
+        const string oldJson = """{"version":1}""";
+        const string newJson = """{"version":2}""";
         var old = new BattleRecordStore(_old);
         var local = new BattleRecordStore(_new);
         foreach (var id in new[] { 1, 2 })
         {
-            old.Save(Uid, Battle(id, "old"));
-            local.Save(Uid, Battle(id, "new"));
+            old.Save(Uid, Battle(id, oldJson));
+            local.Save(Uid, Battle(id, newJson));
         }
         Execute(_old, "UPDATE battle_record SET fetched_ms = schedule_id * 10");
         Execute(_new, "UPDATE battle_record SET fetched_ms = 15");
-        new LedgerStore(_old).Save(Uid, Month(11, 1, "old"));
-        new LedgerStore(_old).Save(Uid, Month(12, 3, "old"));
-        new LedgerStore(_new).Save(Uid, Month(11, 2, "new"));
-        new LedgerStore(_new).Save(Uid, Month(12, 2, "new"));
+        new LedgerStore(_old).Save(Uid, Month(11, 1, oldJson));
+        new LedgerStore(_old).Save(Uid, Month(12, 3, oldJson));
+        new LedgerStore(_new).Save(Uid, Month(11, 2, newJson));
+        new LedgerStore(_new).Save(Uid, Month(12, 2, newJson));
 
         var result = Transfer();
         Assert.Equal([(0, 1), (0, 1)], result.Skip(2).Take(2).Select(x => (x.Added, x.Updated)));
-        Assert.Equal(["new", "old"], local.Load(Uid, BattleKind.Abyss).OrderBy(x => x.ScheduleId).Select(x => x.Json));
-        Assert.Equal([Month(11, 2, "new"), Month(12, 3, "old")], new LedgerStore(_new).Load(Uid));
+        Assert.Equal([newJson, oldJson], local.Load(Uid, BattleKind.Abyss).OrderBy(x => x.ScheduleId).Select(x => x.Json));
+        Assert.Equal([Month(11, 2, newJson), Month(12, 3, oldJson)], new LedgerStore(_new).Load(Uid));
     }
 
     [Fact]
@@ -219,6 +221,38 @@ public sealed class DataBackupTests : IDisposable
         new CultivationStore(_new).Save(Uid, new(1, 80, 6, 6, 6, 0, 0));
         Assert.Equal(1, Transfer()[5].Added);
         Assert.Equal([80, 90], new CultivationStore(_new).Load(Uid).OrderBy(x => x.AvatarId).Select(x => x.Level));
+    }
+
+    [Fact]
+    public void Restores_achievements_without_a_login()
+    {
+        new AchievementStore(_old).Import("", [Done(1, 1700000000)]);
+        Transfer();
+        Assert.True(new AchievementStore(_new).Load("")[1].IsFinished);
+    }
+
+    [Fact]
+    public void Validates_backup_before_restore()
+    {
+        Fill(_old);
+        foreach (var sql in new[]
+        {
+            "UPDATE backup_info SET created_ms = 9223372036854775807",
+            "UPDATE play_session SET end_ms = 9223372036854775807",
+            "UPDATE gacha_item SET time = 'bad'",
+            "UPDATE gacha_meta SET rank = 99",
+            "UPDATE battle_record SET kind = 99",
+            "UPDATE travel_ledger SET month = '2026-13'",
+            "UPDATE travel_ledger SET json = '[]'",
+            "UPDATE achievement SET uid = 'invalid'",
+            "UPDATE cultivation_plan SET enabled = 2",
+        })
+        {
+            new DataBackup(_old).Export(_file, Now);
+            using (var connection = Database.OpenRaw(_file))
+                connection.Execute(sql);
+            Assert.Throws<InvalidDataException>(() => DataBackup.Open(_file));
+        }
     }
 
     [Fact]

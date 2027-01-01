@@ -142,12 +142,50 @@ public sealed class DataBackup(Database database)
         }
         // 打开时会把旧版的备份升级到现在的表结构
         using var connection = new Database(copy).Open();
+        Validate(connection, folder);
         var created = connection.Query("SELECT created_ms FROM backup_info", x => x.GetInt64(0));
         if (created is not [var time])
             throw new InvalidDataException("这不是 HutaoLauncher 的备份，或者文件已损坏。");
         var counts = Parts.Where(x => x.Name is not null)
             .Select(x => new BackupCount(x.Name!, connection.Query($"SELECT COUNT(*) FROM {x.Table}", r => r.GetInt32(0))[0])).ToList();
         return new BackupFile(folder, copy, DateTimeOffset.FromUnixTimeMilliseconds(time), counts);
+    }
+
+    private static void Validate(SqliteConnection connection, TempFolder folder)
+    {
+        // 恢复按列顺序复制，先对照当前版本的空库，再检查 SQLite 实际存储的类型和值。
+        using var schema = new Database(Path.Combine(folder.Path, "schema.db")).Open();
+        const string validUid = "length(uid) IN (9, 10) AND uid NOT GLOB '*[^0-9]*'";
+        const string uid = validUid + " AND ";
+        const string archive = "json_valid(json) AND json_type(json) = 'object' AND ";
+        const string ms = " BETWEEN 0 AND 253402214399999";
+        Check("backup_info", $"typeof(created_ms) = 'integer' AND created_ms{ms}");
+        foreach (var part in Parts)
+        {
+            var table = part.Table;
+            var columns = schema.Query($"PRAGMA table_info({table})", r => (Name: r.GetString(1), Type: r.GetString(2).ToLowerInvariant()));
+            if (!columns.Select(x => x.Name).SequenceEqual(connection.Query($"PRAGMA table_xinfo({table})", r => r.GetString(1))))
+                throw new InvalidDataException("备份中的表结构不正确。");
+            var types = string.Join(" AND ", columns.Select(x => $"typeof({x.Name}) = '{x.Type}'"));
+            var values = table switch
+            {
+                "play_session" => $"biz IN ('hk4e_cn','hk4e_global','hk4e_bilibili') AND pid BETWEEN 0 AND 2147483647 AND start_ms{ms} AND end_ms{ms} AND end_ms >= start_ms",
+                "gacha_item" => uid + "id > 0 AND gacha_type IN (100,200,301,302,400,500) AND rank BETWEEN 3 AND 5 AND datetime(time,'+0 seconds') = time AND time >= '0001-01-01'",
+                "gacha_meta" => "item_id <> '' AND rank BETWEEN 1 AND 5",
+                "battle_record" => uid + archive + $"kind IN ('abyss','theater','onslaught') AND schedule_id BETWEEN 0 AND 2147483647 AND start_ms{ms} AND end_ms{ms} AND fetched_ms{ms}",
+                "travel_ledger" => uid + archive + $"fetched_ms{ms} AND month >= '0001-01' AND date(month || '-01') = month || '-01'",
+                "achievement" => $"(uid = '' OR ({validUid})) AND id BETWEEN 1 AND 2147483647 AND current BETWEEN 0 AND 2147483647 AND status IN (1,2,3) AND timestamp BETWEEN 0 AND 253402271999",
+                "cultivation_plan" => uid + $"avatar_id BETWEEN 1 AND 2147483647 AND level BETWEEN 1 AND 100 AND attack BETWEEN 0 AND 15 AND skill BETWEEN 0 AND 15 AND burst BETWEEN 0 AND 15 AND weapon_id BETWEEN 0 AND 2147483647 AND weapon_level BETWEEN 0 AND 100 AND enabled IN (0,1) AND created_ms{ms}",
+                _ => throw new InvalidDataException("备份中有无法校验的数据表。"),
+            };
+            Check(table, $"{types} AND {values}");
+        }
+
+        void Check(string table, string valid)
+        {
+            if (connection.Query($"SELECT 1 FROM {table} WHERE ({valid}) IS NOT TRUE LIMIT 1", _ => true).Count != 0)
+                throw new InvalidDataException($"备份中的 {table} 记录无效，没有恢复。");
+        }
     }
 
     /// <summary>在一个事务里与本机的记录合并，失败时全部撤销。</summary>
