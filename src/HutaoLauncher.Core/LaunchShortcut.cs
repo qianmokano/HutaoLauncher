@@ -86,7 +86,7 @@ public static class LaunchShortcut
         public nint Value;
     }
 
-    [ComImport, Guid("886D8EEB-8CF2-4446-8D8D-02CDBA1DCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IPropertyStore
     {
         void GetCount();
