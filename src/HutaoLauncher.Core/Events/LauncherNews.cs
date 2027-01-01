@@ -171,13 +171,19 @@ public sealed class LauncherNewsClient(HttpClient http, string folder)
         var content = (await SendAsync<ContentData>("getGameContent", isGlobal, ct).ConfigureAwait(false)).Content;
         // 最新的排在最前面
         var background = (info.GameInfoList ?? []).SelectMany(x => x.Backgrounds ?? []).Select(x => x.Image?.Url).FirstOrDefault(x => OfficialImage.IsOfficial(x, out _));
+        background = background is null ? "" : ToJpeg(background);
         var posts = (content?.Posts ?? []).Where(x => !string.IsNullOrWhiteSpace(x.Title) && IsWeb(x.Link)).ToList();
-        return new LauncherNews(isGlobal, now, background ?? "",
+        return new LauncherNews(isGlobal, now, background,
             [.. (content?.Banners ?? []).Where(x => OfficialImage.IsOfficial(x.Image?.Url, out _)).Select(x => new LauncherBanner(x.Image!.Url!, IsWeb(x.Image.Target) ? x.Image.Target! : ""))],
             Posts("POST_TYPE_ACTIVITY"), Posts("POST_TYPE_ANNOUNCE"), Posts("POST_TYPE_INFO"));
 
         IReadOnlyList<LauncherPost> Posts(string type) => [.. posts.Where(x => x.Type == type).Select(x => new LauncherPost(x.Title!.Trim(), x.Date ?? "", x.Link!))];
     }
+
+    /// <summary>有的 Windows 没有 WebP 解码器。国服的图片服务器可以转换成 JPEG，国际服的不支持。</summary>
+    private static string ToJpeg(string url)
+        => new Uri(url) is { Query: "" } uri && uri.Host.EndsWith(".mihoyo.com", StringComparison.OrdinalIgnoreCase) && uri.AbsolutePath.EndsWith(".webp", StringComparison.OrdinalIgnoreCase)
+            ? $"{url}?x-oss-process=image/format,jpg/quality,q_95" : url;
 
     /// <summary>链接会用浏览器打开，不接受其他协议。国际服会链接到社交网站，所以不限制域名。</summary>
     private static bool IsWeb(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;

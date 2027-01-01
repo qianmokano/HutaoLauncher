@@ -26,10 +26,6 @@
             <TitleBar.Resources>
                 <!-- 默认的图标压在收起的侧栏的边线上，向右移出侧栏 -->
                 <Thickness x:Key="TitleBarIconMargin">10,0,12,0</Thickness>
-                <!-- 启动页的标题栏和侧栏底色不同，窗口失去焦点时控件会用错颜色，所以与侧栏的图标一样固定 -->
-                <DataTemplate x:Key="PaneToggleTemplate">
-                    <FontIcon FontSize="16" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Glyph="&#xE700;" />
-                </DataTemplate>
                 <!-- 与侧栏的图标居中对齐 -->
                 <x:Double x:Key="TitleBarPaneToggleButtonWidth">44</x:Double>
             </TitleBar.Resources>

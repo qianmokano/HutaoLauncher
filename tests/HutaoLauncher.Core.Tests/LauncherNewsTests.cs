@@ -8,6 +8,8 @@ public sealed class LauncherNewsTests : IDisposable
 
     private readonly string _dir = Directory.CreateTempSubdirectory("hutao").FullName;
     private readonly FakeHttp _http;
+    private const string Jpeg = "?x-oss-process=image/format,jpg/quality,q_95";
+
     private string _background = "https://launcher-webstatic.mihoyo.com/new.webp";
     private string _image = "RIFF image";
     private bool _fails;
@@ -41,13 +43,22 @@ public sealed class LauncherNewsTests : IDisposable
     public async Task Reads_latest_background_and_groups_posts()
     {
         var news = (await Client.GetAsync(false, Now))!;
-        Assert.Equal(_background, news.Background);
+        Assert.Equal(_background + Jpeg, news.Background);
         // 图片只接受官方域名，没有链接的横幅仍然显示
         Assert.Equal(["https://www.miyoushe.com/ys/article/1", ""], news.Banners.Select(x => x.Url));
         Assert.Equal(new LauncherPost("1月生日会", "01/01", "https://www.miyoushe.com/ys/article/3"), Assert.Single(news.Activities));
         Assert.Equal("祈愿", Assert.Single(news.Announcements).Title);
         Assert.Equal("活动速递", Assert.Single(news.Infos).Title);
         Assert.All(_http.Requests, x => Assert.False(x.Request.Headers.Contains("Cookie")));
+    }
+
+    [Theory]
+    [InlineData("https://launcher-webstatic.hoyoverse.com/new.webp")]
+    [InlineData("https://launcher-webstatic.mihoyo.com/new.png")]
+    public async Task Keeps_address_that_cannot_or_need_not_be_converted(string url)
+    {
+        _background = url;
+        Assert.Equal(url, (await Client.GetAsync(true, Now))!.Background);
     }
 
     [Fact]
@@ -123,6 +134,6 @@ public sealed class LauncherNewsTests : IDisposable
     public async Task Skips_background_from_other_sites()
     {
         _background = "https://example.com/new.webp";
-        Assert.Equal("https://launcher-webstatic.mihoyo.com/old.webp", (await Client.GetAsync(false, Now))!.Background);
+        Assert.Equal("https://launcher-webstatic.mihoyo.com/old.webp" + Jpeg, (await Client.GetAsync(false, Now))!.Background);
     }
 }

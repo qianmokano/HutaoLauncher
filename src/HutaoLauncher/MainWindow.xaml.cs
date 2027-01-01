@@ -5,9 +5,12 @@ using HutaoLauncher.Pages;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Windows.Foundation;
 using Windows.Graphics;
+using Windows.UI;
+using Windows.UI.ViewManagement;
 
 namespace HutaoLauncher;
 
@@ -94,8 +97,11 @@ public sealed partial class MainWindow : Window
         AppTitleBar.RequestedTheme = IsHome && !IsPaneInline ? ElementTheme.Dark : ElementTheme.Default;
         if (AppTitleBar.FindDescendant("PART_PaneToggleButton") is Button toggle)
         {
-            toggle.ContentTemplate = (DataTemplate)AppTitleBar.Resources["PaneToggleTemplate"];
             toggle.RequestedTheme = Root.ActualTheme;
+            // 失去焦点时控件会用标题栏的颜色，与侧栏的底色不匹配，所以与侧栏的图标一样保持不变
+            if (toggle.FindDescendant("Content") is IconElement icon)
+                icon.Foreground = new SolidColorBrush(new AccessibilitySettings().HighContrast ? new UISettings().UIElementColor(UIElementType.WindowText)
+                    : Root.ActualTheme == ElementTheme.Light ? Color.FromArgb(0xE4, 0, 0, 0) : Microsoft.UI.Colors.White);
         }
         AppWindow.TitleBar.PreferredTheme = (IsHome ? ElementTheme.Dark : Root.RequestedTheme) switch
         {

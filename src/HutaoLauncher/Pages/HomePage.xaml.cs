@@ -115,30 +115,41 @@ public sealed partial class HomePage : Page
 
     private void UpdateTabs()
     {
-        EventTab.Visibility = Show(Events.HasAny);
-        ActivityTab.Visibility = Show(News.Activities.Count > 0);
-        AnnouncementTab.Visibility = Show(News.Announcements.Count > 0);
-        InfoTab.Visibility = Show(News.Infos.Count > 0);
-        var first = Tabs.Items.FirstOrDefault(x => x.Visibility == Visibility.Visible);
-        NewsCard.Visibility = Show(first is not null);
-        // 用户没有选过时，倒计时读取完就切换过去
-        if (!_tabChosen || Tabs.SelectedItem is not { Visibility: Visibility.Visible })
+        List<SelectorBarItem> tabs = [];
+        if (Events.HasAny)
+            tabs.Add(EventTab);
+        if (News.Activities.Count > 0)
+            tabs.Add(ActivityTab);
+        if (News.Announcements.Count > 0)
+            tabs.Add(AnnouncementTab);
+        if (News.Infos.Count > 0)
+            tabs.Add(InfoTab);
+        NewsCard.Visibility = Show(tabs.Count > 0);
+        var selected = Tabs.SelectedItem;
+        // 不能只隐藏标签：第一项隐藏时，控件会让整排都不显示
+        if (!tabs.SequenceEqual(Tabs.Items))
         {
-            _isUpdatingTabs = true;
-            Tabs.SelectedItem = first;
-            _isUpdatingTabs = false;
+            _autoTab = null;
+            Tabs.Items.Clear();
+            foreach (var tab in tabs)
+                Tabs.Items.Add(tab);
         }
+        // 用户没有选过时，倒计时读取完就切换过去
+        _autoTab = _tabChosen && tabs.Contains(selected) ? selected : tabs.FirstOrDefault();
+        Tabs.SelectedItem = _autoTab;
         ShowTab();
         UpdateLayoutMode();
     }
 
     private bool _tabChosen;
-    private bool _isUpdatingTabs;
+    /// <summary>不是用户选的标签。</summary>
+    private SelectorBarItem? _autoTab;
 
     private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
-        if (_isUpdatingTabs)
+        if (Tabs.SelectedItem is null || Tabs.SelectedItem == _autoTab)
             return;
+        _autoTab = null;
         _tabChosen = true;
         ShowTab();
     }
