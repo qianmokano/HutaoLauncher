@@ -35,7 +35,9 @@ public sealed partial class ScreenshotViewModel : PageViewModel
     [ObservableProperty]
     public partial string CountText { get; private set; } = "";
 
-    public Task RefreshAsync() => RunAsync(async () =>
+    public Task RefreshAsync() => RunAsync(LoadAsync);
+
+    private async Task LoadAsync()
     {
         _game = App.ViewModel.SelectedGame;
         var game = _game;
@@ -46,6 +48,20 @@ public sealed partial class ScreenshotViewModel : PageViewModel
         CanOpenFolder = exists;
         IsEmpty = items.Count == 0;
         CountText = game is null ? "请先在“启动”页选择游戏客户端" : $"{game.RegionName}，共 {items.Count} 张";
+    }
+
+    public Task RecycleAsync(IReadOnlyList<ScreenshotItem> items) => RunAsync(async () =>
+    {
+        try
+        {
+            await Task.Run(() => Screenshots.Recycle([.. items.Select(x => x.Source)]));
+        }
+        finally
+        {
+            // 中途失败时，一部分可能已经移走
+            await LoadAsync();
+        }
+        Show($"已把 {items.Count} 张移到回收站。", InfoBarSeverity.Success);
     });
 
     public void OpenFolder() => Try(() =>
@@ -55,6 +71,8 @@ public sealed partial class ScreenshotViewModel : PageViewModel
     });
 
     public void ShowInFolder(ScreenshotItem item) => Try(() => Screenshots.ShowInFolder(item.Source));
+
+    public void ShowCopied(int count) => Show($"已复制 {count} 张，可以粘贴到文件夹或聊天窗口。", InfoBarSeverity.Success);
 
     public void ShowError(string message) => Show(message, InfoBarSeverity.Error);
 

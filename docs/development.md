@@ -14,14 +14,15 @@
 | `src/HutaoLauncher` | WinUI 3 界面 |
 | `src/HutaoLauncher.Core` | 查找游戏、启动流程、帧率解锁、联动 |
 | `src/HutaoLauncher.Core/Accounts` | 保存和切换游戏账号 |
-| `src/HutaoLauncher.Core/Events` | 从游戏内公告读取祈愿和活动时间 |
-| `src/HutaoLauncher.Core/Reminders` | 树脂和派遣提醒 |
+| `src/HutaoLauncher.Core/Events` | 从游戏内公告读取祈愿和活动时间，从米游社读取前瞻兑换码 |
+| `src/HutaoLauncher.Core/Reminders` | 便笺和战绩提醒 |
 | `src/HutaoLauncher.Core/Update` | 启动器自身的更新 |
 | `src/HutaoLauncher.Core/PlayTime`、`Gacha`、`Miyoushe` | 时长、祈愿记录、便笺和签到 |
-| `src/HutaoLauncher.Core/Records` | 深境螺旋、幻想真境剧诗和幽境危战战绩 |
+| `src/HutaoLauncher.Core/Records` | 深境螺旋、幻想真境剧诗和幽境危战战绩，以及战绩和旅行札记的自动存档 |
 | `src/HutaoLauncher.Core/Characters` | 已有角色的练度 |
 | `src/HutaoLauncher.Core/Cultivation` | 养成目标和材料计算 |
 | `src/HutaoLauncher.Core/Ledger` | 旅行札记，按月存档 |
+| `src/HutaoLauncher.Core/Achievements` | 成就列表、完成情况和 UIAF 导入导出 |
 | `installer/HutaoLauncher.Setup` | 安装界面（WPF，.NET Framework 4.8），内嵌下面的安装包并静默运行 |
 | `installer` | Inno Setup 安装脚本和 Inno Setup 的简体中文翻译 |
 | `external/genshin-fps-unlock` | 上游 `UnlockerStub` 源码，**不要修改** |
@@ -125,6 +126,20 @@ tools/sync-upstream.sh 7.4   # 参数是上游已适配的游戏版本
 ### 活动倒计时缺少内容时
 
 公告没有结构化的活动时间，`src/HutaoLauncher.Core/Events/GameEvents.cs` 从正文里查找。官方换了写法后，对照公告修改其中的正则表达式，并把新的写法加进 `EventTests`。
+
+### 查不到前瞻兑换码时
+
+`src/HutaoLauncher.Core/Events/LiveCodes.cs` 先从米游社官方账号的预告帖子里找节目编号（`act_id`），再查询兑换码。失效时间来自页面配置里的提示文字，官方换了写法后修改其中的正则表达式。
+
+### 有新成就时
+
+成就列表内置在启动器里，取自 [theBowja/genshin-db](https://github.com/theBowja/genshin-db)。等它更新到新版本后运行：
+
+```bash
+tools/sync-achievements.py 7.4   # 参数是列表对应的游戏版本
+```
+
+提交前看一下差异，确认没有成就被删除或改了编号。
 
 ### 有新的常驻五星角色时
 

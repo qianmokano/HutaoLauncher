@@ -33,7 +33,10 @@ public sealed record LedgerMonth(DateOnly Month, DateTimeOffset FetchedAt, strin
     public bool IsComplete(string uid) => ServerDate(FetchedAt, uid) >= Month.AddMonths(1);
 
     /// <summary>取回时这个月已经过去几天，之后的内容不会再变，不用重新查询。</summary>
-    internal bool IsFinal(string uid) => ServerDate(FetchedAt, uid) >= Month.AddMonths(1).AddDays(2);
+    internal bool IsFinal(string uid) => ServerDate(FetchedAt, uid) >= Month.AddMonths(1).AddDays(FinalDay - 1);
+
+    /// <summary>到下个月的这一天，内容就不会再变了。</summary>
+    internal const int FinalDay = 3;
 
     /// <summary>存档包含的天数，用于计算平均值。</summary>
     public int DaysCovered(string uid) => IsComplete(uid) ? DateTime.DaysInMonth(Month.Year, Month.Month) : Math.Max(1, ServerDate(FetchedAt, uid).Day);

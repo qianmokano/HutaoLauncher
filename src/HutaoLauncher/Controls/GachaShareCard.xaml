@@ -1,0 +1,51 @@
+<UserControl
+    x:Class="HutaoLauncher.Controls.GachaShareCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:HutaoLauncher.Controls"
+    xmlns:vm="using:HutaoLauncher.ViewModels"
+    Width="440"
+    RequestedTheme="Light">
+    <!-- 图片要在别处显示，固定使用浅色，不跟随系统的深色模式 -->
+    <StackPanel Background="#FFFBF8F4">
+        <StackPanel Padding="20,16" Background="{ThemeResource HeroBackgroundBrush}">
+            <TextBlock Foreground="White" Style="{StaticResource SubtitleTextBlockStyle}" Text="祈愿统计" />
+            <TextBlock Foreground="{StaticResource HeroTextBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind Header}" />
+        </StackPanel>
+        <ItemsControl Margin="20,4,20,0" ItemsSource="{x:Bind Pools}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:GachaSharePool">
+                    <StackPanel Padding="0,10" Spacing="4">
+                        <Grid>
+                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Name}" />
+                            <TextBlock HorizontalAlignment="Right" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Total}" />
+                        </Grid>
+                        <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind Detail}" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{x:Bind FiveStars}" Visibility="{x:Bind HasFiveStars}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <local:EqualGrid MinItemWidth="120" Spacing="6" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:GachaRow">
+                                    <Grid ColumnSpacing="6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="28" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Image Width="28" Height="28" Source="{x:Bind Icon}" />
+                                        <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="12" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                        <TextBlock Grid.Column="2" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource Star5Brush}" Text="{x:Bind Pulls}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Margin="20,4,20,16" Style="{StaticResource TileLabelStyle}" Text="由 HutaoLauncher 生成" />
+    </StackPanel>
+</UserControl>

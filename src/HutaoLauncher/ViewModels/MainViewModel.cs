@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using HutaoLauncher.Core;
+using HutaoLauncher.Core.Records;
 using Microsoft.UI.Dispatching;
 
 namespace HutaoLauncher.ViewModels;
@@ -56,6 +57,7 @@ public sealed partial class MainViewModel : ObservableObject
         // 构造时还没有创建，由 App 负责第一次读取
         App.Account?.Refresh(value);
         _ = App.Events?.RefreshAsync();
+        _ = App.Codes?.RefreshAsync();
     }
 
     /// <summary>切换客户端后会变化的属性。</summary>
@@ -225,7 +227,34 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    // ---- 存档 ----
+    public bool AutoArchive
+    {
+        get => _settings.AutoArchive;
+        set
+        {
+            if (!SetProperty(_settings.AutoArchive, value, _settings, (s, v) => s.AutoArchive = v))
+                return;
+            QueueSave();
+            // 打开后不用等到下一次检查
+            _ = AutoArchiveAsync();
+        }
+    }
+
     // ---- 提醒 ----
+    /// <summary>需要先查询战绩才知道每期什么时候结束，所以打开后立即查询。</summary>
+    public bool RemindBattle
+    {
+        get => _settings.RemindBattle;
+        set
+        {
+            if (!SetProperty(_settings.RemindBattle, value, _settings, (s, v) => s.RemindBattle = v))
+                return;
+            QueueSave();
+            _ = AutoArchiveAsync();
+        }
+    }
+
     public bool RemindResin
     {
         get => _settings.RemindResin;
@@ -277,6 +306,26 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     // ---- 界面 ----
+    public bool ShowCodes
+    {
+        get => _settings.ShowCodes;
+        set
+        {
+            if (SetProperty(_settings.ShowCodes, value, _settings, (s, v) => s.ShowCodes = v))
+                QueueSave();
+        }
+    }
+
+    public string DismissedCodes
+    {
+        get => _settings.DismissedCodes;
+        set
+        {
+            _settings.DismissedCodes = value;
+            QueueSave();
+        }
+    }
+
     public bool ShowEvents
     {
         get => _settings.ShowEvents;
@@ -304,6 +353,8 @@ public sealed partial class MainViewModel : ObservableObject
     private DispatcherQueueTimer? _autoSignTimer;
     private DispatcherQueueTimer? _findGameTimer;
     private DispatcherQueueTimer? _autoSyncTimer;
+    private DispatcherQueueTimer? _archiveTimer;
+    private bool _isArchiving;
     private bool _isAutoSigning;
     private bool _isAutoSyncing;
     private bool _isFindingGame;
@@ -317,6 +368,7 @@ public sealed partial class MainViewModel : ObservableObject
         // 定时检查才能在过了零点或网络恢复后签到；今天已处理过的角色不会再联网
         _autoSignTimer ??= Repeat(AutoSignInterval, AutoSignAsync);
         _autoSyncTimer ??= Repeat(AutoSignInterval, AutoSyncGachaAsync);
+        _archiveTimer ??= Repeat(AutoSignInterval, AutoArchiveAsync);
         _findGameTimer ??= Repeat(FindGameInterval, FindGameAsync);
     }
 
@@ -370,6 +422,34 @@ public sealed partial class MainViewModel : ObservableObject
         finally
         {
             _isAutoSyncing = false;
+        }
+    }
+
+    private async Task AutoArchiveAsync()
+    {
+        // 用户正在查询时等下一次
+        if (!AutoArchive && !RemindBattle || _isArchiving || App.Record.IsBusy || App.Ledger.IsBusy)
+            return;
+        _isArchiving = true;
+        try
+        {
+            var (archive, remind) = (AutoArchive, RemindBattle);
+            var attempts = await Task.Run(() => App.Archive.RunAsync(archive, remind, DateTimeOffset.Now));
+            if (attempts.Any(x => x.Kind == ArchiveKind.Battle && x.Error is null))
+                await App.Note.UpdateBattleRemindersAsync();
+            var problems = attempts.Where(x => x.Error is not null && !x.WillRetry)
+                .Select(x => $"{x.Role.DisplayName}的{(x.Kind == ArchiveKind.Battle ? "战绩" : "旅行札记")}：{x.Error!.Message}").ToList();
+            if (problems.Count > 0)
+                AddWarning($"战绩或旅行札记没有自动更新，今天不会再自动尝试，可以在对应的页面手动刷新。\n{string.Join('\n', problems)}");
+        }
+        catch (System.Data.Common.DbException e)
+        {
+            // 下次还会再试，不反复打扰
+            App.Log(e);
+        }
+        finally
+        {
+            _isArchiving = false;
         }
     }
 

@@ -1,5 +1,6 @@
 using HutaoLauncher.Core;
 using HutaoLauncher.Core.Accounts;
+using HutaoLauncher.Core.Achievements;
 using HutaoLauncher.Core.Characters;
 using HutaoLauncher.Core.Cultivation;
 using HutaoLauncher.Core.Events;
@@ -26,10 +27,15 @@ public partial class App : Application
     public static MainWindow Window { get; private set; } = null!;
     public static Database Database { get; } = new(Database.DefaultPath);
     public static PlayTimeStore PlayTime { get; } = new(Database);
+    public static AchievementStore Achievements { get; } = new(Database);
+    public static GachaStore GachaRecords { get; } = new(Database);
     public static HttpClient Http { get; } = MihoyoApi.CreateClient();
+    public static MiyousheService Miyoushe { get; private set; } = null!;
+    public static AutoArchiveService Archive { get; private set; } = null!;
     public static HomeViewModel Home { get; private set; } = null!;
     public static AccountViewModel Account { get; private set; } = null!;
     public static EventViewModel Events { get; private set; } = null!;
+    public static LiveCodeViewModel Codes { get; private set; } = null!;
     public static GachaViewModel Gacha { get; private set; } = null!;
     public static NoteViewModel Note { get; private set; } = null!;
     public static RecordViewModel Record { get; private set; } = null!;
@@ -64,21 +70,27 @@ public partial class App : Application
         Account = new AccountViewModel(new GameAccounts(Database, new RegistryGameLogin()));
         Account.Refresh(ViewModel.SelectedGame);
         Update = new UpdateViewModel(new UpdateClient(UpdateClient.CreateHttp(), UpdateManifest.TrustedKeys), new UpdateLayout(AppContext.BaseDirectory));
-        var gacha = new GachaStore(Database);
+        var gacha = GachaRecords;
         var gachaClient = new GachaClient(Http, gacha);
-        var miyoushe = new MiyousheService(Http, new AccountStore(Database));
+        var miyoushe = Miyoushe = new MiyousheService(Http, new AccountStore(Database));
         var icons = new GachaIcons(Http, gacha, gachaClient, GachaIcons.DefaultFolder);
         Gacha = new GachaViewModel(gacha, gachaClient, icons, miyoushe);
         var records = new BattleRecordStore(Database);
-        Record = new RecordViewModel(miyoushe, records, new BattleRecordService(miyoushe, records), icons);
+        var battles = new BattleRecordService(miyoushe, records);
+        Record = new RecordViewModel(miyoushe, records, battles, icons);
         Character = new CharacterViewModel(miyoushe, new CharacterService(miyoushe),
             new CultivationViewModel(new CultivationService(miyoushe), new CultivationStore(Database), icons), icons);
         var ledger = new LedgerStore(Database);
-        Ledger = new LedgerViewModel(miyoushe, ledger, new LedgerService(miyoushe, ledger));
+        var ledgerService = new LedgerService(miyoushe, ledger);
+        Ledger = new LedgerViewModel(miyoushe, ledger, ledgerService);
+        Archive = new AutoArchiveService(miyoushe, battles, ledgerService, ledger);
         Note = new NoteViewModel(miyoushe, new ToastScheduler("HutaoLauncher", Path.Combine(AppContext.BaseDirectory, "Assets", "Toast.png")));
         Home = new HomeViewModel(PlayTime, gacha, miyoushe);
         Events = new EventViewModel(new GameEventClient(Http, GameEventClient.DefaultCacheFile), miyoushe);
+        Codes = new LiveCodeViewModel(new LiveCodeClient(Http, LiveCodeClient.DefaultCacheFile));
         Window = new MainWindow();
+        UpdateTaskbarMenu();
+        ViewModel.Games.CollectionChanged += (_, _) => UpdateTaskbarMenu();
         // 从快捷方式打开时不显示窗口，需要用户处理时才显示
         if (client is null)
             Window.Activate();
@@ -98,6 +110,19 @@ public partial class App : Application
             }
         }) { IsBackground = true };
         thread.Start();
+    }
+
+    /// <summary>任务栏菜单只是便捷入口，更新失败时不打扰用户。</summary>
+    private static void UpdateTaskbarMenu()
+    {
+        try
+        {
+            TaskbarMenu.Update(ViewModel.Games, Environment.ProcessPath!);
+        }
+        catch (IOException e)
+        {
+            Log(e);
+        }
     }
 
     internal static void Log(Exception e)

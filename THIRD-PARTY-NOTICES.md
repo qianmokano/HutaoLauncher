@@ -144,6 +144,36 @@ HoYoLAB 接口参考了 https://github.com/Scighost/Starward 和 https://github.
 
 人机验证的接口参考了 https://github.com/BTMuli/TeyvatGuide 、https://github.com/seriaati/genshin.py 、https://github.com/nikolai1997/paimon-toolbox 和 https://github.com/MoMo-chan-987/MiyoQian （均为 MIT）。验证组件由极验提供，使用时从 geetest.com 加载，不随程序分发。
 
+## genshin-db
+
+- 来源：https://github.com/theBowja/genshin-db
+- 用途：`src/HutaoLauncher.Core/Achievements/achievements.json` 由其中的成就数据转换而成。成就的名称和说明版权归米哈游所有
+- 许可证：MIT
+
+```text
+MIT License
+
+Copyright (c) 2020 theBowja
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## 角色和武器头像
 
 头像由米哈游官方接口提供，版权归米哈游所有，不随程序分发，只在使用时下载到本机。

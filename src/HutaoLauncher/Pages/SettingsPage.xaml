@@ -61,6 +61,14 @@
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="从官方的游戏内公告读取，不需要登录，也不发送账号信息" Header="显示祈愿和活动倒计时">
                     <ToggleSwitch AutomationProperties.Name="显示祈愿和活动倒计时" IsOn="{x:Bind ViewModel.ShowEvents, Mode=TwoWay}" />
                 </controls:SettingsCard>
+                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="前瞻特别节目放出兑换码后显示，只支持国服和 B 服。从米游社的官方页面读取，不需要登录，也不发送账号信息" Header="显示前瞻兑换码">
+                    <ToggleSwitch AutomationProperties.Name="显示前瞻兑换码" IsOn="{x:Bind ViewModel.ShowCodes, Mode=TwoWay}" />
+                </controls:SettingsCard>
+
+                <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="存档" />
+                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="启动器打开时，在每月 1 日和 16 日换期后保存战绩，每月 3 日后保存上个月的旅行札记。需要登录，使用非官方接口" Header="自动存档战绩和旅行札记">
+                    <ToggleSwitch AutomationProperties.Name="自动存档战绩和旅行札记" IsOn="{x:Bind ViewModel.AutoArchive, Mode=TwoWay}" />
+                </controls:SettingsCard>
 
                 <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="关于" />
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="每天最多一次，从 GitHub 获取。只检查，不会自动安装" Header="自动检查更新">

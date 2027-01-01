@@ -26,22 +26,24 @@ A Genshin Impact launcher for PC, supporting the China, Bilibili and global serv
 
 - **Game launch**: finds the game through the registry entries of the official HoYoPlay launcher, or lets you pick it manually. You can set the window mode and the game window size. Launch settings are kept separately for each client.
 - **Countdowns**: the home page shows the time left for current wishes and limited-time events. Can be turned off.
-- **Desktop shortcut**: starts a chosen client directly without showing the launcher window.
+- **Livestream codes**: shows redemption codes from the version preview livestream on the home page and copies them with a click (China and Bilibili servers only). Can be turned off.
+- **Desktop shortcut**: starts a chosen client directly without showing the launcher window. You can also start one by right-clicking the taskbar icon.
 - **Account switching**: saves the login of several game accounts and switches between them on the home page (not available for the Bilibili server).
 - **FPS unlock**: removes the 60 FPS cap, adjustable while the game is running.
 - **BetterGI integration**: starts BetterGI with the game and begins recognition automatically.
 - **Play time**: records and summarizes your play time, and can import history from Starward.
-- **Wish history**: syncs your wishes (without opening the game, if you play on the China server and are signed in to Miyoushe) and tracks pity, rate-up results and your 50/50 win rate. Imports [UIGF](https://uigf.org) v2 to v4 and exports v4.
+- **Wish history**: syncs your wishes (without opening the game, if you play on the China server and are signed in to Miyoushe) and tracks pity, rate-up results and your 50/50 win rate. Imports [UIGF](https://uigf.org) v2 to v4 and exports v4, and can create an image to share.
 - **Real-time notes and daily check-in**: sign in by scanning a QR code with the Miyoushe app (China server) or through the built-in HoYoLAB page (global servers), view your real-time notes, and check in manually or automatically.
 - **Battle records**: view your Spiral Abyss, Imaginarium Theater and Stygian Onslaught results and teams. Each period is saved on your PC, so you can still view it after it is gone from the official API.
 - **Characters**: view the level, constellation, talents, weapon, artifacts and stats of the characters you own.
 - **Build planner**: set goals for several characters, see the combined materials you still need, and which domains are open today.
 - **Traveler's Diary**: view the Primogems and Mora you earned each month and where the Primogems came from. Every month is saved on your PC, so you can still view it after it is gone from the official API.
-- **Screenshots**: browse in-game screenshots, copy them or open them in their folder.
-- **Reminders**: sends a Windows notification when your resin reaches a chosen amount, all expeditions finish, your Realm Currency is full, or the Parametric Transformer is ready. The launcher doesn't need to stay in the background.
+- **Achievements**: keeps track of your achievements by category. Imports and exports [UIAF](https://uigf.org/zh/standards/uiaf.html).
+- **Screenshots**: browse in-game screenshots, copy them or open them in their folder, or select several to copy or move to the Recycle Bin.
+- **Reminders**: sends a Windows notification when your resin reaches a chosen amount, all expeditions finish, your Realm Currency is full, the Parametric Transformer is ready, or a Spiral Abyss, Imaginarium Theater or Stygian Onslaught period is about to end unfinished. The launcher doesn't need to stay in the background.
 - **Updates**: when a new version is found, one click downloads, verifies and installs it, then restarts the launcher. If the new version fails to start, the old one is restored automatically.
 
-The home page shows today's play time, your resin and your current pity. It only reads local data and doesn't go online. The countdowns come from official announcements and don't need a login.
+The home page shows today's play time, your resin and your current pity. It only reads local data and doesn't go online. The countdowns come from official announcements and the livestream codes from official Miyoushe pages. Neither needs a login.
 
 ## Installation
 
@@ -59,7 +61,7 @@ You can also download and extract `HutaoLauncher-<version>-win-x64.zip`. Put the
 
 ### Uninstalling
 
-Uninstall it from "Installed apps" in Windows. Your settings, wish history, battle records, Traveler's Diary, play time, and encrypted Miyoushe and HoYoLAB credentials and game logins are kept. If you no longer need them, delete `%LocalAppData%\HutaoLauncher` manually.
+Uninstall it from "Installed apps" in Windows. Your settings, wish history, battle records, Traveler's Diary, achievements, play time, and encrypted Miyoushe and HoYoLAB credentials and game logins are kept. If you no longer need them, delete `%LocalAppData%\HutaoLauncher` manually.
 
 ### Security notes
 
@@ -79,6 +81,8 @@ Choose a client on the home page, then create the shortcut in settings. When you
 - The launcher needs administrator rights, so the Windows User Account Control prompt still appears.
 - To use the launcher itself, open it as usual.
 - Create the shortcut again if you move the launcher. Uninstalling doesn't remove it.
+
+You can also right-click the launcher's taskbar icon to start any client it has found. This works the same way as the desktop shortcut.
 
 ### Switching game accounts
 
@@ -104,11 +108,12 @@ A saved login stops working after you sign out in the game or change your passwo
 
 - Once a China server character is signed in to Miyoushe on the "便笺" (notes) page, "更新记录" (update records) syncs directly from the official API without opening the game. For other accounts, open the wish history in the game first.
 - "每天自动更新" (update daily) in the "更多" (more) menu updates signed-in characters once a day while the launcher is running. It is off by default. This uses an unofficial API. If it stops working, choose "从游戏缓存更新" (update from game cache) instead.
+- "生成分享图" (create share image) in the same menu makes the image on your PC only, and can hide part of your UID.
 
 ### Battle records
 
-- After signing in, open the "战绩" (records) page. The official API only covers the most recent periods, so open the page at least once per period to keep a complete history.
-- Records are only fetched when you open the page or refresh manually, automatically at most once an hour per character, and never in the background.
+- After signing in, open the "战绩" (records) page. The official API only covers the most recent periods, so open the page at least once per period, or turn on [automatic archiving](#automatic-archiving), to keep a complete history.
+- Opening the page fetches records at most once an hour per character. They are not fetched in the background unless automatic archiving or the battle reminder is on.
 - Saved records are kept after you sign out.
 
 ### Characters
@@ -128,16 +133,34 @@ A saved login stops working after you sign out in the game or change your passwo
 
 ### Traveler's Diary
 
-- After signing in, open the "札记" (diary) page and click a bar to switch months. The official API only covers the last three months, so open the page at least once every two months to keep a complete history.
-- The diary is only fetched when you open the page or refresh manually, automatically at most once an hour per character, and never in the background.
+- After signing in, open the "札记" (diary) page and click a bar to switch months. The official API only covers the last three months, so open the page at least once every two months, or turn on [automatic archiving](#automatic-archiving), to keep a complete history.
+- Opening the page fetches the diary at most once an hour per character. It is not fetched in the background unless automatic archiving is on.
 - The official API only breaks down Primogems by source. For Mora, only the total is available. The wish count is based on Primogems alone and doesn't include Fates you receive directly.
 - Saved months are kept after you sign out.
 
+### Automatic archiving
+
+- Turn on "自动存档战绩和旅行札记" (archive battle records and diary automatically) in settings. It is off by default. While the launcher is running, it fetches battle records once after each reset on the 1st and 16th, and last month's diary once from the 3rd.
+- It retries after connection problems, timeouts and server errors, but stops for the day if it hits something like human verification. Open the "战绩" (records) page to complete it.
+
+### Achievements
+
+- There is no official API for achievements, and the launcher doesn't read them from the game. Tick them yourself, or import a UIAF file exported by another tool.
+- UIAF files don't contain a UID, so they are saved to the account selected on the page. Importing never marks a completed achievement as incomplete.
+- For achievements with several stages, ticking a later stage also ticks the earlier ones.
+- The achievement list is updated with the launcher. Newer achievements that aren't in the list yet are still saved, and appear after you update.
+
+### Livestream codes
+
+- Only the China and Bilibili servers are supported. Codes appear on the home page as they are released during the show and are hidden once they expire. Redeem them in the game's account settings. The launcher doesn't redeem them for you.
+
 ### Reminders
 
-- With any reminder on, the launcher fetches your real-time notes each time the game exits and reschedules notifications from the latest data. If you have played on another device, opening the "便笺" (notes) page also updates them.
+- With any reminder other than the battle one on, the launcher fetches your real-time notes each time the game exits and reschedules notifications from the latest data. If you have played on another device, opening the "便笺" (notes) page also updates them.
 - You may not get a notification if the PC is off or asleep when it is due.
 - The official data only gives a rough remaining time for the Parametric Transformer, such as "6 days". The notification is set for the latest possible time, so it may be up to a day late.
+- The battle reminder is sent at 20:00 server time on the third-to-last day and the last day of a period. It stops once you have all Spiral Abyss stars, or any result in Imaginarium Theater or Stygian Onslaught.
+- For the battle reminder, the launcher fetches battle records after the two monthly resets and, near the end of a period, once a day and after the game exits. It can't remind you about a new period if the launcher hasn't been opened since the reset. If you finished on another device, open the "战绩" (records) page to update it.
 
 ### After a game update
 
@@ -150,8 +173,9 @@ Settings and data are stored on your PC in `%LocalAppData%\HutaoLauncher`:
 | File | Contents |
 |---|---|
 | `settings.json` | Settings |
-| `data.db` | Play time, wish history, battle records, Traveler's Diary, Miyoushe and HoYoLAB accounts, saved game accounts and the last fetched real-time notes and characters, build goals and materials (SQLite) |
+| `data.db` | Play time, wish history, battle records, Traveler's Diary, achievements, Miyoushe and HoYoLAB accounts, saved game accounts and the last fetched real-time notes and characters, build goals and materials (SQLite) |
 | `events.json` | Cached wish and event times. Safe to delete at any time |
+| `codes.json` | Cached livestream codes. Safe to delete at any time |
 | `icons` | Character, weapon, artifact and material icons, downloaded from official miHoYo servers and cached. Safe to delete at any time |
 | `data.db.bak` | Temporary backup made during a launcher update, deleted the next time the launcher opens after updating |
 | `webview` | Browser data from the human verification and HoYoLAB sign-in pages, without login cookies. Safe to delete at any time |
@@ -165,6 +189,7 @@ The launcher goes online for the following:
 - **Device registration**: on the China server, the first time you fetch notes, battle records, characters, build materials or the Traveler's Diary, or check in, the launcher registers the device with miHoYo to get an identifier, because requests for notes are rejected without one. It submits a randomly generated device ID, your time zone, your language and the number of processor threads.
 - **Human verification**: the verification component is loaded from GeeTest (geetest.com), the provider Miyoushe uses. The page contains no login credentials.
 - **Wish and event countdowns**: read from the official in-game announcements when you open the home page, at most once every 4 hours. No account information is sent, and it can be turned off in settings.
+- **Livestream codes**: read from the official account's posts and the livestream page on Miyoushe when you open the home page, at most once every 6 hours, or every 3 minutes during the show. No account information is sent, and it can be turned off in settings.
 - **GitHub**: used to check for and download updates. Automatic checks run at most once a day, send no account or device information, and can be turned off in settings.
 
 Saved game logins are also encrypted with DPAPI. They are only read and written on your PC and are never sent anywhere. Deleting one from the account menu removes it.

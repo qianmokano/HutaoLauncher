@@ -119,7 +119,10 @@ public sealed partial class GachaViewModel(GachaStore store, GachaClient client,
     private int _iconPixels;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPools))]
     public partial IReadOnlyList<GachaPoolCard> Pools { get; private set; } = [];
+
+    public bool HasPools => Pools.Count > 0;
 
     [ObservableProperty]
     public partial string Progress { get; private set; } = "";

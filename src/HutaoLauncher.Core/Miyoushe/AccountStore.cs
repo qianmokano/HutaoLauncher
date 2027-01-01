@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using HutaoLauncher.Core.Characters;
 using HutaoLauncher.Core.Cultivation;
+using HutaoLauncher.Core.Records;
 using HutaoLauncher.Core.Storage;
 
 namespace HutaoLauncher.Core.Miyoushe;
@@ -53,6 +54,20 @@ public sealed class AccountStore(Database database)
     private static string RecordSyncKey(string uid) => $"record_sync:{uid}";
 
     private static string GachaSyncKey(string uid) => $"gacha_sync:{uid}";
+
+    /// <summary>上次在后台查询战绩或旅行札记有结果的日期（北京时间）。</summary>
+    internal string? GetArchiveDate(string uid, ArchiveKind kind) => GetValue(ArchiveKey(uid, kind));
+
+    internal void SetArchiveDate(string uid, ArchiveKind kind, string date) => SetValue(ArchiveKey(uid, kind), date);
+
+    private static string ArchiveKey(string uid, ArchiveKind kind) => $"archive_{kind}:{uid}";
+
+    /// <summary>上次查询到的各期完成情况，用于提醒。</summary>
+    internal BattleStatusList? LoadBattleStatus(string uid) => LoadJson<BattleStatusList>(BattleStatusKey(uid));
+
+    internal void SaveBattleStatus(string uid, BattleStatusList x) => SetValue(BattleStatusKey(uid), JsonSerializer.Serialize(x));
+
+    private static string BattleStatusKey(string uid) => $"battle_status:{uid}";
 
     /// <summary>上次查询到的便笺；没有或格式已变化时返回 null。</summary>
     public DailyNote? LoadNote(string uid) => LoadJson<DailyNote>(NoteKey(uid));
@@ -137,7 +152,8 @@ public sealed class AccountStore(Database database)
         // 覆盖被删除的内容，避免凭据留在文件里
         connection.Execute("PRAGMA secure_delete = ON");
         using var transaction = connection.BeginTransaction();
-        foreach (var prefix in new[] { NoteKey(""), AutoSignKey(""), GachaSyncKey(""), RecordSyncKey(""), CharactersKey(""), CultivationKey("") })
+        foreach (var prefix in new[] { NoteKey(""), AutoSignKey(""), GachaSyncKey(""), RecordSyncKey(""), CharactersKey(""), CultivationKey(""),
+            ArchiveKey("", ArchiveKind.Battle), ArchiveKey("", ArchiveKind.Ledger), BattleStatusKey("") })
             connection.Execute("DELETE FROM kv WHERE key IN (SELECT $prefix || uid FROM game_role WHERE aid = $aid)", ("$prefix", prefix), ("$aid", aid));
         connection.Execute("DELETE FROM game_role WHERE aid = $aid", ("$aid", aid));
         connection.Execute("DELETE FROM account WHERE aid = $aid", ("$aid", aid));

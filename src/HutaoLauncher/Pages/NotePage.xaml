@@ -202,6 +202,12 @@
                         </controls:SettingsCard.HeaderIcon>
                         <ToggleSwitch AutomationProperties.Name="参量质变仪提醒" IsOn="{x:Bind ViewModel.RemindTransformer, Mode=TwoWay}" />
                     </controls:SettingsCard>
+                    <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="深境螺旋没有满星，或幻想真境剧诗、幽境危战还没有挑战时，在结束前倒数第三天和最后一天的 20 点通知。启动器会在每次换期后和临近结束时查询战绩" Header="战绩提醒">
+                        <controls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE7C1;" />
+                        </controls:SettingsCard.HeaderIcon>
+                        <ToggleSwitch AutomationProperties.Name="战绩提醒" IsOn="{x:Bind ViewModel.RemindBattle, Mode=TwoWay}" />
+                    </controls:SettingsCard>
                 </StackPanel>
             </StackPanel>
         </Grid>

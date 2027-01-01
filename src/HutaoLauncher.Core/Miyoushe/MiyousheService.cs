@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using HutaoLauncher.Core.Characters;
 using HutaoLauncher.Core.Cultivation;
 using HutaoLauncher.Core.Gacha;
+using HutaoLauncher.Core.Records;
 using HutaoLauncher.Core.Web;
 
 namespace HutaoLauncher.Core.Miyoushe;
@@ -160,6 +161,15 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
     public DateTimeOffset? GetRecordSyncTime(GameRole role) => store.GetRecordSyncTime(role.Uid);
 
     internal void SetRecordSyncTime(GameRole role, DateTimeOffset time) => store.SetRecordSyncTime(role.Uid, time);
+
+    /// <summary>上次查询到的各期完成情况，不联网。</summary>
+    public BattleStatusList? LoadBattleStatus(GameRole role) => store.LoadBattleStatus(role.Uid);
+
+    internal void SaveBattleStatus(GameRole role, BattleStatusList x) => store.SaveBattleStatus(role.Uid, x);
+
+    internal string? GetArchiveDate(GameRole role, ArchiveKind kind) => store.GetArchiveDate(role.Uid, kind);
+
+    internal void SetArchiveDate(GameRole role, ArchiveKind kind, string date) => store.SetArchiveDate(role.Uid, kind, date);
 
     internal CharacterBox? LoadCharacters(GameRole role) => store.LoadCharacters(role.Uid);
 

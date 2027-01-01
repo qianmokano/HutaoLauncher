@@ -5,6 +5,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="..\..\external\genshin-fps-unlock\UPSTREAM" LogicalName="UPSTREAM" />
+    <EmbeddedResource Include="Achievements\achievements.json" LogicalName="achievements.json" />
     <EmbeddedResource Include="Update\*.pem" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup Condition="Exists('$(StubDll)')">

@@ -105,6 +105,16 @@ public sealed class Database(string path)
             PRIMARY KEY (uid, month)
         );
         """,
+        """
+        CREATE TABLE achievement (
+            uid       TEXT    NOT NULL,
+            id        INTEGER NOT NULL,
+            current   INTEGER NOT NULL,
+            status    INTEGER NOT NULL,
+            timestamp INTEGER NOT NULL,
+            PRIMARY KEY (uid, id)
+        );
+        """,
     ];
 
     private readonly Lock _lock = new();

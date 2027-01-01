@@ -51,7 +51,10 @@ public sealed class BattleRecordService(MiyousheService miyoushe, BattleRecordSt
     private const string OnslaughtPath = "hard_challenge";
 
     /// <summary>剧诗和危战一次返回最近几期。</summary>
-    private sealed record PeriodList(List<JsonElement>? Data);
+    private sealed record PeriodList(List<JsonElement>? Data, bool IsUnlock = true);
+
+    /// <summary>测试用：替换当前时间。</summary>
+    internal TimeProvider Clock { get; init; } = TimeProvider.System;
 
     /// <summary>每取回一部分就保存，中途失败时已取回的仍然有效。</summary>
     /// <param name="captcha">上次查询要求的验证的结果。</param>
@@ -59,11 +62,15 @@ public sealed class BattleRecordService(MiyousheService miyoushe, BattleRecordSt
     {
         (string Path, string Challenge)? passed = captcha is null ? null : await miyoushe.VerifyRecordCaptchaAsync(role, RecordGroup.Battle, captcha, ct).ConfigureAwait(false);
 
+        var statuses = new List<BattleStatus>();
+
         // 1 是本期，2 是上期
         foreach (var schedule in new[] { 1, 2 })
         {
             var json = await miyoushe.GetRecordAsync(role, RecordGroup.Battle, AbyssPath, $"&schedule_type={schedule}", passed, ct).ConfigureAwait(false);
             var x = Read<AbyssRecord>(json);
+            if (x.IsUnlock)
+                AddStatus(BattleKind.Abyss, x.StartTime, x.EndTime, x.HasData, x.TotalStar);
             // 还没有挑战时返回空内容，不能覆盖存档
             if (x.HasData)
                 store.Save(role.Uid, new BattleRecord(BattleKind.Abyss, x.ScheduleId, Time(x.StartTime), Time(x.EndTime), json.GetRawText()));
@@ -72,8 +79,13 @@ public sealed class BattleRecordService(MiyousheService miyoushe, BattleRecordSt
         var theater = Read<PeriodList>(await miyoushe.GetRecordAsync(role, RecordGroup.Battle, TheaterPath, "&need_detail=true", passed, ct).ConfigureAwait(false));
         foreach (var json in theater.Data ?? [])
         {
+            var x = Read<TheaterRecord>(json);
+            if (x.Schedule is not { } schedule)
+                continue;
+            if (theater.IsUnlock)
+                AddStatus(BattleKind.Theater, schedule.StartTime, schedule.EndTime, x.HasData);
             // 较早的一期可能只剩统计，不能覆盖带详情的存档
-            if (Read<TheaterRecord>(json) is { HasData: true, Schedule: { } schedule } x)
+            if (x.HasData)
                 store.Save(role.Uid, new BattleRecord(BattleKind.Theater, schedule.ScheduleId, Time(schedule.StartTime), Time(schedule.EndTime), json.GetRawText()), replace: x.HasDetailData);
         }
 
@@ -81,11 +93,25 @@ public sealed class BattleRecordService(MiyousheService miyoushe, BattleRecordSt
         foreach (var json in onslaught.Data ?? [])
         {
             // 没有开放的一期编号是 0；没有挑战过的不保存
-            if (Read<OnslaughtRecord>(json) is { Schedule: { ScheduleId: > 0 } schedule } x && (x.Single is { HasData: true } || x.Mp is { HasData: true }))
+            var x = Read<OnslaughtRecord>(json);
+            if (x.Schedule is not { ScheduleId: > 0 } schedule)
+                continue;
+            var played = x.Single is { HasData: true } || x.Mp is { HasData: true };
+            if (onslaught.IsUnlock)
+                AddStatus(BattleKind.Onslaught, schedule.StartTime, schedule.EndTime, played);
+            if (played)
                 store.Save(role.Uid, new BattleRecord(BattleKind.Onslaught, schedule.ScheduleId, Time(schedule.StartTime), Time(schedule.EndTime), json.GetRawText()),
                     replace: x.Single?.Challenge is { Count: > 0 } || x.Mp?.Challenge is { Count: > 0 });
         }
-        miyoushe.SetRecordSyncTime(role, DateTimeOffset.Now);
+        var now = Clock.GetUtcNow();
+        miyoushe.SaveBattleStatus(role, new BattleStatusList(now, statuses));
+        miyoushe.SetRecordSyncTime(role, now);
+
+        void AddStatus(BattleKind kind, long start, long end, bool played, int stars = 0)
+        {
+            if (start > 0 && end > start)
+                statuses.Add(new BattleStatus(kind, Time(start), Time(end), played, stars));
+        }
     }
 
     private static DateTimeOffset Time(long seconds) => DateTimeOffset.FromUnixTimeSeconds(seconds);

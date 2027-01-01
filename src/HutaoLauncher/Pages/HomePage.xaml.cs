@@ -1,9 +1,12 @@
+using System.Runtime.InteropServices;
 using HutaoLauncher.Core.Accounts;
+using HutaoLauncher.Core.Events;
 using HutaoLauncher.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Navigation;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace HutaoLauncher.Pages;
 
@@ -13,6 +16,7 @@ public sealed partial class HomePage : Page
     public HomeViewModel Overview => App.Home;
     public AccountViewModel Account => App.Account;
     public EventViewModel Events => App.Events;
+    public LiveCodeViewModel Codes => App.Codes;
     public UpdateViewModel Update => App.Update;
 
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMinutes(1) };
@@ -20,13 +24,18 @@ public sealed partial class HomePage : Page
     public HomePage()
     {
         InitializeComponent();
-        _timer.Tick += (_, _) => Events.Tick();
+        _timer.Tick += (_, _) =>
+        {
+            Events.Tick();
+            _ = Codes.RefreshAsync();
+        };
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         _timer.Start();
         await Overview.RefreshAsync();
+        _ = Codes.RefreshAsync();
         await Events.RefreshAsync();
     }
 
@@ -105,6 +114,26 @@ public sealed partial class HomePage : Page
         };
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
+
+    private void Code_Click(object sender, RoutedEventArgs e)
+    {
+        var code = (LiveCode)((Button)sender).Tag;
+        var data = new DataPackage { RequestedOperation = DataPackageOperation.Copy };
+        data.SetText(code.Code);
+        try
+        {
+            Clipboard.SetContent(data);
+            // 启动器关闭后仍能粘贴
+            Clipboard.Flush();
+            Codes.MarkCopied(code);
+        }
+        catch (COMException)
+        {
+            // 剪贴板正被其他程序使用，再点一次即可
+        }
+    }
+
+    private void DismissCodes_Click(object sender, RoutedEventArgs e) => Codes.Dismiss();
 
     private void Glance_Click(object sender, RoutedEventArgs e) => App.Window.Open((string)((Button)sender).Tag);
 
