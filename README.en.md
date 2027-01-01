@@ -95,6 +95,8 @@ A saved login stops working after you sign out in the game or change your passwo
 
 ### Play time
 
+- Turning off "记录时长" ends the current session. Turning it back on starts a new session and excludes the time in between.
+
 - While the launcher is open, it also records games started elsewhere, but doesn't load the unlock component or start BetterGI for them. Click "应用解锁和联动" (apply unlock and integrations) if you want that.
 - If you close the window while the game is running, the launcher keeps recording in the background and exits when the game does. Turn off "记录时长" (record play time) if you don't want it to stay in the background.
 

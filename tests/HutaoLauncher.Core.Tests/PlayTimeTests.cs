@@ -20,6 +20,37 @@ public sealed class PlayTimeTests : IDisposable
     private static PlaySession Session(string start, string end, string biz = "hk4e_cn", int pid = 1) => new(biz, pid, At(start), At(end));
 
     [Fact]
+    public void Resuming_tracking_survives_launcher_restart()
+    {
+        var store = new SettingsStore(Path.Combine(_dir, "settings.json"));
+        var settings = new LauncherSettings { TrackPlayTime = false };
+        var resumed = At("2026-12-29 14:00");
+        settings.SetTracking(true, resumed);
+        store.Save(settings);
+        Assert.Equal(resumed, store.Load().TrackingStart());
+    }
+
+    [Fact]
+    public async Task Pausing_and_resuming_between_ticks_excludes_the_gap()
+    {
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        var settings = new LauncherSettings { TrackPlayTime = false };
+        var recorder = new PlayTimeRecorder(_store, settings) { Warn = Assert.Fail };
+        var exit = new TaskCompletionSource();
+        var run = recorder.RunAsync("hk4e_cn", process, exit.Task, default);
+        var start = DateTimeOffset.Now;
+        settings.SetTracking(true, start);
+        settings.SetTracking(false, start.AddMinutes(30));
+        settings.SetTracking(true, start.AddHours(2));
+        settings.SetTracking(false, start.AddHours(2.5));
+        exit.SetResult();
+        await run;
+        var sessions = _store.Load();
+        Assert.Equal(2, sessions.Count);
+        Assert.Equal(TimeSpan.FromHours(1), PlayTimeStats.Summarize(sessions, start).Total);
+    }
+
+    [Fact]
     public void Splits_at_local_midnight_and_merges_overlaps()
     {
         var summary = PlayTimeStats.Summarize(
