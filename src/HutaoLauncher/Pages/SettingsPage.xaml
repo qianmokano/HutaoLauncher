@@ -69,6 +69,18 @@
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="启动器打开时，在每月 1 日和 16 日换期后保存战绩，每月 3 日后保存上个月的旅行札记。需要登录，使用非官方接口" Header="自动存档战绩和旅行札记">
                     <ToggleSwitch AutomationProperties.Name="自动存档战绩和旅行札记" IsOn="{x:Bind ViewModel.AutoArchive, Mode=TwoWay}" />
                 </controls:SettingsCard>
+                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="把时长、祈愿记录、战绩、旅行札记、成就和养成目标保存成一个文件。不含登录信息和启动器设置" Header="备份数据">
+                    <Button AutomationProperties.Name="备份数据" Click="Backup_Click" Content="备份" IsEnabled="{x:Bind Backup.IsIdle, Mode=OneWay}" />
+                </controls:SettingsCard>
+                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="从备份文件恢复，与本机的记录合并，不会清空现有的记录" Header="恢复数据">
+                    <Button AutomationProperties.Name="恢复数据" Click="Restore_Click" Content="选择备份" IsEnabled="{x:Bind Backup.IsIdle, Mode=OneWay}" />
+                </controls:SettingsCard>
+                <ProgressBar IsIndeterminate="{x:Bind Backup.IsBusy, Mode=OneWay}" Visibility="{x:Bind Backup.IsBusy, Mode=OneWay}" />
+                <InfoBar
+                    CloseButtonClick="BackupMessage_Close"
+                    IsOpen="{x:Bind Backup.HasMessage, Mode=OneWay}"
+                    Message="{x:Bind Backup.Message, Mode=OneWay}"
+                    Severity="{x:Bind Backup.MessageSeverity, Mode=OneWay}" />
 
                 <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="关于" />
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="每天最多一次，从 GitHub 获取。只检查，不会自动安装" Header="自动检查更新">

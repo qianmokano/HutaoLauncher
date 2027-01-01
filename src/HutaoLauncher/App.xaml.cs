@@ -41,6 +41,7 @@ public partial class App : Application
     public static RecordViewModel Record { get; private set; } = null!;
     public static CharacterViewModel Character { get; private set; } = null!;
     public static LedgerViewModel Ledger { get; private set; } = null!;
+    public static BackupViewModel Backup { get; } = new(new DataBackup(Database));
     public static UpdateViewModel Update { get; private set; } = null!;
     public static MainViewModel ViewModel { get; private set; } = null!;
 
