@@ -288,6 +288,17 @@
                                                     AutomationProperties.Name="{x:Bind Name}"
                                                     Background="{ThemeResource SubtleFillColorSecondaryBrush}">
                                                     <Image Source="{x:Bind Thumbnail}" Stretch="UniformToFill" />
+                                                    <!-- 有动态背景 -->
+                                                    <Border
+                                                        Margin="6"
+                                                        Padding="5"
+                                                        HorizontalAlignment="Right"
+                                                        VerticalAlignment="Bottom"
+                                                        Background="#99000000"
+                                                        CornerRadius="10"
+                                                        Visibility="{x:Bind HasVideo}">
+                                                        <FontIcon FontSize="10" Foreground="White" Glyph="&#xE768;" />
+                                                    </Border>
                                                 </Grid>
                                             </DataTemplate>
                                         </GridView.ItemTemplate>
@@ -299,6 +310,25 @@
                                         Style="{StaticResource CaptionTextBlockStyle}"
                                         Text="背景下载失败，请稍后再试"
                                         Visibility="{x:Bind News.IsSelectFailed, Mode=OneWay}" />
+                                    <Grid ColumnSpacing="12" Visibility="{x:Bind News.HasVideo, Mode=OneWay}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="播放动态背景" />
+                                            <TextBlock Style="{StaticResource TileLabelStyle}" Text="每个约 10–20 MB。用电池或游戏运行时显示静态图" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <ToggleSwitch
+                                            Grid.Column="1"
+                                            Margin="0,0,-12,0"
+                                            MinWidth="0"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.Name="播放动态背景"
+                                            IsOn="{x:Bind ViewModel.PlayVideo, Mode=TwoWay}"
+                                            OffContent=""
+                                            OnContent="" />
+                                    </Grid>
                                 </StackPanel>
                             </Flyout>
                         </Button.Flyout>

@@ -11,6 +11,9 @@ public sealed class LauncherNewsTests : IDisposable
     private const string Jpeg = "?x-oss-process=image/format,jpg/quality,q_95";
 
     private string _background = "https://launcher-webstatic.mihoyo.com/new.webp";
+    private string _video = "https://launcher-webstatic.mihoyo.com/new.webm";
+    // WebM 文件的开头是 1A 45 DF A3
+    private string _movie = "\u001AE\u07E3 movie";
     private string _image = "RIFF image";
     private bool _fails;
 
@@ -19,8 +22,8 @@ public sealed class LauncherNewsTests : IDisposable
         _ when _fails => FakeHttp.Error(-1),
         "getAllGameBasicInfo" => FakeHttp.Ok($$$"""
             {"game_info_list":[{"game":{"id":"1"},"backgrounds":[
-              {"id":"a","background":{"url":"{{{_background}}}","link":""},"video":{"url":"","size":0},"type":"BACKGROUND_TYPE_VIDEO"},
-              {"id":"b","background":{"url":"https://launcher-webstatic.mihoyo.com/old.webp","link":""}}]}]}
+              {"id":"a","background":{"url":"{{{_background}}}","link":""},"video":{"url":"{{{_video}}}","size":0},"theme":{"url":"https://launcher-webstatic.mihoyo.com/title.webp"},"type":"BACKGROUND_TYPE_VIDEO"},
+              {"id":"b","background":{"url":"https://launcher-webstatic.mihoyo.com/old.webp","link":""},"video":{"url":"https://launcher-webstatic.mihoyo.com/unused.webm"},"type":"BACKGROUND_TYPE_UNSPECIFIED"}]}]}
             """),
         "getGameContent" => FakeHttp.Ok("""
             {"content":{"language":"zh-cn",
@@ -32,6 +35,7 @@ public sealed class LauncherNewsTests : IDisposable
                        {"type":"POST_TYPE_INFO","title":"活动速递","link":"https://x.com/GenshinImpact","date":"12/15"},
                        {"type":"POST_TYPE_INFO","title":"本地程序","link":"file:///C:/Windows/notepad.exe","date":"12/15"}]}}
             """),
+        "new.webm" => _movie,
         _ => _image,
     });
 
@@ -43,8 +47,10 @@ public sealed class LauncherNewsTests : IDisposable
     public async Task Reads_latest_background_and_groups_posts()
     {
         var news = (await Client.GetAsync(false, Now))!;
-        Assert.Equal(new LauncherBackground("a", _background + Jpeg, _background + "?x-oss-process=image/resize,w_480/format,jpg"), news.Backgrounds[0]);
+        Assert.Equal(new LauncherBackground("a", _background + Jpeg, _background + "?x-oss-process=image/resize,w_480/format,jpg",
+            _video, "https://launcher-webstatic.mihoyo.com/title.webp?x-oss-process=image/format,png"), news.Backgrounds[0]);
         Assert.Equal(["a", "b"], news.Backgrounds.Select(x => x.Id));
+        Assert.Equal([true, false], news.Backgrounds.Select(x => x.HasVideo));
         // 图片只接受官方域名，没有链接的横幅仍然显示
         Assert.Equal(["https://www.miyoushe.com/ys/article/1", ""], news.Banners.Select(x => x.Url));
         Assert.Equal(new LauncherPost("1月生日会", "01/01", "https://www.miyoushe.com/ys/article/3"), Assert.Single(news.Activities));
@@ -107,7 +113,8 @@ public sealed class LauncherNewsTests : IDisposable
     public async Task Ignores_damaged_cache()
     {
         Directory.CreateDirectory(Path.Combine(_dir, "launcher"));
-        foreach (var text in new[] { "{", "null", "{}", """{"IsGlobal":false,"Background":"https://x","Banners":[],"Activities":[],"Announcements":[],"Infos":[]}""" })
+        foreach (var text in new[] { "{", "null", "{}", """{"IsGlobal":false,"Background":"https://x","Banners":[],"Activities":[],"Announcements":[],"Infos":[]}""",
+            """{"IsGlobal":false,"Backgrounds":[{"Id":"a","Url":"https://x","Thumbnail":"https://x"}],"Banners":[],"Activities":[],"Announcements":[],"Infos":[]}""" })
         {
             File.WriteAllText(Path.Combine(_dir, "launcher", "china.json"), text);
             Assert.Null(Client.Load(false));
@@ -141,6 +148,39 @@ public sealed class LauncherNewsTests : IDisposable
         // 用户主动选择时立即重试
         Assert.NotNull(await client.GetBackgroundAsync(news.Select("b"), Now.AddMinutes(1), retry: true));
         Assert.NotNull(await client.GetBackgroundAsync(news.Select(""), Now.AddMinutes(6)));
+    }
+
+    [Fact]
+    public async Task Downloads_video_and_title_once()
+    {
+        var client = Client;
+        var news = (await client.GetAsync(false, Now))!;
+        var (video, still) = (news.Backgrounds[0], news.Backgrounds[1]);
+        Assert.Null(await client.GetVideoAsync(still, canDownload: true, Now));
+        Assert.Null(await client.GetVideoAsync(video, canDownload: false, Now));
+        var files = (await client.GetVideoAsync(video, canDownload: true, Now))!;
+        Assert.Equal(_movie, File.ReadAllText(files.File));
+        Assert.Equal(_image, File.ReadAllText(files.TitleFile!));
+        _http.Requests.Clear();
+        Assert.Equal(files, await Client.GetVideoAsync(video, canDownload: false, Now));
+        Assert.Empty(_http.Requests);
+    }
+
+    [Fact]
+    public async Task Rejects_video_that_is_not_webm_and_leaves_no_files()
+    {
+        _movie = "<html>";
+        var client = Client;
+        var news = (await client.GetAsync(false, Now))!;
+        Assert.Null(await client.GetVideoAsync(news.Backgrounds[0], canDownload: true, Now));
+        Assert.DoesNotContain(Directory.EnumerateFiles(Path.Combine(_dir, "launcher")), x => x.EndsWith(".webm") || x.EndsWith(".tmp"));
+    }
+
+    [Fact]
+    public async Task Ignores_video_from_other_sites()
+    {
+        _video = "https://example.com/new.webm";
+        Assert.False((await Client.GetAsync(false, Now))!.Backgrounds[0].HasVideo);
     }
 
     [Fact]

@@ -88,6 +88,8 @@ public sealed class LauncherSettings
     /// <summary>启动页选的官方背景，国服和国际服分开保存；为空时使用最新的。</summary>
     public string ChinaBackground { get; set; } = "";
     public string GlobalBackground { get; set; } = "";
+    /// <summary>官方提供动态背景时播放视频，每个需要下载约 10–20 MB。</summary>
+    public bool PlayVideo { get; set; } = true;
     /// <summary>上次从背景图取的主题色，启动时直接使用；为空时使用 Windows 的主题色。</summary>
     public string AccentColor { get; set; } = "";
     /// <summary>用户不想再看到兑换码的那一次节目。</summary>

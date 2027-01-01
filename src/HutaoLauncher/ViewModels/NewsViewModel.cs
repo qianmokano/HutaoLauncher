@@ -5,13 +5,17 @@ using HutaoLauncher.Core.Events;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics.Imaging;
+using Windows.Networking.Connectivity;
 
 namespace HutaoLauncher.ViewModels;
 
 public sealed record BannerItem(ImageSource Image, string Url);
 
 /// <param name="Name">官方没有给出名称，只用于朗读。</param>
-public sealed record BackgroundItem(LauncherBackground Background, string Name, ImageSource Thumbnail);
+public sealed record BackgroundItem(LauncherBackground Background, string Name, ImageSource Thumbnail)
+{
+    public bool HasVideo => Background.HasVideo;
+}
 
 /// <summary>启动页的官方背景和资讯，跟随选中的客户端。</summary>
 public sealed partial class NewsViewModel(LauncherNewsClient client) : ObservableObject
@@ -43,7 +47,7 @@ public sealed partial class NewsViewModel(LauncherNewsClient client) : Observabl
         var version = ++_version;
         if (!App.ViewModel.ShowNews)
         {
-            Show(null, null);
+            Show(null, null, null);
             App.ViewModel.Accent = null;
             return;
         }
@@ -52,25 +56,48 @@ public sealed partial class NewsViewModel(LauncherNewsClient client) : Observabl
         var (news, file) = await Task.Run(() => client.Load(isGlobal) is { } x ? (x, client.FindBackground(Selected(x))) : (null, null));
         if (version != _version)
             return;
-        Show(news, file);
+        Show(news, file, file is null ? null : Selected(news!));
         news = await Task.Run(() => client.GetAsync(isGlobal, DateTimeOffset.Now));
         if (version != _version || news is null)
             return;
         // 新背景下载完之前继续显示原来的
-        Show(news, _backgroundFile);
+        Show(news, _backgroundFile, Current);
         var selected = Selected(news);
         file = await Task.Run(() => client.GetBackgroundAsync(selected, DateTimeOffset.Now));
         // 下载期间用户可能选了另一张
         if (version == _version && file is not null && selected == Selected(news))
-            Show(news, file);
+            Show(news, file, selected);
     }
 
     private static LauncherBackground? Selected(LauncherNews news) => news.Select(App.ViewModel.GetBackground(news.IsGlobal));
 
     // ---- 切换背景 ----
-    /// <summary>只有一张时没有必要切换。</summary>
+    /// <summary>有其他背景可选，或有动态背景可以开关。</summary>
     [ObservableProperty]
     public partial bool CanSelectBackground { get; private set; }
+
+    [ObservableProperty]
+    public partial bool HasVideo { get; private set; }
+
+    /// <summary>正在显示的背景。</summary>
+    [ObservableProperty]
+    public partial LauncherBackground? Current { get; private set; }
+
+    /// <summary>取得动态背景，按流量计费的网络上只使用已经下载过的。</summary>
+    public Task<BackgroundVideo?> GetVideoAsync(LauncherBackground background, CancellationToken ct)
+        => Task.Run(() => client.GetVideoAsync(background, !IsMetered(), DateTimeOffset.Now, ct), ct);
+
+    private static bool IsMetered()
+    {
+        try
+        {
+            return NetworkInformation.GetInternetConnectionProfile()?.GetConnectionCost().NetworkCostType is NetworkCostType.Fixed or NetworkCostType.Variable;
+        }
+        catch (COMException)
+        {
+            return false;
+        }
+    }
 
     [ObservableProperty]
     public partial bool IsSelecting { get; private set; }
@@ -114,11 +141,11 @@ public sealed partial class NewsViewModel(LauncherNewsClient client) : Observabl
         }
         // 选最新的一张时不保存编号，以后官方换了新背景会跟着换
         App.ViewModel.SetBackground(news.IsGlobal, background == _news.Backgrounds[0] ? "" : background.Id);
-        Show(_news, file);
+        Show(_news, file, background);
         return true;
     }
 
-    private void Show(LauncherNews? news, string? background)
+    private void Show(LauncherNews? news, string? background, LauncherBackground? current)
     {
         // 没有变化时不重新加载，避免闪烁
         if (background != _backgroundFile)
@@ -128,10 +155,13 @@ public sealed partial class NewsViewModel(LauncherNewsClient client) : Observabl
             if (background is not null)
                 _ = UpdateAccentAsync(background);
         }
+        // 在 Background 之后设置，动态背景要等静态图换好
+        Current = current;
         if (ReferenceEquals(news, _news))
             return;
         _news = news;
-        CanSelectBackground = news?.Backgrounds.Count > 1;
+        HasVideo = news?.Backgrounds.Any(x => x.HasVideo) == true;
+        CanSelectBackground = news?.Backgrounds.Count > 1 || HasVideo;
         Banners = [.. (news?.Banners ?? []).Select(x => new BannerItem(new BitmapImage(new Uri(x.ImageUrl)), x.Url))];
         Activities = news?.Activities ?? [];
         Announcements = news?.Announcements ?? [];

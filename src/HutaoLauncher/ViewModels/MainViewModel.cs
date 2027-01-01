@@ -337,6 +337,16 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    public bool PlayVideo
+    {
+        get => _settings.PlayVideo;
+        set
+        {
+            if (SetProperty(_settings.PlayVideo, value, _settings, (s, v) => s.PlayVideo = v))
+                QueueSave();
+        }
+    }
+
     public string GetBackground(bool isGlobal) => isGlobal ? _settings.GlobalBackground : _settings.ChinaBackground;
 
     public void SetBackground(bool isGlobal, string id)

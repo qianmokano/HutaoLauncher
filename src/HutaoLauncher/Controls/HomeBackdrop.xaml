@@ -21,7 +21,7 @@
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Grid>
+    <Grid SizeChanged="Root_SizeChanged">
         <!-- 没有联网、关闭了显示或图片打不开时显示 -->
         <Grid x:Name="Fallback" Background="{ThemeResource HeroBackgroundBrush}">
             <controls:PlumArt MaxWidth="900" HorizontalAlignment="Right" VerticalAlignment="Center" />
@@ -34,6 +34,14 @@
             ImageOpened="Image_Opened"
             Source="{x:Bind News.Background, Mode=OneWay}"
             Stretch="UniformToFill" />
+        <!-- 动态背景，开始播放后盖住静态图；大小由代码设置，位置与静态图一致 -->
+        <Grid x:Name="VideoStage" HorizontalAlignment="Left" VerticalAlignment="Center" Opacity="0">
+            <Grid.OpacityTransition>
+                <ScalarTransition Duration="0:0:0.4" />
+            </Grid.OpacityTransition>
+            <Grid x:Name="VideoHost" />
+            <Image x:Name="VideoTitle" Stretch="Fill" />
+        </Grid>
         <!-- 标题栏叠在背景上的部分固定用白字，背景上方较亮时也要看得清 -->
         <Border x:Name="TitleScrim" Height="72" VerticalAlignment="Top">
             <Border.Background>

@@ -1,6 +1,13 @@
+using HutaoLauncher.Core.Events;
 using HutaoLauncher.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.Media.Core;
+using Windows.Media.Playback;
+using Windows.Storage;
+using Windows.System.Power;
 
 namespace HutaoLauncher.Controls;
 
@@ -16,7 +23,15 @@ public sealed partial class HomeBackdrop : UserControl
         {
             if (e.PropertyName == nameof(News.Background) && News.Background is null)
                 Fallback.Visibility = Visibility.Visible;
+            else if (e.PropertyName == nameof(News.Current))
+                UpdateVideo();
         };
+        App.ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(App.ViewModel.PlayVideo) or nameof(App.ViewModel.Stage))
+                UpdateVideo();
+        };
+        PowerManager.PowerSupplyStatusChanged += (_, _) => DispatcherQueue.TryEnqueue(UpdateVideo);
     }
 
     /// <summary>图片显示后隐藏下面的背景，否则上面的玻璃可能一直使用它的颜色。</summary>
@@ -32,5 +47,144 @@ public sealed partial class HomeBackdrop : UserControl
             PaneScrim.Width = value;
             TitleScrim.Margin = new Thickness(value, 0, 0, 0);
         }
+    }
+
+    // ---- 动态背景 ----
+    /// <summary>失败后过一会儿才重试。</summary>
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(5);
+
+    private LauncherBackground? _video;
+    private CancellationTokenSource? _loading;
+    private MediaPlayer? _player;
+    private DateTimeOffset _failedAt;
+    private LauncherBackground? _failed;
+
+    /// <summary>正在显示启动页，而且窗口没有最小化或隐藏；否则暂停播放。</summary>
+    public bool IsActive
+    {
+        get;
+        set
+        {
+            if (field == value)
+                return;
+            field = value;
+            UpdateVideo();
+        }
+    }
+
+    /// <summary>游戏运行时不占用显卡，用电池时省电，都改为显示静态图。</summary>
+    private static bool IsVideoAllowed => App.ViewModel.PlayVideo && App.ViewModel.Stage is null && PowerManager.PowerSupplyStatus != PowerSupplyStatus.NotPresent;
+
+    private async void UpdateVideo()
+    {
+        if (News.Current is not { HasVideo: true } background || !IsVideoAllowed)
+        {
+            CloseVideo();
+            return;
+        }
+        if (_video != background)
+        {
+            CloseVideo();
+            if (!IsActive || _failed == background && DateTimeOffset.Now - _failedAt < RetryDelay)
+                return;
+            _video = background;
+            var loading = _loading = new CancellationTokenSource();
+            try
+            {
+                if (await News.GetVideoAsync(background, loading.Token) is not { } files)
+                {
+                    if (!loading.IsCancellationRequested)
+                        FailVideo(background);
+                    return;
+                }
+                var file = await StorageFile.GetFileFromPathAsync(files.File);
+                // 等待期间换了背景或不再允许播放
+                if (loading.IsCancellationRequested)
+                    return;
+                OpenVideo(background, file, files.TitleFile);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e)
+            {
+                // 精简版或 N 版系统没有媒体组件，创建播放器时就会失败，具体的异常类型不固定
+                App.Log(e);
+                if (!loading.IsCancellationRequested)
+                    FailVideo(background);
+                return;
+            }
+        }
+        if (IsActive)
+            _player?.Play();
+        else
+            _player?.Pause();
+    }
+
+    private void OpenVideo(LauncherBackground background, StorageFile file, string? title)
+    {
+        var player = _player = new MediaPlayer { IsMuted = true, IsLoopingEnabled = true };
+        // 不在系统的媒体控制里显示，也不响应键盘上的播放键
+        player.CommandManager.IsEnabled = false;
+        // 事件在其他线程触发，到界面线程时可能已经换了播放器
+        player.MediaFailed += (_, e) => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_player != player)
+                return;
+            App.Log(new InvalidOperationException($"动态背景无法播放：{e.Error} {e.ErrorMessage}", e.ExtendedErrorCode));
+            FailVideo(background);
+        });
+        // 画面动起来才盖住静态图，避免黑屏
+        var started = false;
+        player.PlaybackSession.PositionChanged += (session, _) =>
+        {
+            if (started || session.Position <= TimeSpan.Zero)
+                return;
+            started = true;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_player == player)
+                    VideoStage.Opacity = 1;
+            });
+        };
+        var element = new MediaPlayerElement { AreTransportControlsEnabled = false, Stretch = Stretch.Fill, IsTabStop = false };
+        element.SetMediaPlayer(player);
+        VideoHost.Children.Add(element);
+        VideoTitle.Source = title is null ? null : new BitmapImage(new Uri(title));
+        player.Source = MediaSource.CreateFromStorageFile(file);
+    }
+
+    private void FailVideo(LauncherBackground background)
+    {
+        CloseVideo();
+        (_failed, _failedAt) = (background, DateTimeOffset.Now);
+    }
+
+    /// <summary>停止下载和播放并释放播放器，露出下面的静态图。</summary>
+    private void CloseVideo()
+    {
+        _video = null;
+        _loading?.Cancel();
+        _loading = null;
+        VideoStage.Opacity = 0;
+        if (_player is not { } player)
+            return;
+        _player = null;
+        foreach (var element in VideoHost.Children.OfType<MediaPlayerElement>())
+            element.SetMediaPlayer(null);
+        VideoHost.Children.Clear();
+        VideoTitle.Source = null;
+        var source = player.Source as MediaSource;
+        player.Source = null;
+        source?.Dispose();
+        player.Dispose();
+    }
+
+    /// <summary>与静态图的 UniformToFill 一致：铺满窗口，靠左并上下居中。</summary>
+    private void Root_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        VideoStage.Width = Math.Max(e.NewSize.Width, e.NewSize.Height * MainWindow.BackgroundRatio);
+        VideoStage.Height = VideoStage.Width / MainWindow.BackgroundRatio;
     }
 }

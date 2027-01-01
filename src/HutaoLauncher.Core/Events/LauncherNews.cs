@@ -13,7 +13,15 @@ public sealed record LauncherBanner(string ImageUrl, string Url);
 /// <param name="Id">官方的编号，换版本后会变，国服和国际服也不同。</param>
 /// <param name="Url">背景图的地址，图上已经带有版本标题。</param>
 /// <param name="Thumbnail">缩略图的地址，国际服没有单独的小图，与背景图相同。</param>
-public sealed record LauncherBackground(string Id, string Url, string Thumbnail);
+/// <param name="Video">动态背景，画面上没有版本标题；只有静态图时为空。</param>
+/// <param name="VideoTitle">叠在视频上的版本标题，是与背景同样大小的透明图片；没有时为空。</param>
+public sealed record LauncherBackground(string Id, string Url, string Thumbnail, string Video, string VideoTitle)
+{
+    public bool HasVideo => Video.Length > 0;
+}
+
+/// <param name="TitleFile">没有标题时为 null。</param>
+public sealed record BackgroundVideo(string File, string? TitleFile);
 
 /// <summary>官方启动器首页的背景和资讯。</summary>
 /// <param name="Backgrounds">最新的排在最前面。</param>
@@ -35,15 +43,20 @@ public sealed record LauncherNews(
 public sealed class LauncherNewsClient(HttpClient http, string folder)
 {
     private const int MaxBackgroundBytes = 20 * 1024 * 1024;
+    private const int MaxVideoBytes = 100 * 1024 * 1024;
+    private static readonly TimeSpan VideoTimeout = TimeSpan.FromMinutes(10);
+    private const string VideoType = "BACKGROUND_TYPE_VIDEO";
     private static readonly TimeSpan CacheTime = TimeSpan.FromHours(4);
     /// <summary>失败后也不在每次打开页面时重试。</summary>
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(5);
     /// <summary>不再使用的背景图保留一段时间，来回切换客户端时不用重新下载。</summary>
     private static readonly TimeSpan KeepBackground = TimeSpan.FromDays(60);
+    /// <summary>视频比图片大得多，少保留一些时间。</summary>
+    private static readonly TimeSpan KeepVideo = TimeSpan.FromDays(14);
 
     private sealed record Link(string? Url, [property: System.Text.Json.Serialization.JsonPropertyName("link")] string? Target);
 
-    private sealed record Background(string? Id, [property: System.Text.Json.Serialization.JsonPropertyName("background")] Link? Image);
+    private sealed record Background(string? Id, [property: System.Text.Json.Serialization.JsonPropertyName("background")] Link? Image, string? Type, Link? Video, Link? Theme);
 
     private sealed record GameInfo(List<Background>? Backgrounds);
 
@@ -59,6 +72,7 @@ public sealed class LauncherNewsClient(HttpClient http, string folder)
 
     private readonly SemaphoreSlim _lock = new(1);
     private readonly SemaphoreSlim _downloadLock = new(1);
+    private readonly SemaphoreSlim _videoLock = new(1);
     private LauncherNews? _cache;
     private (bool IsGlobal, DateTimeOffset Time)? _failed;
     private (string Url, DateTimeOffset Time)? _failedBackground;
@@ -76,7 +90,9 @@ public sealed class LauncherNewsClient(HttpClient http, string folder)
         {
             if (File.Exists(FileOf(isGlobal))
                 && JsonSerializer.Deserialize<LauncherNews>(File.ReadAllText(FileOf(isGlobal))) is { Backgrounds: not null, Banners: not null, Activities: not null, Announcements: not null, Infos: not null } news
-                && news.IsGlobal == isGlobal)
+                && news.IsGlobal == isGlobal
+                // 旧版的缓存里没有视频
+                && news.Backgrounds.All(x => x is { Id: not null, Url: not null, Thumbnail: not null, Video: not null, VideoTitle: not null }))
                 return _cache = news;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
@@ -141,7 +157,7 @@ public sealed class LauncherNewsClient(HttpClient http, string folder)
                 var file = PathOf(background.Url);
                 if (await OfficialImage.DownloadAsync(http, background.Url, file, MaxBackgroundBytes, ct).ConfigureAwait(false))
                 {
-                    DeleteOld(file, now);
+                    DeleteOld("*.img", KeepBackground, now, file);
                     return file;
                 }
             }
@@ -158,11 +174,83 @@ public sealed class LauncherNewsClient(HttpClient http, string folder)
         }
     }
 
-    private string PathOf(string url) => Path.Combine(folder, System.Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url)))[..32] + ".img");
-
-    private void DeleteOld(string current, DateTimeOffset now)
+    /// <summary>返回动态背景的本地路径，没有时下载；没有动态背景或失败时返回 null。</summary>
+    /// <param name="canDownload">为 false 时只使用已经下载过的。</param>
+    public async Task<BackgroundVideo?> GetVideoAsync(LauncherBackground background, bool canDownload, DateTimeOffset now, CancellationToken ct = default)
     {
-        foreach (var file in Directory.EnumerateFiles(folder, "*.img").Where(x => x != current && now.UtcDateTime - File.GetLastWriteTimeUtc(x) > KeepBackground).ToList())
+        if (!background.HasVideo)
+            return null;
+        await _videoLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var video = PathOf(background.Video, ".webm");
+            var title = background.VideoTitle.Length > 0 ? PathOf(background.VideoTitle) : null;
+            if (title is not null && !File.Exists(title)
+                && !(canDownload && await OfficialImage.DownloadAsync(http, background.VideoTitle, title, MaxBackgroundBytes, ct).ConfigureAwait(false)))
+                return null;
+            if (!File.Exists(video))
+            {
+                if (!canDownload || !await DownloadVideoAsync(background.Video, video, ct).ConfigureAwait(false))
+                    return null;
+                DeleteOld("*.webm", KeepVideo, now, video);
+            }
+            return new BackgroundVideo(video, title);
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException
+            || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            return null;
+        }
+        finally
+        {
+            _videoLock.Release();
+        }
+    }
+
+    /// <summary>边下载边写入文件，不把整个视频放在内存里。</summary>
+    private async Task<bool> DownloadVideoAsync(string url, string file, CancellationToken ct)
+    {
+        if (!OfficialImage.IsOfficial(url, out var uri))
+            return false;
+        // HttpClient 的超时只管到响应头
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(VideoTimeout);
+        using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > MaxVideoBytes)
+            return false;
+        Directory.CreateDirectory(folder);
+        var temp = $"{file}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await using (var source = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false))
+            await using (var target = File.Create(temp))
+            {
+                var buffer = new byte[81920];
+                var head = await source.ReadAtLeastAsync(buffer, 4, throwOnEndOfStream: false, timeout.Token).ConfigureAwait(false);
+                // WebM 文件的开头
+                if (!buffer.AsSpan(0, head).StartsWith((ReadOnlySpan<byte>)[0x1A, 0x45, 0xDF, 0xA3]))
+                    return false;
+                for (var count = head; count > 0; count = await source.ReadAsync(buffer, timeout.Token).ConfigureAwait(false))
+                {
+                    if (target.Length + count > MaxVideoBytes)
+                        return false;
+                    await target.WriteAsync(buffer.AsMemory(0, count), timeout.Token).ConfigureAwait(false);
+                }
+            }
+            File.Move(temp, file, overwrite: true);
+            return true;
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
+    }
+
+    private string PathOf(string url, string extension = ".img") => Path.Combine(folder, System.Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url)))[..32] + extension);
+
+    private void DeleteOld(string pattern, TimeSpan keep, DateTimeOffset now, string current)
+    {
+        foreach (var file in Directory.EnumerateFiles(folder, pattern).Where(x => x != current && now.UtcDateTime - File.GetLastWriteTimeUtc(x) > keep).ToList())
         {
             try
             {
@@ -181,7 +269,9 @@ public sealed class LauncherNewsClient(HttpClient http, string folder)
         var content = (await SendAsync<ContentData>("getGameContent", isGlobal, ct).ConfigureAwait(false)).Content;
         var backgrounds = (info.GameInfoList ?? []).SelectMany(x => x.Backgrounds ?? [])
             .Where(x => !string.IsNullOrEmpty(x.Id) && OfficialImage.IsOfficial(x.Image?.Url, out _))
-            .Select(x => new LauncherBackground(x.Id!, Convert(x.Image!.Url!, "format,jpg/quality,q_95", ".webp"), Convert(x.Image.Url!, "resize,w_480/format,jpg")))
+            .Select(x => new LauncherBackground(x.Id!, Convert(x.Image!.Url!, "format,jpg/quality,q_95", ".webp"), Convert(x.Image.Url!, "resize,w_480/format,jpg"),
+                x.Type == VideoType && OfficialImage.IsOfficial(x.Video?.Url, out _) ? x.Video!.Url! : "",
+                x.Type == VideoType && OfficialImage.IsOfficial(x.Theme?.Url, out _) ? Convert(x.Theme!.Url!, "format,png", ".webp") : ""))
             .DistinctBy(x => x.Id).ToList();
         var posts = (content?.Posts ?? []).Where(x => !string.IsNullOrWhiteSpace(x.Title) && IsWeb(x.Link)).ToList();
         return new LauncherNews(isGlobal, now, backgrounds,

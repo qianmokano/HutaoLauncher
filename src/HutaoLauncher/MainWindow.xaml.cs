@@ -69,6 +69,8 @@ public sealed partial class MainWindow : Window
         Nav.SelectedItem = HomeItem;
         UpdatePaneWidth();
         WindowAspectRatio.Lock(this, BackgroundRatio);
+        // 最小化、还原、隐藏和显示
+        AppWindow.Changed += (_, _) => UpdateBackdropActive();
     }
 
     /// <summary>切换到导航栏中的页面，<paramref name="tag"/> 对应菜单项的 Tag。</summary>
@@ -126,6 +128,9 @@ public sealed partial class MainWindow : Window
 
     /// <summary>启动页的版本标题在左侧，展开的侧栏会盖住它，所以进入时收起，离开后恢复记住的状态。</summary>
     private void RestorePane() => Nav.IsPaneOpen = !IsHome && !App.ViewModel.SidebarCollapsed;
+
+    /// <summary>看不到启动页时暂停动态背景。</summary>
+    private void UpdateBackdropActive() => Backdrop.IsActive = IsHome && AppWindow.IsVisible && _presenter.State != OverlappedPresenterState.Minimized;
 
     /// <summary>侧栏展开并嵌在窗口里。窄窗口中的侧栏是浮出的，自带底色。</summary>
     private bool IsPaneInline => Nav.IsPaneOpen && Nav.DisplayMode == NavigationViewDisplayMode.Expanded;
@@ -308,6 +313,7 @@ public sealed partial class MainWindow : Window
         };
         ContentLayer.Visibility = IsHome ? Visibility.Collapsed : Visibility.Visible;
         Backdrop.Opacity = IsHome ? 1 : 0;
+        UpdateBackdropActive();
         ApplyTitleBarTheme();
         if (Nav.DisplayMode == NavigationViewDisplayMode.Expanded)
             RestorePane();
