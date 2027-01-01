@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using HutaoLauncher.Core;
-using HutaoLauncher.Core.Records;
 using Microsoft.UI.Dispatching;
 
 namespace HutaoLauncher.ViewModels;
@@ -14,10 +13,12 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly FpsUnlocker _unlocker = new();
     private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
     private readonly DispatcherQueueTimer _saveTimer;
+    private readonly LauncherBackgroundTasks _background;
 
     public MainViewModel()
     {
         _settings = _store.Load();
+        _background = new(this);
         if (_store.LoadError is { } error)
             AddWarning($"设置读取失败，已使用默认值，原文件会备份到 {_store.BackupPath}：{error}");
         _saveTimer = _dispatcher.CreateTimer();
@@ -224,7 +225,7 @@ public sealed partial class MainViewModel : ObservableObject
                 return;
             QueueSave();
             // 打开后不用等到下一次检查
-            _ = AutoSyncGachaAsync();
+            _background.SyncGacha();
         }
     }
 
@@ -238,7 +239,7 @@ public sealed partial class MainViewModel : ObservableObject
                 return;
             QueueSave();
             // 打开后不用等到下一次检查
-            _ = AutoArchiveAsync();
+            _background.Archive();
         }
     }
 
@@ -252,7 +253,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (!SetProperty(_settings.RemindBattle, value, _settings, (s, v) => s.RemindBattle = v))
                 return;
             QueueSave();
-            _ = AutoArchiveAsync();
+            _background.Archive();
         }
     }
 
@@ -347,114 +348,15 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    // ---- 后台任务 ----
-    private static readonly TimeSpan AutoSignInterval = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan FindGameInterval = TimeSpan.FromSeconds(5);
-
-    private DispatcherQueueTimer? _autoSignTimer;
-    private DispatcherQueueTimer? _findGameTimer;
-    private DispatcherQueueTimer? _autoSyncTimer;
-    private DispatcherQueueTimer? _archiveTimer;
-    private bool _isArchiving;
-    private bool _isAutoSigning;
-    private bool _isAutoSyncing;
-    private bool _isFindingGame;
-
-    /// <summary>自动签到正在等待重试的提示。重试期间只提示一次，成功后撤下。</summary>
     private string? _autoSignNotice;
 
-    /// <summary>用户了解风险后调用：立即执行一次自动签到和查找游戏，之后定时重复。</summary>
-    public void StartBackgroundTasks()
-    {
-        // 定时检查才能在过了零点或网络恢复后签到；今天已处理过的角色不会再联网
-        _autoSignTimer ??= Repeat(AutoSignInterval, AutoSignAsync);
-        _autoSyncTimer ??= Repeat(AutoSignInterval, AutoSyncGachaAsync);
-        _archiveTimer ??= Repeat(AutoSignInterval, AutoArchiveAsync);
-        _findGameTimer ??= Repeat(FindGameInterval, FindGameAsync);
-    }
+    public void StartBackgroundTasks() => _background.Start();
 
-    private DispatcherQueueTimer Repeat(TimeSpan interval, Func<Task> action)
-    {
-        var timer = _dispatcher.CreateTimer();
-        timer.Interval = interval;
-        timer.Tick += async (_, _) => await action();
-        timer.Start();
-        _ = action();
-        return timer;
-    }
+    public Task StopBackgroundTasksAsync() => _background.StopAsync();
 
-    private async Task AutoSignAsync()
-    {
-        if (!AutoSign || _isAutoSigning)
-            return;
-        _isAutoSigning = true;
-        try
-        {
-            var (problem, willRetry) = await App.Note.AutoSignAsync();
-            SetAutoSignNotice(willRetry ? "自动签到没有连上服务器，稍后会自动重试。" : null);
-            if (problem is not null)
-                AddWarning(problem);
-        }
-        catch (System.Data.Common.DbException e)
-        {
-            SetAutoSignNotice($"自动签到没有完成，稍后会自动重试：{e.Message}");
-        }
-        finally
-        {
-            _isAutoSigning = false;
-        }
-    }
+    internal Task LogoutAsync(string aid) => _background.LogoutAsync(aid);
 
-    private async Task AutoSyncGachaAsync()
-    {
-        if (!AutoSyncGacha || _isAutoSyncing)
-            return;
-        _isAutoSyncing = true;
-        try
-        {
-            if (await App.Gacha.AutoSyncAsync() is { } problem)
-                AddWarning(problem);
-        }
-        catch (System.Data.Common.DbException e)
-        {
-            // 下次还会再试，不反复打扰
-            App.Log(e);
-        }
-        finally
-        {
-            _isAutoSyncing = false;
-        }
-    }
-
-    private async Task AutoArchiveAsync()
-    {
-        // 用户正在查询时等下一次
-        if (!AutoArchive && !RemindBattle || _isArchiving || App.Record.IsBusy || App.Ledger.IsBusy)
-            return;
-        _isArchiving = true;
-        try
-        {
-            var (archive, remind) = (AutoArchive, RemindBattle);
-            var attempts = await Task.Run(() => App.Archive.RunAsync(archive, remind, DateTimeOffset.Now));
-            if (attempts.Any(x => x.Kind == ArchiveKind.Battle && x.Error is null))
-                await App.Note.UpdateBattleRemindersAsync();
-            var problems = attempts.Where(x => x.Error is not null && !x.WillRetry)
-                .Select(x => $"{x.Role.DisplayName}的{(x.Kind == ArchiveKind.Battle ? "战绩" : "旅行札记")}：{x.Error!.Message}").ToList();
-            if (problems.Count > 0)
-                AddWarning($"战绩或旅行札记没有自动更新，今天不会再自动尝试，可以在对应的页面手动刷新。\n{string.Join('\n', problems)}");
-        }
-        catch (System.Data.Common.DbException e)
-        {
-            // 下次还会再试，不反复打扰
-            App.Log(e);
-        }
-        finally
-        {
-            _isArchiving = false;
-        }
-    }
-
-    private void SetAutoSignNotice(string? text)
+    internal void SetAutoSignNotice(string? text)
     {
         if (text == _autoSignNotice)
             return;
@@ -620,7 +522,7 @@ public sealed partial class MainViewModel : ObservableObject
             App.Window.BringToFront();
     }
 
-    private void AddWarning(string text) => WarningText = HasWarning ? $"{WarningText}\n{text}" : text;
+    internal void AddWarning(string text) => WarningText = HasWarning ? $"{WarningText}\n{text}" : text;
 
     private bool CanLaunch => HasGame && Stage is null or LaunchStage.Recording;
 
@@ -631,33 +533,26 @@ public sealed partial class MainViewModel : ObservableObject
     private int _unwatchable;
 
     /// <summary>游戏不是从启动器打开时，也自动开始记录时长。</summary>
-    private async Task FindGameAsync()
+    internal async Task FindGameAsync(CancellationToken ct)
     {
-        if (!TrackPlayTime || Stage is not null || _isFindingGame)
+        if (!TrackPlayTime || Stage is not null)
             return;
-        _isFindingGame = true;
-        try
+        var process = await Task.Run(GameSession.FindRunningGame, ct);
+        // 查找期间用户可能点了启动、关闭记录或退出。
+        if (process is null || ct.IsCancellationRequested || !TrackPlayTime || Stage is not null || process.Id == _unwatchable)
+            process?.Dispose();
+        else
         {
-            var process = await Task.Run(GameSession.FindRunningGame);
-            // 查找期间用户可能点了启动
-            if (process is null || Stage is not null || process.Id == _unwatchable)
-                process?.Dispose();
-            else
-            {
-                SelectRunning(process);
-                _watch = WatchAsync(process);
-            }
-        }
-        finally
-        {
-            _isFindingGame = false;
+            SelectRunning(process);
+            _watch = WatchAsync(process, ct);
+            await _watch;
         }
     }
 
-    private async Task WatchAsync(System.Diagnostics.Process process)
+    private async Task WatchAsync(System.Diagnostics.Process process, CancellationToken ct)
     {
         using var _ = process;
-        using var watching = _watching = new CancellationTokenSource();
+        using var watching = _watching = CancellationTokenSource.CreateLinkedTokenSource(ct);
         try
         {
             await CreateSession(x => Stage = x).WatchAsync(process, watching.Token);
@@ -791,7 +686,7 @@ public sealed partial class MainViewModel : ObservableObject
             started = true;
             // 不记录时长时没有必要留在后台
             if (_isSilent && App.Window.IsHidden && !KeepRunningOnClose)
-                App.Window.Close();
+                _ = App.Window.ExitAsync();
             else if (MinimizeAfterLaunch && !HasWarning)
                 App.Window.Minimize();
         });

@@ -135,7 +135,7 @@ public sealed partial class UpdateViewModel : PageViewModel
             ready = true;
         });
         if (ready)
-            App.Window.Close();
+            await App.Window.ExitAsync();
     }
 
     private static void CheckGameClosed()
