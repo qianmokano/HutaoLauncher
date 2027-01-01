@@ -2,16 +2,20 @@
     x:Class="HutaoLauncher.Pages.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:CommunityToolkit.WinUI.Controls">
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+    xmlns:local="using:HutaoLauncher.Controls">
     <ScrollViewer>
         <!-- MaxWidth 不能直接放在 ScrollViewer 的子元素上，否则窗口较宽时内容会偏右并被裁掉 -->
         <Grid Padding="24,20,24,20">
             <StackPanel MaxWidth="1020" Spacing="{StaticResource SettingsCardSpacing}">
-                <TextBlock Margin="0,0,0,12" Style="{StaticResource TitleTextBlockStyle}" Text="设置" />
+                <local:PageHeader Title="设置" />
 
                 <TextBlock Margin="0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.ProfileText, Mode=OneWay}" />
                 <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.ProfileHint}" TextWrapping="Wrap" Visibility="{x:Bind HasText(ViewModel.ProfileHint)}" />
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Header="窗口模式">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE740;" />
+                    </controls:SettingsCard.HeaderIcon>
                     <ComboBox
                         MinWidth="140"
                         AutomationProperties.Name="窗口模式"
@@ -23,6 +27,9 @@
                     </ComboBox>
                 </controls:SettingsCard>
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="只在“窗口”模式下可用，下次启动游戏时生效。其他大小可以写在附加启动参数里" Header="游戏窗口大小">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE73F;" />
+                    </controls:SettingsCard.HeaderIcon>
                     <ComboBox
                         MinWidth="140"
                         AutomationProperties.Name="游戏窗口大小"
@@ -39,51 +46,85 @@
                     </ComboBox>
                 </controls:SettingsCard>
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="例如 -screen-width 1920 -screen-height 1080" Header="附加启动参数">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE756;" />
+                    </controls:SettingsCard.HeaderIcon>
                     <TextBox
                         Width="280"
                         AutomationProperties.Name="附加启动参数"
                         Text="{x:Bind ViewModel.ExtraArguments, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 </controls:SettingsCard>
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="游戏在后台时限制为 10 帧。使用 BetterGI 时建议关闭" Header="后台省电">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE945;" />
+                    </controls:SettingsCard.HeaderIcon>
                     <ToggleSwitch AutomationProperties.Name="后台省电" IsOn="{x:Bind ViewModel.PowerSave, Mode=TwoWay}" />
                 </controls:SettingsCard>
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Header="启动后最小化">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE921;" />
+                    </controls:SettingsCard.HeaderIcon>
                     <ToggleSwitch AutomationProperties.Name="启动后最小化" IsOn="{x:Bind ViewModel.MinimizeAfterLaunch, Mode=TwoWay}" />
                 </controls:SettingsCard>
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="{x:Bind ViewModel.BetterGiText, Mode=OneWay}" Header="BetterGI 位置">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE99A;" />
+                    </controls:SettingsCard.HeaderIcon>
                     <Button Click="BrowseBetterGi_Click" Content="浏览" />
                 </controls:SettingsCard>
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="{x:Bind ViewModel.ShortcutText, Mode=OneWay}" Header="桌面快捷方式">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE71B;" />
+                    </controls:SettingsCard.HeaderIcon>
                     <Button Click="CreateShortcut_Click" Content="创建" IsEnabled="{x:Bind ViewModel.HasGame, Mode=OneWay}" />
                 </controls:SettingsCard>
 
                 <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="启动页" />
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="从官方的游戏内公告读取，不需要登录，也不发送账号信息" Header="显示祈愿和活动倒计时">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE787;" />
+                    </controls:SettingsCard.HeaderIcon>
                     <ToggleSwitch AutomationProperties.Name="显示祈愿和活动倒计时" IsOn="{x:Bind ViewModel.ShowEvents, Mode=TwoWay}" />
                 </controls:SettingsCard>
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="前瞻特别节目放出兑换码后显示，只支持国服和 B 服。从米游社的官方页面读取，不需要登录，也不发送账号信息" Header="显示前瞻兑换码">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE8EC;" />
+                    </controls:SettingsCard.HeaderIcon>
                     <ToggleSwitch AutomationProperties.Name="显示前瞻兑换码" IsOn="{x:Bind ViewModel.ShowCodes, Mode=TwoWay}" />
                 </controls:SettingsCard>
 
                 <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="存档" />
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="启动器打开时，在每月 1 日和 16 日换期后保存战绩，每月 3 日后保存上个月的旅行札记。需要登录，使用非官方接口" Header="自动存档战绩和旅行札记">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE81C;" />
+                    </controls:SettingsCard.HeaderIcon>
                     <ToggleSwitch AutomationProperties.Name="自动存档战绩和旅行札记" IsOn="{x:Bind ViewModel.AutoArchive, Mode=TwoWay}" />
                 </controls:SettingsCard>
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="把时长、祈愿记录、战绩、旅行札记、成就和养成目标保存成一个文件。不含登录信息和启动器设置" Header="备份数据">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE74E;" />
+                    </controls:SettingsCard.HeaderIcon>
                     <Button AutomationProperties.Name="备份数据" Click="Backup_Click" Content="备份" IsEnabled="{x:Bind Backup.IsIdle, Mode=OneWay}" />
                 </controls:SettingsCard>
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="从备份文件恢复，与本机的记录合并，不会清空现有的记录" Header="恢复数据">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE777;" />
+                    </controls:SettingsCard.HeaderIcon>
                     <Button AutomationProperties.Name="恢复数据" Click="Restore_Click" Content="选择备份" IsEnabled="{x:Bind Backup.IsIdle, Mode=OneWay}" />
                 </controls:SettingsCard>
                 <ProgressBar IsIndeterminate="{x:Bind Backup.IsBusy, Mode=OneWay}" Visibility="{x:Bind Backup.IsBusy, Mode=OneWay}" />
                 <InfoBar
                     CloseButtonClick="BackupMessage_Close"
                     IsOpen="{x:Bind Backup.HasMessage, Mode=OneWay}"
+                    Visibility="{x:Bind Backup.HasMessage, Mode=OneWay}"
                     Message="{x:Bind Backup.Message, Mode=OneWay}"
                     Severity="{x:Bind Backup.MessageSeverity, Mode=OneWay}" />
 
                 <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="关于" />
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="每次启动时从 GitHub 获取。只检查，不会自动安装" Header="自动检查更新">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE895;" />
+                    </controls:SettingsCard.HeaderIcon>
                     <ToggleSwitch AutomationProperties.Name="自动检查更新" IsOn="{x:Bind ViewModel.AutoCheckUpdate, Mode=TwoWay}" />
                 </controls:SettingsCard>
                 <Grid Style="{StaticResource TileGridStyle}">

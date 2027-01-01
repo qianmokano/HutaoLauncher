@@ -10,14 +10,11 @@
         <!-- MaxWidth 不能直接放在 ScrollViewer 的子元素上，否则窗口较宽时内容会偏右并被裁掉 -->
         <Grid Padding="24,20,24,20">
             <StackPanel MaxWidth="1020" Spacing="{StaticResource SettingsCardSpacing}">
-                <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="便笺" />
+                <local:PageHeader
+                    Title="便笺"
+                    Subtitle="{x:Bind ViewModel.UpdatedText, Mode=OneWay}"
+                    IsBusy="{x:Bind ViewModel.IsBusy, Mode=OneWay}">
                     <StackPanel
-                        Grid.Column="1"
                         VerticalAlignment="Center"
                         Orientation="Horizontal"
                         Spacing="8"
@@ -42,7 +39,10 @@
                             AutomationProperties.Name="刷新"
                             Click="Refresh_Click"
                             IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
-                            ToolTipService.ToolTip="{x:Bind ViewModel.UpdatedText, Mode=OneWay}">
+                            ToolTipService.ToolTip="刷新（F5）">
+                            <Button.KeyboardAccelerators>
+                                <KeyboardAccelerator Key="F5" />
+                            </Button.KeyboardAccelerators>
                             <FontIcon FontSize="14" Glyph="&#xE72C;" />
                         </Button>
                         <Button
@@ -62,43 +62,37 @@
                             </Button.Flyout>
                         </Button>
                     </StackPanel>
-                </Grid>
+                </local:PageHeader>
                 <InfoBar
                     CloseButtonClick="Message_Close"
                     IsOpen="{x:Bind ViewModel.HasMessage, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.HasMessage, Mode=OneWay}"
                     Message="{x:Bind ViewModel.Message, Mode=OneWay}"
                     Severity="{x:Bind ViewModel.MessageSeverity, Mode=OneWay}">
                     <InfoBar.ActionButton>
                         <Button Click="Verify_Click" Content="完成验证" Visibility="{x:Bind ViewModel.CanVerify, Mode=OneWay}" />
                     </InfoBar.ActionButton>
                 </InfoBar>
-                <ProgressBar IsIndeterminate="{x:Bind ViewModel.IsBusy, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
 
-                <StackPanel
-                    MaxWidth="340"
-                    Margin="0,72,0,0"
-                    HorizontalAlignment="Center"
-                    Spacing="10"
+                <local:EmptyState
+                    Title="登录后查看便笺和签到"
+                    Glyph="&#xE77B;"
+                    Text="国服登录米游社，国际服登录 HoYoLAB。登录凭据加密后保存在本机，只会发送给官方。"
                     Visibility="{x:Bind ViewModel.NeedsLogin, Mode=OneWay}">
-                    <FontIcon FontSize="40" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE77B;" />
-                    <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="登录后查看便笺和签到" />
-                    <TextBlock
-                        HorizontalTextAlignment="Center"
-                        Style="{StaticResource TileLabelStyle}"
-                        Text="国服登录米游社，国际服登录 HoYoLAB。登录凭据加密后保存在本机，只会发送给官方。" />
-                    <Button
-                        Margin="0,8,0,0"
-                        HorizontalAlignment="Center"
-                        Click="Login_Click"
-                        Content="扫码登录米游社"
-                        IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
-                        Style="{StaticResource AccentButtonStyle}" />
-                    <Button
-                        HorizontalAlignment="Center"
-                        Click="Hoyolab_Click"
-                        Content="登录 HoYoLAB"
-                        IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
-                </StackPanel>
+                    <StackPanel Spacing="8">
+                        <Button
+                            HorizontalAlignment="Stretch"
+                            Click="Login_Click"
+                            Content="扫码登录米游社"
+                            IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                            Style="{StaticResource AccentButtonStyle}" />
+                        <Button
+                            HorizontalAlignment="Stretch"
+                            Click="Hoyolab_Click"
+                            Content="登录 HoYoLAB"
+                            IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
+                    </StackPanel>
+                </local:EmptyState>
 
                 <Grid
                     Padding="20,16"

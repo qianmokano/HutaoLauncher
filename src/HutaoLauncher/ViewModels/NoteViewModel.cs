@@ -49,7 +49,7 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
     public double ResinMax => Resin?.Max ?? 1;
 
     [ObservableProperty]
-    public partial string UpdatedText { get; private set; } = "刷新";
+    public partial string UpdatedText { get; private set; } = "";
 
     [ObservableProperty]
     public partial string SignText { get; private set; } = SignHint;
@@ -130,7 +130,7 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
     {
         Tiles = [];
         Resin = null;
-        UpdatedText = "刷新";
+        UpdatedText = "";
         (SignText, SignButtonText, CanSign) = (SignHint, "签到", true);
         if (Role is not { } role)
             return;
@@ -170,7 +170,7 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
     {
         Resin = ToResin(note);
         Tiles = ToTiles(note);
-        UpdatedText = $"刷新（更新于 {note.FetchedAt.LocalDateTime:HH:mm}）";
+        UpdatedText = $"更新于 {note.FetchedAt.LocalDateTime:HH:mm}";
     }
 
     // ---- 人机验证 ----

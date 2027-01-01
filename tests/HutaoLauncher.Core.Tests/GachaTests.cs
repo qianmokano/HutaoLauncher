@@ -275,6 +275,10 @@ public sealed class GachaTests : IDisposable
         Assert.Null(await icons.GetAsync("../x"));
         Assert.Equal(2, _http.Requests.Count);
         Assert.Equal(file, await new GachaIcons(_http.Client, _store, Client, folder).GetAsync("10000002"));
+        // 只读缓存，没有下载过或编号无效时返回 null
+        Assert.Equal(file, icons.FindCached("10000002"));
+        Assert.Null(icons.FindCached("10000003"));
+        Assert.Null(icons.FindCached("..\\10000002"));
         Assert.Single(Directory.GetFiles(folder));
     }
 

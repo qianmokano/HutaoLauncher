@@ -40,7 +40,8 @@
                         TextWrapping="NoWrap" />
                     <StackPanel Orientation="Horizontal">
                         <TextBlock VerticalAlignment="Center" Style="{StaticResource TileLabelStyle}" Text="{x:Bind Prefix}" />
-                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Number}" />
+                        <!-- 前一段末尾的空格不占宽度，用边距隔开 -->
+                        <TextBlock Margin="4,0,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Number}" />
                         <TextBlock VerticalAlignment="Center" Style="{StaticResource TileLabelStyle}" Text="{x:Bind Suffix}" />
                     </StackPanel>
                     <ProgressBar Margin="0,2,0,0" Visibility="{x:Bind HasProgress}" Value="{x:Bind Percent}" />
@@ -62,6 +63,8 @@
                         <AdaptiveTrigger MinWindowWidth="0" />
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
+                        <!-- 列表减为两列，把宽度留给详情 -->
+                        <Setter Target="ListColumn.Width" Value="172" />
                         <!-- 材料换到目标下面 -->
                         <Setter Target="GoalColumn.Width" Value="*" />
                         <Setter Target="MaterialColumn.Width" Value="0" />
@@ -75,63 +78,54 @@
         <Grid MaxWidth="1020" RowSpacing="{StaticResource SettingsCardSpacing}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <Grid ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="角色" />
-                <TextBlock
-                    Grid.Column="1"
-                    Margin="4,0,0,7"
-                    VerticalAlignment="Bottom"
-                    Style="{StaticResource TileLabelStyle}"
-                    Text="{x:Bind Pick(ViewModel.Tab, ViewModel.UpdatedText, ViewModel.Cultivation.UpdatedText), Mode=OneWay}" />
-                <ComboBox
-                    Grid.Column="2"
-                    MinWidth="180"
-                    VerticalAlignment="Center"
-                    AutomationProperties.Name="账号"
-                    IsEnabled="{x:Bind Both(ViewModel.IsIdle, ViewModel.Cultivation.IsIdle), Mode=OneWay}"
-                    ItemsSource="{x:Bind ViewModel.Roles, Mode=OneWay}"
-                    SelectedItem="{x:Bind ViewModel.Role, Mode=OneWay}"
-                    SelectionChanged="Role_Changed"
-                    Visibility="{x:Bind ViewModel.HasRole, Mode=OneWay}">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="miyoushe:GameRole">
-                            <TextBlock Text="{x:Bind DisplayName}" />
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
-                <Button
-                    Grid.Column="3"
-                    Width="32"
-                    Height="32"
-                    Padding="0"
-                    VerticalAlignment="Center"
-                    AutomationProperties.Name="刷新"
-                    Click="Refresh_Click"
-                    IsEnabled="{x:Bind Both(ViewModel.IsIdle, ViewModel.Cultivation.IsIdle), Mode=OneWay}"
-                    ToolTipService.ToolTip="刷新"
-                    Visibility="{x:Bind ViewModel.HasRole, Mode=OneWay}">
-                    <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                </Button>
-            </Grid>
-            <SelectorBar x:Name="TabBar" Grid.Row="1" SelectionChanged="Tab_Changed" Visibility="{x:Bind ViewModel.HasRole, Mode=OneWay}">
-                <SelectorBarItem Text="角色" />
-                <SelectorBarItem Text="养成" />
-            </SelectorBar>
-            <StackPanel Grid.Row="2" Spacing="{StaticResource SettingsCardSpacing}">
+            <StackPanel Spacing="{StaticResource SettingsCardSpacing}">
+                <local:PageHeader
+                    Title="角色"
+                    Subtitle="{x:Bind Pick(ViewModel.Tab, ViewModel.UpdatedText, ViewModel.Cultivation.UpdatedText), Mode=OneWay}"
+                    IsBusy="{x:Bind Either(ViewModel.IsBusy, ViewModel.Cultivation.IsBusy), Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ComboBox
+                            MinWidth="180"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="账号"
+                            IsEnabled="{x:Bind Both(ViewModel.IsIdle, ViewModel.Cultivation.IsIdle), Mode=OneWay}"
+                            ItemsSource="{x:Bind ViewModel.Roles, Mode=OneWay}"
+                            SelectedItem="{x:Bind ViewModel.Role, Mode=OneWay}"
+                            SelectionChanged="Role_Changed"
+                            Visibility="{x:Bind ViewModel.HasRole, Mode=OneWay}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="miyoushe:GameRole">
+                                    <TextBlock Text="{x:Bind DisplayName}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button
+                            Width="32"
+                            Height="32"
+                            Padding="0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="刷新"
+                            Click="Refresh_Click"
+                            IsEnabled="{x:Bind Both(ViewModel.IsIdle, ViewModel.Cultivation.IsIdle), Mode=OneWay}"
+                            ToolTipService.ToolTip="刷新（F5）"
+                            Visibility="{x:Bind ViewModel.HasRole, Mode=OneWay}">
+                            <Button.KeyboardAccelerators>
+                                <KeyboardAccelerator Key="F5" />
+                            </Button.KeyboardAccelerators>
+                            <FontIcon FontSize="14" Glyph="&#xE72C;" />
+                        </Button>
+                    </StackPanel>
+                </local:PageHeader>
+                <SelectorBar x:Name="TabBar" SelectionChanged="Tab_Changed" Visibility="{x:Bind ViewModel.HasRole, Mode=OneWay}">
+                    <SelectorBarItem Text="角色" />
+                    <SelectorBarItem Text="养成" />
+                </SelectorBar>
                 <InfoBar
                     CloseButtonClick="Message_Close"
                     IsOpen="{x:Bind ViewModel.HasMessage, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.HasMessage, Mode=OneWay}"
                     Message="{x:Bind ViewModel.Message, Mode=OneWay}"
                     Severity="{x:Bind ViewModel.MessageSeverity, Mode=OneWay}">
                     <InfoBar.ActionButton>
@@ -141,6 +135,7 @@
                 <InfoBar
                     CloseButtonClick="CultivationMessage_Close"
                     IsOpen="{x:Bind ViewModel.Cultivation.HasMessage, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.Cultivation.HasMessage, Mode=OneWay}"
                     Message="{x:Bind ViewModel.Cultivation.Message, Mode=OneWay}"
                     Severity="{x:Bind ViewModel.Cultivation.MessageSeverity, Mode=OneWay}">
                     <InfoBar.ActionButton>
@@ -148,23 +143,18 @@
                     </InfoBar.ActionButton>
                 </InfoBar>
             </StackPanel>
-            <ProgressBar Grid.Row="3" IsIndeterminate="True" Visibility="{x:Bind IsWorking(ViewModel.IsBusy, ViewModel.Cultivation.IsBusy), Mode=OneWay}" />
 
-            <StackPanel
-                Grid.Row="4"
-                Margin="0,72,0,0"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Top"
-                Spacing="10"
+            <local:EmptyState
+                Grid.Row="1"
+                Title="登录后查看角色"
+                Glyph="&#xE716;"
                 Visibility="{x:Bind ViewModel.NeedsLogin, Mode=OneWay}">
-                <FontIcon FontSize="40" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE716;" />
-                <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="登录后查看角色" />
-                <Button HorizontalAlignment="Center" Click="Login_Click" Content="前往“便笺”页登录" />
-            </StackPanel>
+                <Button Click="Login_Click" Content="前往“便笺”页登录" Style="{StaticResource AccentButtonStyle}" />
+            </local:EmptyState>
 
-            <Grid Grid.Row="4" ColumnSpacing="12" Visibility="{x:Bind IsTab(ViewModel.HasRole, ViewModel.Tab, 0), Mode=OneWay}">
+            <Grid Grid.Row="1" ColumnSpacing="12" Visibility="{x:Bind IsTab(ViewModel.HasRole, ViewModel.Tab, 0), Mode=OneWay}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="252" />
+                    <ColumnDefinition x:Name="ListColumn" Width="252" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Grid RowSpacing="8">
@@ -368,17 +358,14 @@
                 </ScrollViewer>
             </Grid>
 
-            <Grid Grid.Row="4" Visibility="{x:Bind IsTab(ViewModel.HasRole, ViewModel.Tab, 1), Mode=OneWay}">
-                <StackPanel
-                    Margin="0,72,0,0"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Top"
-                    Spacing="10"
+            <Grid Grid.Row="1" Visibility="{x:Bind IsTab(ViewModel.HasRole, ViewModel.Tab, 1), Mode=OneWay}">
+                <local:EmptyState
+                    Title="还没有养成目标"
+                    Glyph="&#xE716;"
+                    Text="在“角色”里选一个角色，点“加入养成”"
                     Visibility="{x:Bind ViewModel.Cultivation.IsEmpty, Mode=OneWay}">
-                    <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="还没有养成目标" />
-                    <TextBlock HorizontalAlignment="Center" Style="{StaticResource TileLabelStyle}" Text="在“角色”里选一个角色，点“加入养成”" />
-                    <Button HorizontalAlignment="Center" Click="Choose_Click" Content="选择角色" />
-                </StackPanel>
+                    <Button Click="Choose_Click" Content="选择角色" Style="{StaticResource AccentButtonStyle}" />
+                </local:EmptyState>
                 <ScrollViewer Visibility="{x:Bind ViewModel.Cultivation.HasGoals, Mode=OneWay}">
                     <!-- 右边留出滚动条的位置 -->
                     <Grid x:Name="CultivationGrid" Padding="0,0,14,20" ColumnSpacing="16" RowSpacing="12">

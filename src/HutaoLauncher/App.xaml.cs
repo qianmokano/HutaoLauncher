@@ -83,7 +83,7 @@ public partial class App : Application
         var cultivation = new CultivationService(miyoushe);
         var plans = new CultivationStore(Database);
         Character = new CharacterViewModel(miyoushe, new CharacterService(miyoushe), new CultivationViewModel(cultivation, plans, icons), icons);
-        Today = new TodayMaterialViewModel(miyoushe, cultivation, plans);
+        Today = new TodayMaterialViewModel(miyoushe, cultivation, plans, icons);
         var ledger = new LedgerStore(Database);
         var ledgerService = new LedgerService(miyoushe, ledger);
         Ledger = new LedgerViewModel(miyoushe, ledger, ledgerService);

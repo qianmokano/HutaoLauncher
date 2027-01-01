@@ -31,63 +31,60 @@
         <!-- MaxWidth 不能直接放在 ScrollViewer 的子元素上，否则窗口较宽时内容会偏右并被裁掉 -->
         <Grid Padding="24,20,24,20">
             <StackPanel MaxWidth="1020" Spacing="{StaticResource SettingsCardSpacing}">
-                <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="战绩" />
-                    <ComboBox
-                        Grid.Column="1"
-                        MinWidth="180"
-                        VerticalAlignment="Center"
-                        AutomationProperties.Name="角色"
-                        IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
-                        ItemsSource="{x:Bind ViewModel.Owners, Mode=OneWay}"
-                        SelectedItem="{x:Bind ViewModel.Owner, Mode=OneWay}"
-                        SelectionChanged="Owner_Changed"
-                        Visibility="{x:Bind ViewModel.HasOwner, Mode=OneWay}">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:RecordOwner">
-                                <TextBlock Text="{x:Bind DisplayName}" />
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <Button
-                        Grid.Column="2"
-                        Width="32"
-                        Height="32"
-                        Padding="0"
-                        VerticalAlignment="Center"
-                        AutomationProperties.Name="刷新"
-                        Click="Refresh_Click"
-                        IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
-                        ToolTipService.ToolTip="刷新"
-                        Visibility="{x:Bind ViewModel.CanRefresh, Mode=OneWay}">
-                        <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                    </Button>
-                </Grid>
+                <local:PageHeader
+                    Title="战绩"
+                    Subtitle="每期保存在本机，官方查不到后仍可查看"
+                    IsBusy="{x:Bind ViewModel.IsBusy, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ComboBox
+                            MinWidth="180"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="角色"
+                            IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                            ItemsSource="{x:Bind ViewModel.Owners, Mode=OneWay}"
+                            SelectedItem="{x:Bind ViewModel.Owner, Mode=OneWay}"
+                            SelectionChanged="Owner_Changed"
+                            Visibility="{x:Bind ViewModel.HasOwner, Mode=OneWay}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:RecordOwner">
+                                    <TextBlock Text="{x:Bind DisplayName}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button
+                            Width="32"
+                            Height="32"
+                            Padding="0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="刷新"
+                            Click="Refresh_Click"
+                            IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                            ToolTipService.ToolTip="刷新（F5）"
+                            Visibility="{x:Bind ViewModel.CanRefresh, Mode=OneWay}">
+                            <Button.KeyboardAccelerators>
+                                <KeyboardAccelerator Key="F5" />
+                            </Button.KeyboardAccelerators>
+                            <FontIcon FontSize="14" Glyph="&#xE72C;" />
+                        </Button>
+                    </StackPanel>
+                </local:PageHeader>
                 <InfoBar
                     CloseButtonClick="Message_Close"
                     IsOpen="{x:Bind ViewModel.HasMessage, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.HasMessage, Mode=OneWay}"
                     Message="{x:Bind ViewModel.Message, Mode=OneWay}"
                     Severity="{x:Bind ViewModel.MessageSeverity, Mode=OneWay}">
                     <InfoBar.ActionButton>
                         <Button Click="Verify_Click" Content="完成验证" Visibility="{x:Bind ViewModel.CanVerify, Mode=OneWay}" />
                     </InfoBar.ActionButton>
                 </InfoBar>
-                <ProgressBar IsIndeterminate="{x:Bind ViewModel.IsBusy, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
 
-                <StackPanel
-                    Margin="0,72,0,0"
-                    HorizontalAlignment="Center"
-                    Spacing="10"
+                <local:EmptyState
+                    Title="登录后查看战绩"
+                    Glyph="&#xE7C1;"
                     Visibility="{x:Bind ViewModel.NeedsLogin, Mode=OneWay}">
-                    <FontIcon FontSize="40" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE7C1;" />
-                    <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="登录后查看战绩" />
-                    <Button HorizontalAlignment="Center" Click="Login_Click" Content="前往“便笺”页登录" />
-                </StackPanel>
+                    <Button Click="Login_Click" Content="前往“便笺”页登录" Style="{StaticResource AccentButtonStyle}" />
+                </local:EmptyState>
 
                 <StackPanel Spacing="{StaticResource SettingsCardSpacing}" Visibility="{x:Bind ViewModel.HasOwner, Mode=OneWay}">
                     <SelectorBar x:Name="KindBar" SelectionChanged="Kind_Changed">
@@ -95,10 +92,11 @@
                         <SelectorBarItem Text="幻想真境剧诗" />
                         <SelectorBarItem Text="幽境危战" />
                     </SelectorBar>
-                    <StackPanel Margin="0,48,0,0" HorizontalAlignment="Center" Spacing="6" Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}">
-                        <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="还没有战绩" />
-                        <TextBlock HorizontalAlignment="Center" Style="{StaticResource TileLabelStyle}" Text="官方只能查到最近几期，查询后会保存在本机" />
-                    </StackPanel>
+                    <local:EmptyState
+                        Title="还没有战绩"
+                        Glyph="&#xE7C1;"
+                        Text="官方只能查到最近几期，查询后会保存在本机"
+                        Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}" />
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -162,7 +160,8 @@
                                             <ItemsControl ItemsSource="{x:Bind Rows}">
                                                 <ItemsControl.ItemsPanel>
                                                     <ItemsPanelTemplate>
-                                                        <local:EqualGrid MinItemWidth="200" Spacing="12" />
+                                                        <!-- 最多两列，上半和下半正好在同一行 -->
+                                                        <local:EqualGrid MaxColumns="2" MinItemWidth="200" Spacing="12" />
                                                     </ItemsPanelTemplate>
                                                 </ItemsControl.ItemsPanel>
                                                 <ItemsControl.ItemTemplate>

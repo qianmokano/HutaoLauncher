@@ -50,6 +50,7 @@ public sealed partial class NotePage : Page
             Content = "会删除本机保存的登录凭据和这个账号的角色。",
             PrimaryButtonText = "退出",
             CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Close,
         };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
             await ViewModel.LogoutAsync();

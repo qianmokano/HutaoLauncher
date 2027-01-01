@@ -24,6 +24,31 @@ public sealed partial class ScreenshotPage : Page
 
     private void OpenFolder_Click(object sender, RoutedEventArgs e) => ViewModel.OpenFolder();
 
+    // ---- 排列 ----
+    /// <summary>每张的最小宽度，含间距。</summary>
+    private const double MinItemWidth = 236;
+    /// <summary>项之间的间距，由 GridViewItem 的默认样式决定。</summary>
+    private const double ItemGap = 4;
+    /// <summary>图片下方时间一行的高度。</summary>
+    private const double CaptionHeight = 24;
+
+    private void Gallery_SizeChanged(object sender, SizeChangedEventArgs e) => FitColumns();
+
+    private void Panel_Loaded(object sender, RoutedEventArgs e) => FitColumns();
+
+    /// <summary>调整每张的大小，让每一行都铺满，右边不留空白。图片按 16:9 显示。</summary>
+    private void FitColumns()
+    {
+        if (Gallery.ItemsPanelRoot is not ItemsWrapGrid panel || Gallery.ActualWidth <= 0)
+            return;
+        var columns = Math.Max(1, (int)(Gallery.ActualWidth / MinItemWidth));
+        // 按物理像素向下取整，否则布局取整后可能超出一点，少排一列
+        var scale = XamlRoot.RasterizationScale;
+        var width = Math.Floor((Gallery.ActualWidth * scale - 1) / columns) / scale;
+        panel.ItemWidth = width;
+        panel.ItemHeight = Math.Round((width - ItemGap) * 9 / 16) + CaptionHeight + ItemGap;
+    }
+
     // ---- 多选 ----
     private bool CanSelect(bool isEmpty, bool isIdle) => !isEmpty && isIdle;
 

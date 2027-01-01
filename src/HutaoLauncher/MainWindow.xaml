@@ -37,24 +37,11 @@
                         <FontIcon Glyph="&#xE768;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="时长" Tag="PlayTime" ToolTipService.ToolTip="时长">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE823;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="抽卡" Tag="Gacha" ToolTipService.ToolTip="抽卡">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE734;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
+                <NavigationViewItemSeparator />
+                <!-- 登录后从官方查询 -->
                 <NavigationViewItem Content="便笺" Tag="Note" ToolTipService.ToolTip="便笺">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE70B;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="战绩" Tag="Record" ToolTipService.ToolTip="战绩">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE7C1;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem Content="角色" Tag="Character" ToolTipService.ToolTip="角色">
@@ -62,14 +49,31 @@
                         <FontIcon Glyph="&#xE716;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="战绩" Tag="Record" ToolTipService.ToolTip="战绩">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE7C1;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="札记" Tag="Ledger" ToolTipService.ToolTip="旅行札记">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE9D2;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItemSeparator />
+                <!-- 保存在本机的记录 -->
+                <NavigationViewItem Content="抽卡" Tag="Gacha" ToolTipService.ToolTip="抽卡">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE734;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="成就" Tag="Achievement" ToolTipService.ToolTip="成就">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE9D5;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="时长" Tag="PlayTime" ToolTipService.ToolTip="时长">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE823;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem Content="截图" Tag="Screenshot" ToolTipService.ToolTip="截图">

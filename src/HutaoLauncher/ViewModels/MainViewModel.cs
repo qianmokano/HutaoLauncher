@@ -33,12 +33,12 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<GameInstall> Games { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasGame), nameof(GamePathText), nameof(ProfileText), nameof(IsUnlockOutdated), nameof(OutdatedMessage))]
+    [NotifyPropertyChangedFor(nameof(HasGame), nameof(GamePathTip), nameof(StatusText), nameof(ProfileText), nameof(IsUnlockOutdated), nameof(OutdatedMessage))]
     [NotifyCanExecuteChangedFor(nameof(LaunchCommand))]
     public partial GameInstall? SelectedGame { get; set; }
 
     public bool HasGame => SelectedGame is not null;
-    public string GamePathText => SelectedGame?.ExePath ?? "没有找到原神，请手动选择游戏程序";
+    public string GamePathTip => $"更换游戏程序\n当前：{SelectedGame?.ExePath}";
     public bool IsUnlockOutdated => UnlockFps && UpstreamInfo.Current.IsOutdatedFor(SelectedGame?.Version);
     public string OutdatedMessage => $"内置组件适配到 {UpstreamInfo.Current.GameVersion}，当前游戏是 {SelectedGame?.Version}，可能无法解锁。可以关闭帧率解锁后启动。";
 
@@ -493,7 +493,7 @@ public sealed partial class MainViewModel : ObservableObject
     };
     public string StatusText => Stage switch
     {
-        null => "准备就绪",
+        null => HasGame ? "准备就绪" : "没有找到原神，请选择 YuanShen.exe 或 GenshinImpact.exe",
         LaunchStage.Starting => "正在启动游戏…",
         LaunchStage.WaitingForWindow => "等待游戏窗口…",
         LaunchStage.Unlocking => "正在解锁帧率…",
