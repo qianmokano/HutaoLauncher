@@ -38,7 +38,7 @@ public sealed class GachaClient(HttpClient http, GachaStore store)
                 uid ??= items[0].Uid;
                 if (items.Any(x => x.ItemId.Length == 0))
                     items = (await TryLoadMetadataAsync(items, ct).ConfigureAwait(false)).Complete(items);
-                added += store.Save(items);
+                added += store.Save(items, items[0]);
             }
         }
         catch (ApiException e) when (e.Code is -100 or -101)

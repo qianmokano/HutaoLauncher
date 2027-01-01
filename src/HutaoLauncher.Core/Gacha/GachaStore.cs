@@ -54,18 +54,20 @@ public sealed class GachaStore(Database database)
             ("$uid", uid));
     }
 
-    /// <summary>卡池中已保存的最新一条，没有时为 0。</summary>
+    private static string Cursor(string uid, int pool) => $"gacha.cursor.{uid}.{pool}";
+
+    /// <summary>只信任完整同步的进度，导入和恢复的数据可能有缺口。</summary>
     internal long LastId(string uid, int pool)
     {
         using var connection = database.Open();
-        return connection.Query("""
-            SELECT COALESCE(MAX(id), 0) FROM gacha_item
-            WHERE uid = $uid AND CASE gacha_type WHEN 400 THEN 301 ELSE gacha_type END = $pool
-            """, x => x.GetInt64(0), ("$uid", uid), ("$pool", pool))[0];
+        return connection.Query("SELECT CAST(value AS INTEGER) FROM kv WHERE key = $key",
+            x => x.GetInt64(0), ("$key", Cursor(uid, pool))).FirstOrDefault();
     }
 
     /// <summary>在一个事务里保存，返回新增数量。已有的记录只补上缺少的物品 ID。</summary>
-    public int Save(IEnumerable<GachaItem> items)
+    public int Save(IEnumerable<GachaItem> items) => Save(items, null);
+
+    internal int Save(IEnumerable<GachaItem> items, GachaItem? newest)
     {
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
@@ -81,6 +83,11 @@ public sealed class GachaStore(Database database)
                 connection.Execute("UPDATE gacha_item SET item_id = $item WHERE uid = $uid AND id = $id AND item_id = ''",
                     ("$item", x.ItemId), ("$uid", x.Uid), ("$id", x.Id));
         }
+        if (newest is not null)
+            connection.Execute("""
+                INSERT INTO kv (key, value) VALUES ($key, $id)
+                ON CONFLICT(key) DO UPDATE SET value = $id WHERE CAST(value AS INTEGER) < $id
+                """, ("$key", Cursor(newest.Uid, newest.Pool)), ("$id", newest.Id));
         transaction.Commit();
         return added;
     }
