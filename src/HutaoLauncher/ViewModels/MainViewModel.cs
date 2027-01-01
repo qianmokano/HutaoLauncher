@@ -56,6 +56,7 @@ public sealed partial class MainViewModel : ObservableObject
         ShortcutText = ShortcutHint;
         // 构造时还没有创建，由 App 负责第一次读取
         App.Account?.Refresh(value);
+        _ = App.Today?.RefreshAsync();
         _ = App.Events?.RefreshAsync();
         _ = App.Codes?.RefreshAsync();
     }

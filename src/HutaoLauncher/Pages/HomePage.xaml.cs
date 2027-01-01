@@ -17,6 +17,7 @@ public sealed partial class HomePage : Page
     public AccountViewModel Account => App.Account;
     public EventViewModel Events => App.Events;
     public LiveCodeViewModel Codes => App.Codes;
+    public TodayMaterialViewModel Today => App.Today;
     public UpdateViewModel Update => App.Update;
 
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMinutes(1) };
@@ -27,6 +28,7 @@ public sealed partial class HomePage : Page
         _timer.Tick += (_, _) =>
         {
             Events.Tick();
+            Today.Tick();
             _ = Codes.RefreshAsync();
         };
     }
@@ -35,6 +37,7 @@ public sealed partial class HomePage : Page
     {
         _timer.Start();
         await Overview.RefreshAsync();
+        await Today.RefreshAsync();
         _ = Codes.RefreshAsync();
         await Events.RefreshAsync();
     }
@@ -134,6 +137,12 @@ public sealed partial class HomePage : Page
     }
 
     private void DismissCodes_Click(object sender, RoutedEventArgs e) => Codes.Dismiss();
+
+    private void Today_Click(object sender, RoutedEventArgs e)
+    {
+        App.Character.ShowCultivation(((TodayCard)((Button)sender).Tag).Role);
+        App.Window.Open("Character");
+    }
 
     private void Glance_Click(object sender, RoutedEventArgs e) => App.Window.Open((string)((Button)sender).Tag);
 

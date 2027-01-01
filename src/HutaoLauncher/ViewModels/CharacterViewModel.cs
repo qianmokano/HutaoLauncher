@@ -79,6 +79,12 @@ public sealed partial class CharacterViewModel : PageViewModel
         await ActivateTabAsync();
     }
 
+    /// <summary>下次打开页面时要选中的账号。</summary>
+    private string? _nextUid;
+
+    /// <summary>在打开页面之前调用，直接显示这个账号的养成。</summary>
+    public void ShowCultivation(GameRole role) => (Tab, _nextUid) = (1, role.Uid);
+
     /// <summary>只更新正在看的部分，减少请求。</summary>
     private Task ActivateTabAsync() => Tab != 0 ? Cultivation.ActivateAsync() : IsOld ? RunAsync(SyncIfOldAsync) : Task.CompletedTask;
 
@@ -149,7 +155,8 @@ public sealed partial class CharacterViewModel : PageViewModel
 
     private async Task LoadRolesAsync()
     {
-        var uid = Role?.Uid;
+        var uid = _nextUid ?? Role?.Uid;
+        _nextUid = null;
         var roles = await Task.Run(_miyoushe.LoadRoles);
         // 先清空：替换列表会清掉下拉框的选择
         Role = null;

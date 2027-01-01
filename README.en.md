@@ -36,7 +36,7 @@ A Genshin Impact launcher for PC, supporting the China, Bilibili and global serv
 - **Real-time notes and daily check-in**: sign in by scanning a QR code with the Miyoushe app (China server) or through the built-in HoYoLAB page (global servers), view your real-time notes, and check in manually or automatically.
 - **Battle records**: view your Spiral Abyss, Imaginarium Theater and Stygian Onslaught results and teams. Each period is saved on your PC, so you can still view it after it is gone from the official API.
 - **Characters**: view the level, constellation, talents, weapon, artifacts and stats of the characters you own.
-- **Build planner**: set goals for several characters, see the combined materials you still need, and which domains are open today.
+- **Build planner**: set goals for several characters, see the combined materials you still need, and which domains are open today. The home page shows the materials you can farm today.
 - **Traveler's Diary**: view the Primogems and Mora you earned each month and where the Primogems came from. Every month is saved on your PC, so you can still view it after it is gone from the official API.
 - **Achievements**: keeps track of your achievements by category. Imports and exports [UIAF](https://uigf.org/zh/standards/uiaf.html).
 - **Screenshots**: browse in-game screenshots, copy them or open them in their folder, or select several to copy or move to the Recycle Bin.
@@ -44,7 +44,7 @@ A Genshin Impact launcher for PC, supporting the China, Bilibili and global serv
 - **Reminders**: sends a Windows notification when your resin reaches a chosen amount, all expeditions finish, your Realm Currency is full, the Parametric Transformer is ready, or a Spiral Abyss, Imaginarium Theater or Stygian Onslaught period is about to end unfinished. The launcher doesn't need to stay in the background.
 - **Updates**: when a new version is found, one click downloads, verifies and installs it, then restarts the launcher. If the new version fails to start, the old one is restored automatically.
 
-The home page shows today's play time, your resin and your current pity. It only reads local data and doesn't go online. The countdowns come from official announcements and the livestream codes from official Miyoushe pages. Neither needs a login.
+The home page shows today's play time, your resin, your current pity and the build materials you can farm today. It only reads local data and doesn't go online. The countdowns come from official announcements and the livestream codes from official Miyoushe pages. Neither needs a login.
 
 ## Installation
 
@@ -128,6 +128,7 @@ A saved login stops working after you sign out in the game or change your passwo
 - Pick a character on the "角色" (characters) page, click "加入养成" (add to planner) and set your goals, then open the "养成" (planner) tab to see what you still need. Only the goals are saved, so the amounts go down after you level up in the game and refresh.
 - Materials are computed by the official enhancement calculator, which needs permission to read your game data. The launcher tells you if it is off, and only changes this account setting when you click "开启同步" (enable sync).
 - Data is only fetched when you open the planner, change a goal or refresh manually. Levels are read automatically at most once an hour.
+- When a goal still needs materials from a domain that is open today, the home page shows them under "今天可以刷" (farm today). It updates at 4:00 server time, and clicking it opens the planner. It only covers accounts on the selected client, and the amounts are from the last time the planner fetched them, so refresh the planner after farming.
 - If the official API doesn't return your inventory, only the total amounts are shown. When a weapon is exactly level 20, 40, 50, 60, 70 or 80, the calculator can't tell whether it is already ascended, so one ascension may be counted twice.
 - After you switch weapons, the old weapon goal is no longer counted and needs to be set again.
 - Goals are kept after you sign out. The fetched levels and materials are deleted.
