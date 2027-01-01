@@ -390,7 +390,10 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <ItemsControl VerticalAlignment="Top" ItemsSource="{x:Bind ViewModel.Cultivation.Goals, Mode=OneWay}">
+                        <ItemsControl
+                            VerticalAlignment="Top"
+                            IsEnabled="{x:Bind Both(ViewModel.IsIdle, ViewModel.Cultivation.IsIdle), Mode=OneWay}"
+                            ItemsSource="{x:Bind ViewModel.Cultivation.Goals, Mode=OneWay}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <local:EqualGrid MinItemWidth="250" Spacing="8" />

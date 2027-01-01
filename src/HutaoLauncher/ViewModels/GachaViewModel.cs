@@ -131,14 +131,19 @@ public sealed partial class GachaViewModel(GachaStore store, GachaClient client,
         ? $"先在游戏内打开祈愿历史记录，再更新记录（{game.RegionName}）"
         : "请先在“启动”页选择游戏客户端";
 
+    private int _loadVersion;
+
     async partial void OnUidChanged(string? value)
     {
+        // 读取期间和失败时都不能用新 UID 分享旧卡片。切回同一个账号也要丢弃之前的读取。
+        var version = ++_loadVersion;
+        Pools = [];
         IsEmpty = false;
         try
         {
             var items = value is null ? [] : await Task.Run(() => store.Load(value));
             // 快速切换账号时丢弃过期的结果
-            if (value != Uid)
+            if (version != _loadVersion)
                 return;
             Pools = [.. GachaStats.Analyze(items).Select(GachaPoolCard.From)];
             IsEmpty = Pools.Count == 0;
@@ -146,7 +151,8 @@ public sealed partial class GachaViewModel(GachaStore store, GachaClient client,
         }
         catch (System.Data.Common.DbException e)
         {
-            Show(e.Message, InfoBarSeverity.Error);
+            if (version == _loadVersion)
+                Show(e.Message, InfoBarSeverity.Error);
         }
     }
 

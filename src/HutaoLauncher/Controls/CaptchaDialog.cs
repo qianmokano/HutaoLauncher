@@ -18,8 +18,10 @@ public static class CaptchaDialog
 
     /// <summary>用户取消时返回 null。</summary>
     /// <exception cref="IOException">验证页面无法打开。</exception>
-    public static async Task<CaptchaResult?> ShowAsync(XamlRoot root, Captcha captcha)
+    public static async Task<CaptchaResult?> ShowAsync(XamlRoot? root, Captcha captcha)
     {
+        if (root is null)
+            return null;
         CaptchaResult? result = null;
         Exception? error = null;
         var web = new WebView2 { Width = 360, Height = 440, DefaultBackgroundColor = Microsoft.UI.Colors.Transparent };

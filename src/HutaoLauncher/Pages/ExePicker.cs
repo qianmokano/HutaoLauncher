@@ -11,11 +11,11 @@ internal static class ExePicker
         // Windows App SDK 的选择器支持以管理员身份运行的程序
         var picker = new FileOpenPicker(App.Window.AppWindow.Id) { FileTypeFilter = { ".exe" } };
         var file = await picker.PickSingleFileAsync();
-        if (file is null || accept(file.Path))
+        if (file is null || page.DialogRoot() is not { } root || accept(file.Path))
             return;
         await new ContentDialog
         {
-            XamlRoot = page.XamlRoot,
+            XamlRoot = root,
             Title = "不是正确的程序",
             Content = hint,
             CloseButtonText = "好",

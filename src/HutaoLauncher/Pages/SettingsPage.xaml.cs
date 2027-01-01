@@ -43,12 +43,12 @@ public sealed partial class SettingsPage : Page
     private async Task<bool> ConfirmRestoreAsync(BackupFile backup)
     {
         // 检查文件时用户可能已经离开这一页，这时无法显示对话框
-        if (XamlRoot is null)
+        if (this.DialogRoot() is not { } root)
             return false;
         var counts = string.Join("\n", backup.Counts.Select(x => $"{x.Name}：{x.Count} 条"));
         return await new ContentDialog
         {
-            XamlRoot = XamlRoot,
+            XamlRoot = root,
             Title = "恢复这份备份？",
             Content = new TextBlock
             {
