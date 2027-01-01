@@ -51,6 +51,12 @@ public sealed class GachaTests : IDisposable
         ? new(uid, id, type, "10000002", "神里绫华", "角色", 5, "2026-12-29 10:00:00")
         : new(uid, id, type, "11301", "冷刃", "武器", 3, "2026-12-29 10:00:00");
 
+    [Theory]
+    [InlineData("100000001", "100***001")]
+    [InlineData("1800000012", "180***012")]
+    [InlineData("12345", "*****")]
+    public void Masks_uid(string uid, string expected) => Assert.Equal(expected, MaskedUid.Of(uid));
+
     [Fact]
     public void Finds_newest_link_and_only_uses_official_host()
     {

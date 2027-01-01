@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using HutaoLauncher.Controls;
 using HutaoLauncher.Core.Miyoushe;
 using HutaoLauncher.Core.PlayTime;
+using HutaoLauncher.Core.Records;
 using HutaoLauncher.Core.Reminders;
 using Microsoft.UI.Xaml.Controls;
 
@@ -323,8 +324,21 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
         }
     }
 
+    public bool RemindBattle
+    {
+        get => App.ViewModel.RemindBattle;
+        set
+        {
+            if (App.ViewModel.RemindBattle == value)
+                return;
+            App.ViewModel.RemindBattle = value;
+            OnPropertyChanged();
+            ApplyReminderSettings();
+        }
+    }
+
     private static ReminderOptions ReminderOptions => new(App.ViewModel.RemindResin, App.ViewModel.ResinReminderAt, App.ViewModel.RemindExpedition,
-        App.ViewModel.RemindHomeCoin, App.ViewModel.RemindTransformer);
+        App.ViewModel.RemindHomeCoin, App.ViewModel.RemindTransformer, App.ViewModel.RemindBattle);
 
     private async void ApplyReminderSettings()
     {
@@ -338,7 +352,7 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
         }
     }
 
-    /// <summary>按本地保存的便笺重新登记全部提醒。</summary>
+    /// <summary>按本地保存的便笺和战绩重新登记全部提醒。</summary>
     /// <param name="changed">用户刚修改了设置。关闭全部提醒时也要清除已登记的。</param>
     private async Task UpdateRemindersAsync(bool changed = false)
     {
@@ -351,23 +365,41 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
             var (reminders, blocked) = await Task.Run(() =>
             {
                 var notes = new List<(GameRole, DailyNote)>();
+                var battles = new List<(GameRole, BattleStatusList)>();
                 foreach (var role in service.LoadRoles())
                 {
                     if (service.LoadNote(role) is { } note)
                         notes.Add((role, note));
+                    if (service.LoadBattleStatus(role) is { } status)
+                        battles.Add((role, status));
                 }
-                var plan = ReminderPlan.Build(notes, options, DateTimeOffset.Now);
+                var plan = ReminderPlan.Build(notes, options, DateTimeOffset.Now, battles);
                 toasts.Replace(plan);
                 return (plan, options.IsEnabled && toasts.IsBlocked());
             });
             ReminderText = !options.IsEnabled ? ReminderHint
                 : blocked ? "Windows 通知已关闭，请在系统设置的“通知”中允许 HutaoLauncher"
                 : reminders.Count > 0 ? $"下次提醒：{Describe(reminders[0].At)}{reminders[0].Title}"
-                : "目前没有需要提醒的，下次更新便笺后重新计算";
+                : "目前没有需要提醒的，下次更新便笺或战绩后重新计算";
         }
         finally
         {
             _reminderLock.Release();
+        }
+    }
+
+    /// <summary>战绩更新后调用，没有打开战绩提醒时不处理。</summary>
+    public async Task UpdateBattleRemindersAsync()
+    {
+        if (!App.ViewModel.RemindBattle)
+            return;
+        try
+        {
+            await UpdateRemindersAsync();
+        }
+        catch (Exception e) when (e is IOException or System.Data.Common.DbException)
+        {
+            App.Log(e);
         }
     }
 
@@ -379,7 +411,7 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
         try
         {
             using var timeout = new CancellationTokenSource(ReminderRefreshTimeout);
-            foreach (var role in await Task.Run(service.LoadRoles))
+            foreach (var role in ReminderOptions.NeedsNote ? await Task.Run(service.LoadRoles) : [])
             {
                 try
                 {
@@ -389,6 +421,8 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
                 {
                 }
             }
+            if (ReminderOptions.Battle)
+                await Task.Run(() => App.Archive.RefreshAfterGameAsync(DateTimeOffset.Now, timeout.Token));
         }
         catch (Exception e) when (e is OperationCanceledException or System.Data.Common.DbException)
         {

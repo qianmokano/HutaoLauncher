@@ -56,6 +56,8 @@
                                     Text="每天自动更新"
                                     ToolTipService.ToolTip="启动器打开时，每天为已登录米游社的角色更新一次" />
                                 <MenuFlyoutSeparator />
+                                <MenuFlyoutItem Click="Share_Click" IsEnabled="{x:Bind ViewModel.HasPools, Mode=OneWay}" Text="生成分享图" />
+                                <MenuFlyoutSeparator />
                                 <MenuFlyoutItem Click="Import_Click" Text="导入 UIGF 文件" />
                                 <MenuFlyoutItem Click="Export_Click" IsEnabled="{x:Bind ViewModel.HasUid, Mode=OneWay}" Text="导出 UIGF v4 文件" />
                                 <MenuFlyoutItem Click="Uigf_Click" Text="了解 UIGF 格式" />

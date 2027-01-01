@@ -10,10 +10,11 @@ using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace HutaoLauncher.ViewModels;
 
+/// <param name="Uid">没有账号时保存的成就为空。</param>
 /// <param name="Role">退出账号后只剩存档时为 null。</param>
 public sealed record RecordOwner(string Uid, GameRole? Role)
 {
-    public string DisplayName => Role?.DisplayName ?? Uid;
+    public string DisplayName => Role?.DisplayName ?? (Uid.Length == 0 ? "未指定账号" : Uid);
 }
 
 public sealed record RecordPeriod(BattleRecord Record, string Title, string Summary);
@@ -164,6 +165,7 @@ public sealed partial class RecordViewModel(MiyousheService miyoushe, BattleReco
         try
         {
             await Task.Run(() => service.SyncAsync(role, captcha));
+            await App.Note.UpdateBattleRemindersAsync();
         }
         catch (ApiException e)
         {

@@ -131,6 +131,28 @@ public sealed class CoreTests : IDisposable
         Assert.Throws<IOException>(() => LaunchShortcut.Create(Path.Combine(_dir, "missing"), game, exe));
     }
 
+    /// <summary>使用真实的任务栏接口，结束后清空。</summary>
+    [Fact]
+    public void Taskbar_menu_can_be_updated_and_cleared()
+    {
+        var exe = Path.Combine(_dir, "HutaoLauncher.exe");
+        File.WriteAllText(exe, "");
+        var game = new GameInstall(Path.Combine(_dir, "YuanShen.exe"), GameRegion.China, null);
+        TaskbarMenu.Update([game, game, game with { Region = GameRegion.Global }], exe);
+        TaskbarMenu.Update([], exe);
+    }
+
+    /// <summary>使用真实的回收站。</summary>
+    [Fact]
+    public void Screenshots_are_recycled_together()
+    {
+        var files = new[] { "一 张.png", "b.png", "保留.png" }.Select(x => Path.Combine(_dir, x)).ToList();
+        files.ForEach(x => File.WriteAllText(x, ""));
+        Screenshots.Recycle([new(files[0], default), new(files[1], default), new(Path.Combine(_dir, "不存在.png"), default)]);
+        Assert.Equal([files[2]], Directory.GetFiles(_dir));
+        Screenshots.Recycle([]);
+    }
+
     [Fact]
     public void Shortcut_arguments_are_validated()
     {

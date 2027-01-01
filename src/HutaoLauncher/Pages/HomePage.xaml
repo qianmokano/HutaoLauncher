@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:HutaoLauncher.Controls"
     xmlns:core="using:HutaoLauncher.Core"
+    xmlns:events="using:HutaoLauncher.Core.Events"
     xmlns:vm="using:HutaoLauncher.ViewModels">
     <Page.Resources>
         <DataTemplate x:Key="EventTemplate" x:DataType="vm:EventRow">
@@ -203,6 +204,48 @@
                             </StackPanel>
                         </Grid>
                     </Grid>
+
+                    <StackPanel Padding="16,12" Spacing="8" Style="{StaticResource TileStyle}" Visibility="{x:Bind Codes.HasCodes, Mode=OneWay}">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="前瞻兑换码" />
+                                <TextBlock AutomationProperties.LiveSetting="Polite" Style="{StaticResource TileLabelStyle}" Text="{x:Bind Codes.Detail, Mode=OneWay}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                Click="DismissCodes_Click"
+                                Content="不再显示"
+                                ToolTipService.ToolTip="下次前瞻特别节目时会再显示" />
+                        </Grid>
+                        <ItemsControl ItemsSource="{x:Bind Codes.Codes, Mode=OneWay}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <controls:EqualGrid MinItemWidth="200" Spacing="8" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="events:LiveCode">
+                                    <Button
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Left"
+                                        AutomationProperties.Name="{x:Bind Code}"
+                                        Click="Code_Click"
+                                        Tag="{x:Bind}"
+                                        ToolTipService.ToolTip="点击复制">
+                                        <StackPanel>
+                                            <TextBlock Text="{x:Bind Code}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                            <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind Reward}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
 
                     <Grid ColumnSpacing="12" RowSpacing="12">
                         <Grid.ColumnDefinitions>

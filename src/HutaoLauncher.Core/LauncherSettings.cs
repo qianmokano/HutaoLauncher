@@ -34,14 +34,22 @@ public sealed class LauncherSettings
     public bool AutoSign { get; set; }
     /// <summary>每天自动从米游社同步祈愿记录。</summary>
     public bool AutoSyncGacha { get; set; }
+    /// <summary>自动存档战绩和旅行札记。</summary>
+    public bool AutoArchive { get; set; }
     public bool RemindResin { get; set; }
     /// <summary>树脂达到这个数量时提醒。</summary>
     public int ResinReminderAt { get; set; } = 180;
     public bool RemindExpedition { get; set; }
     public bool RemindHomeCoin { get; set; }
     public bool RemindTransformer { get; set; }
+    /// <summary>深渊、剧诗或危战快结束时还没有完成。</summary>
+    public bool RemindBattle { get; set; }
     /// <summary>在启动页显示祈愿和活动倒计时，需要联网读取公告。</summary>
     public bool ShowEvents { get; set; } = true;
+    /// <summary>在启动页显示前瞻特别节目的兑换码，需要联网查询。</summary>
+    public bool ShowCodes { get; set; } = true;
+    /// <summary>用户不想再看到兑换码的那一次节目。</summary>
+    public string DismissedCodes { get; set; } = "";
     public bool MinimizeAfterLaunch { get; set; } = true;
     public bool SidebarCollapsed { get; set; }
     public bool AutoCheckUpdate { get; set; } = true;
@@ -97,6 +105,7 @@ public sealed class LauncherSettings
         ExtraArguments ??= "";
         BetterGiPath ??= "";
         ProfileBiz ??= "";
+        DismissedCodes ??= "";
         Profiles ??= [];
         foreach (var biz in Profiles.Where(x => x.Value is null).Select(x => x.Key).ToList())
             Profiles.Remove(biz);

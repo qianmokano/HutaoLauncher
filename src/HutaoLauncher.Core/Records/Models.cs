@@ -25,7 +25,7 @@ public sealed record BattleRecord(BattleKind Kind, int ScheduleId, DateTimeOffse
 // ---- 深境螺旋 ----
 public sealed record AbyssRecord(int ScheduleId, long StartTime, long EndTime, int TotalBattleTimes, int TotalWinTimes, string? MaxFloor, int TotalStar,
     List<AbyssRank>? DamageRank, List<AbyssRank>? DefeatRank, List<AbyssRank>? TakeDamageRank, List<AbyssRank>? NormalSkillRank, List<AbyssRank>? EnergySkillRank,
-    List<AbyssFloor>? Floors)
+    List<AbyssFloor>? Floors, bool IsUnlock = true)
 {
     public bool HasData => TotalBattleTimes > 0;
 }

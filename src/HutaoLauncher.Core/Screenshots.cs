@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace HutaoLauncher.Core;
 
@@ -28,6 +29,46 @@ public static class Screenshots
 
     /// <summary>在资源管理器中选中文件。</summary>
     public static void ShowInFolder(Screenshot x) => Explore($"/select,\"{x.File}\"");
+
+    /// <summary>移到回收站。所在的硬盘没有回收站时，由系统询问是否永久删除。</summary>
+    /// <exception cref="IOException">有文件没有移走。</exception>
+    public static void Recycle(IReadOnlyCollection<Screenshot> items)
+    {
+        // 已经不存在的不算失败
+        var files = items.Select(x => x.File).Where(File.Exists).ToList();
+        if (files.Count == 0)
+            return;
+        var operation = new FileOperation
+        {
+            Function = FileOperation.Delete,
+            // 以空字符分隔，最后要有两个
+            From = string.Concat(files.Select(x => x + '\0')) + '\0',
+            Flags = FileOperation.AllowUndo | FileOperation.NoConfirmation | FileOperation.WarnIfPermanent | FileOperation.Silent | FileOperation.NoErrorUi,
+        };
+        var code = SHFileOperationW(ref operation);
+        if (files.Count(File.Exists) is > 0 and var left)
+            throw new IOException(operation.Aborted ? $"已取消，还有 {left} 张没有删除。" : $"有 {left} 张没有移到回收站（错误码 {code}），可能正在使用。");
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct FileOperation
+    {
+        public const uint Delete = 3;
+        public const ushort Silent = 0x4, NoConfirmation = 0x10, AllowUndo = 0x40, NoErrorUi = 0x400, WarnIfPermanent = 0x4000;
+
+        public nint Window;
+        public uint Function;
+        public string From;
+        public string? To;
+        public ushort Flags;
+        [MarshalAs(UnmanagedType.Bool)]
+        public bool Aborted;
+        public nint Mappings;
+        public string? Title;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int SHFileOperationW(ref FileOperation operation);
 
     // 使用完整路径，启动器以管理员身份运行，不能从当前目录查找程序
     private static void Explore(string arguments)
