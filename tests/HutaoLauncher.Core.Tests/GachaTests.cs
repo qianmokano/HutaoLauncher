@@ -112,13 +112,32 @@ public sealed class GachaTests : IDisposable
     }
 
     [Fact]
-    public async Task Full_sync_repairs_missing_records()
+    public async Task Imported_items_do_not_advance_sync_progress()
     {
         _server.AddRange(Enumerable.Range(1, 50).Select(x => Item(x)));
         _store.Save([Item(50)]);
+        Assert.Equal((Uid, 49), await Client.SyncAsync(Url));
+        _store.Save([Item(100)]);
+        _server.AddRange(Enumerable.Range(51, 50).Select(x => Item(x)));
+        Assert.Equal((Uid, 49), await Client.SyncAsync(Url));
+    }
+
+    [Fact]
+    public async Task Full_sync_repairs_missing_records()
+    {
+        _server.Add(Item(50));
+        Assert.Equal((Uid, 1), await Client.SyncAsync(Url));
+        _server.AddRange(Enumerable.Range(1, 49).Select(x => Item(x)));
         Assert.Equal((Uid, 19), await Client.SyncAsync(Url));
         Assert.Equal((Uid, 30), await Client.SyncAsync(Url, full: true));
     }
+
+    [Theory]
+    [InlineData("""{"info":{"version":"v4.2"},"hk4e":[null]}""")]
+    [InlineData("""{"info":{"version":"v4.2"},"hk4e":[{"uid":"100000001","list":[null]}]}""")]
+    [InlineData("""{"info":{"uigf_version":"v3.0","uid":"100000001","region_time_zone":0},"list":[{"id":"1","gacha_type":"301","time":"9999-12-31 23:59:59","name":"x"}]}""")]
+    public void Invalid_import_is_reported_as_a_file_error(string json)
+        => Assert.Throws<InvalidDataException>(() => Uigf.Parse(json));
 
     [Fact]
     public async Task Retries_when_too_frequent_and_explains_expired_link()

@@ -310,7 +310,7 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
 
     private async Task<T> WithCredentialsAsync<T>(string aid, Func<Credentials, Task<T>> action, CancellationToken ct)
     {
-        if (store.LoadCredentials(aid) is not { } credentials)
+        if (store.LoadCredentials(aid, out var previous) is not { } credentials || previous is null)
             throw LoginExpired();
         await EnsureDeviceAsync(ct).ConfigureAwait(false);
         try
@@ -323,7 +323,8 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
         try
         {
             credentials = await Client.RefreshAsync(credentials, ct).ConfigureAwait(false);
-            store.SaveCredentials(credentials);
+            if (!store.TryRefreshCredentials(credentials, previous))
+                credentials = store.LoadCredentials(aid) ?? throw LoginExpired();
             return await action(credentials).ConfigureAwait(false);
         }
         catch (ApiException e) when (IsExpired(e))

@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Diagnostics;
+using System.Threading.Channels;
 
 namespace HutaoLauncher.Core.PlayTime;
 
@@ -26,18 +27,51 @@ internal sealed class PlayTimeRecorder(PlayTimeStore store, LauncherSettings set
             return;
         }
 
-        do
-            Save();
-        while (await Task.WhenAny(exit, Task.Delay(Interval, ct)) != exit && !ct.IsCancellationRequested);
-        Save();
-
-        void Save()
+        var paused = Channel.CreateUnbounded<(DateTimeOffset From, DateTimeOffset To)>();
+        void Pause(DateTimeOffset from, DateTimeOffset to) => paused.Writer.TryWrite((from, to));
+        settings.TrackingPaused += Pause;
+        try
         {
-            if (!settings.TrackPlayTime)
+            var changed = paused.Reader.WaitToReadAsync().AsTask();
+            while (!exit.IsCompleted && !ct.IsCancellationRequested)
+            {
+                SaveCurrent();
+                if (await Task.WhenAny(exit, Task.Delay(Interval, ct), changed) == changed)
+                {
+                    FlushPaused();
+                    changed = paused.Reader.WaitToReadAsync().AsTask();
+                }
+            }
+            SaveCurrent();
+        }
+        finally
+        {
+            settings.TrackingPaused -= Pause;
+            FlushPaused();
+        }
+
+        void FlushPaused()
+        {
+            while (paused.Reader.TryRead(out var segment))
+                Save(segment.From, segment.To);
+        }
+
+        void SaveCurrent()
+        {
+            var now = DateTimeOffset.Now;
+            if (settings.TrackingStart() is { } from)
+                Save(from, now);
+        }
+
+        void Save(DateTimeOffset from, DateTimeOffset to)
+        {
+            if (from < start)
+                from = start;
+            if (to < from)
                 return;
             try
             {
-                store.Save(new PlaySession(biz, process.Id, start, DateTimeOffset.Now));
+                store.Save(new PlaySession(biz, process.Id, from, to));
             }
             catch (DbException e)
             {

@@ -16,6 +16,8 @@ public sealed partial class MainWindow : Window
     private readonly OverlappedPresenter _presenter;
     private Storyboard? _shiftAnimation;
     private bool _isTogglingPane;
+    private bool _exiting;
+    private bool _canClose;
 
     public MainWindow()
     {
@@ -25,19 +27,24 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "App.ico"));
         _presenter = (OverlappedPresenter)AppWindow.Presenter;
         Closed += (_, _) => App.ViewModel.SaveNow();
-        AppWindow.Closing += (_, e) =>
+        AppWindow.Closing += (sender, e) =>
         {
-            if (!App.ViewModel.KeepRunningOnClose)
+            if (_canClose)
                 return;
-            // 关掉程序就无法继续记录时长，所以先隐藏，游戏退出后再结束
             e.Cancel = true;
+            if (!App.ViewModel.KeepRunningOnClose)
+            {
+                _ = ExitAsync();
+                return;
+            }
+            // 关掉程序就无法继续记录时长，所以先隐藏，游戏退出后再结束
             App.ViewModel.SaveNow();
             AppWindow.Hide();
         };
         App.ViewModel.SessionEnded += () =>
         {
             if (IsHidden)
-                Close();
+                _ = ExitAsync();
         };
         Nav.IsPaneOpen = !App.ViewModel.SidebarCollapsed;
         Nav.SelectedItem = HomeItem;
@@ -48,6 +55,25 @@ public sealed partial class MainWindow : Window
 
     /// <summary>没有显示过或已经转到后台。</summary>
     public bool IsHidden => !AppWindow.IsVisible;
+
+    internal async Task ExitAsync()
+    {
+        if (_exiting)
+            return;
+        _exiting = true;
+        // 先让当前 Closing 事件返回，避免再次进入同一次关闭流程。
+        await Task.Yield();
+        try
+        {
+            await App.ViewModel.StopBackgroundTasksAsync().WaitAsync(TimeSpan.FromSeconds(3));
+        }
+        catch (Exception e)
+        {
+            App.Log(e);
+        }
+        _canClose = true;
+        Close();
+    }
 
     public void Minimize()
     {
@@ -106,7 +132,7 @@ public sealed partial class MainWindow : Window
             App.ViewModel.StartBackgroundTasks();
         }
         else
-            Close();
+            await ExitAsync();
     }
 
     private void AppTitleBar_PaneToggleRequested(TitleBar sender, object args)

@@ -40,6 +40,20 @@ public sealed class MiyousheTests : IDisposable
 
     private void SignedIn() => _store.Save(new Credentials("42", "mid", "stoken-secret", "ltoken-old", "cookie-old"), [Role]);
 
+    [Fact]
+    public void Late_refresh_cannot_recreate_or_replace_a_login()
+    {
+        SignedIn();
+        var old = _store.LoadCredentials("42", out var previous)!;
+        _store.Delete("42");
+        Assert.False(_store.TryRefreshCredentials(old, previous!));
+        Assert.Null(_store.LoadCredentials("42"));
+        var current = new Credentials("42", "mid", "new-token");
+        _store.Save(current, [Role]);
+        Assert.False(_store.TryRefreshCredentials(old, previous!));
+        Assert.Equal(current, _store.LoadCredentials("42"));
+    }
+
     private sealed class Recorder : IProgress<(QrCode Code, QrState State)>
     {
         public List<(string Ticket, QrState State)> Items { get; } = [];

@@ -110,7 +110,7 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
 
     public Task LogoutAsync() => Role is not { } role ? Task.CompletedTask : RunAsync(async () =>
     {
-        await Task.Run(() => service.LogoutAsync(role.Aid));
+        await App.ViewModel.LogoutAsync(role.Aid);
         await LoadRolesAsync(null);
         await UpdateRemindersAsync();
         await LoadRoleAsync(force: false);
@@ -236,9 +236,10 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
 
     /// <summary>为今天还没有处理过的角色签到，由 <see cref="MainViewModel"/> 定时调用。</summary>
     /// <returns>Problem 是当天不再尝试的失败，没有时为 null；WillRetry 表示有角色因为网络问题要稍后重试。</returns>
-    public async Task<(string? Problem, bool WillRetry)> AutoSignAsync()
+    public async Task<(string? Problem, bool WillRetry)> AutoSignAsync(CancellationToken ct)
     {
-        var attempts = await Task.Run(() => service.AutoSignAsync(DateTimeOffset.Now));
+        var attempts = await Task.Run(() => service.AutoSignAsync(DateTimeOffset.Now, ct), ct);
+        ct.ThrowIfCancellationRequested();
         var problems = attempts.Where(x => !x.WillRetry && x.Result?.State is not (SignState.Signed or SignState.AlreadySigned))
             .Select(x => $"{x.Role.DisplayName}：{x.Error?.Message ?? Describe(x.Result!)}").ToList();
         return (problems.Count == 0 ? null : $"自动签到没有完成，今天不会再自动尝试，可以在“便笺”页手动签到。\n{string.Join('\n', problems)}",

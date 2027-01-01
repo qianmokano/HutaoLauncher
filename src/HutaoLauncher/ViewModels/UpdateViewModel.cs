@@ -103,6 +103,8 @@ public sealed partial class UpdateViewModel : PageViewModel
         var ready = false;
         await RunAsync(async () =>
         {
+            if (App.Database.UpdatePending)
+                throw new IOException("上次更新未完成，已暂停自动更新。请保留安装目录中的 .update 和数据目录中的 data.db.bak，确认数据恢复正常后再移走 data.db.bak.pending。");
             CheckGameClosed();
             try
             {
@@ -133,7 +135,7 @@ public sealed partial class UpdateViewModel : PageViewModel
             ready = true;
         });
         if (ready)
-            App.Window.Close();
+            await App.Window.ExitAsync();
     }
 
     private static void CheckGameClosed()

@@ -163,6 +163,16 @@ public sealed class Database(string path)
     }
 
     private string BackupPath => path + ".bak";
+    private string PendingPath => BackupPath + ".pending";
+    public bool UpdatePending => File.Exists(PendingPath);
+
+    internal void BeginUpdate()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var marker = File.Open(PendingPath, FileMode.CreateNew, FileAccess.Write);
+    }
+
+    internal void FinishUpdate() => File.Delete(PendingPath);
 
     /// <summary>更新启动器前备份。不升级表结构，数据库不存在时跳过。</summary>
     public void Backup()
@@ -195,6 +205,8 @@ public sealed class Database(string path)
     /// <summary>备份里有加密的登录凭据，更新成功后要删除，否则退出账号后仍会留在本机。</summary>
     public void DeleteBackup()
     {
+        if (UpdatePending)
+            throw new IOException("上次更新未完成，请先检查并保留更新备份。");
         // 从没打开过启动器时，数据目录还不存在
         if (!Directory.Exists(Path.GetDirectoryName(path)))
             return;

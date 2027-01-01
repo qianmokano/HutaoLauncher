@@ -90,16 +90,21 @@ public static class Uigf
 
     private static IEnumerable<GachaItem> ToItems(Account account)
     {
+        if (account is null)
+            throw new InvalidDataException("文件中的账号信息为空。");
         var uid = account.Uid ?? "";
         if (uid.Length is < 9 or > 10 || !uid.All(char.IsAsciiDigit) || account.Timezone is < -12 or > 14)
             throw new InvalidDataException("文件中的账号信息无效。");
         var offset = GachaTime.ZoneOf(uid) - account.Timezone;
         foreach (var x in account.List ?? [])
         {
-            if (!long.TryParse(x.Id, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+            if (x is null)
+                throw new InvalidDataException("文件中有空的祈愿记录。");
+            if (!long.TryParse(x.Id, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0
                 || !int.TryParse(x.GachaType, NumberStyles.None, CultureInfo.InvariantCulture, out var type)
                 || !GachaPools.All.Contains(GachaPools.PoolOf(type))
                 || !DateTime.TryParseExact(x.Time, GachaTime.Format, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
+                || (ulong)(time.Ticks + offset * TimeSpan.TicksPerHour) > (ulong)DateTime.MaxValue.Ticks
                 || (string.IsNullOrEmpty(x.ItemId) && string.IsNullOrEmpty(x.Name)))
                 throw new InvalidDataException($"文件中有无效的记录（ID {x.Id}），没有导入。");
             _ = int.TryParse(x.RankType, NumberStyles.None, CultureInfo.InvariantCulture, out var rank);

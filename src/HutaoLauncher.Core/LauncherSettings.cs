@@ -30,7 +30,39 @@ public sealed class LauncherSettings
     public string ExtraArguments { get; set; } = "";
     public bool StartBetterGi { get; set; }
     public string BetterGiPath { get; set; } = "";
-    public bool TrackPlayTime { get; set; } = true;
+    private readonly Lock _trackingLock = new();
+    private bool _trackPlayTime = true;
+    internal event Action<DateTimeOffset, DateTimeOffset>? TrackingPaused;
+
+    // 重启启动器后仍从最近一次开启记录的时间算起。
+    [JsonInclude]
+    public DateTimeOffset TrackingSince { get; private set; }
+
+    public bool TrackPlayTime
+    {
+        get => _trackPlayTime;
+        set => SetTracking(value, DateTimeOffset.Now);
+    }
+
+    internal void SetTracking(bool enabled, DateTimeOffset now)
+    {
+        lock (_trackingLock)
+        {
+            if (_trackPlayTime == enabled)
+                return;
+            _trackPlayTime = enabled;
+            if (enabled)
+                TrackingSince = now;
+            else
+                TrackingPaused?.Invoke(TrackingSince, now);
+        }
+    }
+
+    internal DateTimeOffset? TrackingStart()
+    {
+        lock (_trackingLock)
+            return _trackPlayTime ? TrackingSince : null;
+    }
     public bool AutoSign { get; set; }
     /// <summary>每天自动从米游社同步祈愿记录。</summary>
     public bool AutoSyncGacha { get; set; }

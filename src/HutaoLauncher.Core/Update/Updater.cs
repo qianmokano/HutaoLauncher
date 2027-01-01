@@ -55,19 +55,35 @@ public static class Updater
                     throw new InvalidOperationException("游戏正在运行，没有更新。");
             }
             database.Backup();
+            database.BeginUpdate();
             backedUp = true;
             swap.Apply();
             StartNew(layout);
-            InstalledApp.SetVersion(layout.Target, typeof(Updater).Assembly.GetName().Version!, log);
         }
         catch (Exception e)
         {
             log(e);
-            swap.Rollback();
             if (backedUp)
-                database.RestoreIfUpgraded();
+                Rollback(swap.Rollback, database);
             Launch(layout.Target, FailedArgument).Dispose();
+            return;
         }
+        // 新版已经启动，清理失败也不能再替换运行中的文件。
+        database.FinishUpdate();
+        InstalledApp.SetVersion(layout.Target, typeof(Updater).Assembly.GetName().Version!, log);
+    }
+
+    internal static void Rollback(Action restoreFiles, Database database)
+    {
+        var errors = new List<Exception>();
+        foreach (var restore in new Action[] { restoreFiles, database.RestoreIfUpgraded })
+        {
+            try { restore(); }
+            catch (Exception e) { errors.Add(e); }
+        }
+        if (errors.Count > 0)
+            throw new AggregateException("还原未完成，已保留更新备份。", errors);
+        database.FinishUpdate();
     }
 
     private static void WaitForExit(int processId)

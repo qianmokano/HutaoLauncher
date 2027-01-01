@@ -41,11 +41,14 @@ public sealed class AchievementStore(Database database)
         foreach (var x in records)
         {
             var old = changed.GetValueOrDefault(x.Id) ?? saved.GetValueOrDefault(x.Id);
-            if (old is { IsFinished: true } && (!x.IsFinished || x.FinishedAt is null))
-                continue;
             if (x.IsFinished && old is not { IsFinished: true })
                 added++;
-            changed[x.Id] = x;
+            changed[x.Id] = old is null ? x : x with
+            {
+                Current = Math.Max(old.Current, x.Current),
+                Status = old.Status > x.Status ? old.Status : x.Status,
+                Timestamp = old.FinishedAt is not null || !x.IsFinished ? old.Timestamp : x.Timestamp,
+            };
         }
         Save(uid, changed.Values, []);
         return added;

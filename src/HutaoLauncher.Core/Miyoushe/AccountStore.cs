@@ -110,10 +110,12 @@ public sealed class AccountStore(Database database)
     }
 
     /// <summary>账号不存在或凭据无法解密时返回 null。</summary>
-    internal Credentials? LoadCredentials(string aid)
+    internal Credentials? LoadCredentials(string aid) => LoadCredentials(aid, out _);
+
+    internal Credentials? LoadCredentials(string aid, out byte[]? secret)
     {
         using var connection = database.Open();
-        var secret = connection.Query("SELECT secret FROM account WHERE aid = $aid", x => x.GetFieldValue<byte[]>(0), ("$aid", aid)).FirstOrDefault();
+        secret = connection.Query("SELECT secret FROM account WHERE aid = $aid", x => x.GetFieldValue<byte[]>(0), ("$aid", aid)).FirstOrDefault();
         if (secret is null)
             return null;
         try
@@ -127,10 +129,12 @@ public sealed class AccountStore(Database database)
         }
     }
 
-    internal void SaveCredentials(Credentials x)
+    // 网络请求期间可能已退出、重新登录或由另一个请求刷新。
+    internal bool TryRefreshCredentials(Credentials x, byte[] previous)
     {
         using var connection = database.Open();
-        connection.Execute("INSERT OR REPLACE INTO account (aid, secret) VALUES ($aid, $secret)", ("$aid", x.Aid), ("$secret", Encrypt(x)));
+        return connection.Execute("UPDATE account SET secret = $secret WHERE aid = $aid AND secret = $previous",
+            ("$aid", x.Aid), ("$secret", Encrypt(x)), ("$previous", previous)) == 1;
     }
 
     /// <summary>登录成功后一起保存账号和它的全部角色。</summary>

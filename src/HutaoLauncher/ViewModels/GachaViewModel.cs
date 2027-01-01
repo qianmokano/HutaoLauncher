@@ -253,16 +253,18 @@ public sealed partial class GachaViewModel(GachaStore store, GachaClient client,
 
     /// <summary>为今天还没有同步过的角色同步，由 <see cref="MainViewModel"/> 定时调用。</summary>
     /// <returns>当天不再尝试的失败，没有时为 null。</returns>
-    public async Task<string?> AutoSyncAsync()
+    public async Task<string?> AutoSyncAsync(CancellationToken ct)
     {
         // 用户正在手动同步或导入，等下一次
         if (IsBusy)
             return null;
-        var attempts = await Task.Run(() => miyoushe.AutoSyncGachaAsync(client, DateTimeOffset.Now));
+        var attempts = await Task.Run(() => miyoushe.AutoSyncGachaAsync(client, DateTimeOffset.Now, ct), ct);
+        ct.ThrowIfCancellationRequested();
         if (attempts.Any(x => x.Added > 0))
         {
             if (!IsBusy)
                 await RefreshAsync();
+            ct.ThrowIfCancellationRequested();
             await App.Home.RefreshAsync();
         }
         var problems = attempts.Where(x => x.Error is not null && !x.WillRetry).Select(x => $"{x.Role.DisplayName}：{x.Error!.Message}").ToList();
