@@ -381,14 +381,32 @@ public sealed class MiyousheTests : IDisposable
         Assert.Equal(1, Count("genAuthKey"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Late_note_cannot_recreate_cache_after_logout(bool signInAgain)
+    {
+        SignedIn();
+        _routes["dailyNote"] = _ =>
+        {
+            _store.Delete(Role.Aid);
+            if (signInAgain)
+                SignedIn();
+            return FakeHttp.Ok("""{"current_resin":150,"max_resin":200,"resin_recovery_time":"24000"}""");
+        };
+        await Service.GetNoteAsync(Role);
+        Assert.Null(_store.LoadNote(Role.Uid));
+    }
+
     [Fact]
     public async Task Logout_always_deletes_local_credentials()
     {
         SignedIn();
-        _store.SaveNote(Role.Uid, new DailyNote(1, 200, 0, 0, 0, false, 0, 0, 0, 0, null, 0, 0, 0, null));
-        _store.SetAutoSignDate(Role.Uid, "2026-12-29");
-        _store.SetGachaSyncDate(Role.Uid, "2026-12-29");
-        _store.SetRecordSyncTime(Role.Uid, BeijingEvening);
+        var session = _store.SessionOf(Role);
+        _store.SaveNote(session, new DailyNote(1, 200, 0, 0, 0, false, 0, 0, 0, 0, null, 0, 0, 0, null));
+        _store.SetAutoSignDate(session, "2026-12-29");
+        _store.SetGachaSyncDate(session, "2026-12-29");
+        _store.SetRecordSyncTime(session, BeijingEvening);
         _routes["logout"] = _ => FakeHttp.Error(-1);
         await Service.LogoutAsync("42");
         Assert.Empty(_store.LoadRoles());

@@ -21,6 +21,7 @@ public sealed class CharacterService(MiyousheService miyoushe)
     /// <param name="captcha">上次查询要求的验证的结果。</param>
     public async Task<CharacterBox> SyncAsync(GameRole role, CaptchaResult? captcha = null, CancellationToken ct = default)
     {
+        var session = miyoushe.SessionOf(role);
         (string Path, string Challenge)? passed = captcha is null ? null
             : await miyoushe.VerifyRecordCaptchaAsync(role, RecordGroup.Character, captcha, ct).ConfigureAwait(false);
 
@@ -34,7 +35,7 @@ public sealed class CharacterService(MiyousheService miyoushe)
         if (characters.Count < ids.Count)
             throw Unrecognized();
         var box = new CharacterBox(DateTimeOffset.Now, characters);
-        miyoushe.SaveCharacters(role, box);
+        miyoushe.SaveCharacters(session, box);
         return box;
 
         async Task<T> QueryAsync<T>(string path, JsonObject body)

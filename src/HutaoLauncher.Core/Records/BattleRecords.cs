@@ -60,6 +60,7 @@ public sealed class BattleRecordService(MiyousheService miyoushe, BattleRecordSt
     /// <param name="captcha">上次查询要求的验证的结果。</param>
     public async Task SyncAsync(GameRole role, CaptchaResult? captcha = null, CancellationToken ct = default)
     {
+        var session = miyoushe.SessionOf(role);
         (string Path, string Challenge)? passed = captcha is null ? null : await miyoushe.VerifyRecordCaptchaAsync(role, RecordGroup.Battle, captcha, ct).ConfigureAwait(false);
 
         var statuses = new List<BattleStatus>();
@@ -104,8 +105,8 @@ public sealed class BattleRecordService(MiyousheService miyoushe, BattleRecordSt
                     replace: x.Single?.Challenge is { Count: > 0 } || x.Mp?.Challenge is { Count: > 0 });
         }
         var now = Clock.GetUtcNow();
-        miyoushe.SaveBattleStatus(role, new BattleStatusList(now, statuses));
-        miyoushe.SetRecordSyncTime(role, now);
+        miyoushe.SaveBattleStatus(session, new BattleStatusList(now, statuses));
+        miyoushe.SetRecordSyncTime(session, now);
 
         void AddStatus(BattleKind kind, long start, long end, bool played, int stars = 0)
         {
