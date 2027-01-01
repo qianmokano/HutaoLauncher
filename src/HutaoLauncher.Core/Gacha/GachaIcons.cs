@@ -15,16 +15,23 @@ public sealed class GachaIcons(HttpClient http, GachaStore store, GachaClient cl
 
     public static string DefaultFolder => Path.Combine(AppData.Folder, "icons");
 
+    /// <summary>已经下载过的图片；没有时返回 null，不联网。</summary>
+    public string? FindCached(string itemId) => IsValidId(itemId) && File.Exists(PathOf(itemId)) ? PathOf(itemId) : null;
+
+    /// <summary>ID 用作文件名，只接受数字。</summary>
+    private static bool IsValidId(string itemId) => itemId.Length is > 0 and <= 12 && itemId.All(char.IsAsciiDigit);
+
+    private string PathOf(string itemId) => Path.Combine(folder, itemId + ".img");
+
     /// <summary>返回本地图片路径；没有头像或下载失败时返回 null，本次运行不再重试。</summary>
     /// <param name="fallback">对照表里没有这个物品时使用的地址，同样只接受官方域名。</param>
     public async Task<string?> GetAsync(string itemId, string? fallback = null, CancellationToken ct = default)
     {
-        // ID 用作文件名，只接受数字
-        if (itemId.Length is 0 or > 12 || !itemId.All(char.IsAsciiDigit) || _failed.ContainsKey(itemId))
+        if (!IsValidId(itemId) || _failed.ContainsKey(itemId))
             return null;
-        var file = Path.Combine(folder, itemId + ".img");
-        if (File.Exists(file))
-            return file;
+        if (FindCached(itemId) is { } cached)
+            return cached;
+        var file = PathOf(itemId);
         try
         {
             var url = await FindUrlAsync(itemId, fallback is null, ct).ConfigureAwait(false);

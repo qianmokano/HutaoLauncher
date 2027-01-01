@@ -6,14 +6,18 @@ using HutaoLauncher.Core.PlayTime;
 
 namespace HutaoLauncher.ViewModels;
 
-public sealed record EventRow(string Name, string Detail, string Remaining, string Tip, double Percent)
+/// <param name="IsUrgent">快要结束，需要突出显示。</param>
+public sealed record EventRow(string Name, string Detail, string Remaining, string Tip, double Percent, bool IsStarted, bool IsUrgent)
 {
-    public bool HasDetail => Detail.Length > 0;
+    public bool IsNotUrgent => !IsUrgent;
 }
 
 /// <summary>启动页的祈愿和活动倒计时，跟随选中的客户端。</summary>
 public sealed partial class EventViewModel(GameEventClient client, MiyousheService miyoushe) : ObservableObject
 {
+    /// <summary>剩余时间少于它时突出显示。</summary>
+    private static readonly TimeSpan UrgentTime = TimeSpan.FromDays(3);
+
     private GameEventList? _list;
     private string? _server;
 
@@ -88,7 +92,8 @@ public sealed partial class EventViewModel(GameEventClient client, MiyousheServi
     private static List<EventRow> Rows(IEnumerable<GameEvent> events, DateTimeOffset now)
         => [.. events.OrderBy(x => x.Start > now).ThenBy(x => x.Start > now ? x.Start : x.End).Select(x => new EventRow(x.Name, x.Detail,
             x.Start > now ? $"{Describe(x.Start - now)}后开始" : $"剩余 {Describe(x.End - now)}",
-            $"{x.Start.LocalDateTime:yyyy/MM/dd HH:mm} - {x.End.LocalDateTime:yyyy/MM/dd HH:mm}（本机时间）", x.PercentAt(now)))];
+            (x.Detail.Length > 0 ? $"{x.Name} · {x.Detail}\n" : $"{x.Name}\n") + $"{x.Start.LocalDateTime:yyyy/MM/dd HH:mm} - {x.End.LocalDateTime:yyyy/MM/dd HH:mm}（本机时间）", x.PercentAt(now),
+            x.Start <= now, x.Start <= now && x.End - now < UrgentTime))];
 
     private static string Describe(TimeSpan x) => x.TotalDays >= 1 ? x.Hours > 0 ? $"{x.Days} 天 {x.Hours} 小时" : $"{x.Days} 天"
         : x.TotalMinutes < 1 ? "不到 1 分钟" : PlayTimeStats.Format(x);

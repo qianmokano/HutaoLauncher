@@ -18,10 +18,19 @@ public sealed partial class ItemIcon(int id, string url, string name = "") : Obs
     [ObservableProperty]
     public partial ImageSource? Image { get; set; }
 
+    private static int Pixels => (int)Math.Ceiling(MaxSize * (App.Window.Content.XamlRoot?.RasterizationScale ?? 1));
+
+    /// <summary>只显示已经下载过的图标，不联网。</summary>
+    public void LoadCached(GachaIcons icons)
+    {
+        if (icons.FindCached(ItemId) is { } file)
+            Image = new BitmapImage(new Uri(file)) { DecodePixelWidth = Pixels };
+    }
+
     /// <param name="isCurrent">返回 false 时不再继续，例如已经切换到别的角色。</param>
     public static async Task LoadAsync(GachaIcons icons, IEnumerable<ItemIcon> items, Func<bool> isCurrent)
     {
-        var pixels = (int)Math.Ceiling(MaxSize * (App.Window.Content.XamlRoot?.RasterizationScale ?? 1));
+        var pixels = Pixels;
         foreach (var item in items.Where(x => x.Url.Length > 0).ToList())
         {
             if (item.Image is not null)
