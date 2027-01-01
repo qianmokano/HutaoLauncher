@@ -9,15 +9,37 @@ public enum BattleKind { Abyss, Theater, Onslaught }
 public sealed record BattleRecord(BattleKind Kind, int ScheduleId, DateTimeOffset Start, DateTimeOffset End, string Json)
 {
     /// <summary>内容无法识别时返回 null。</summary>
-    public T? Parse<T>() where T : class
+    public T? Parse<T>() where T : class => Parse<T>(Json);
+
+    private static T? Parse<T>(string json) where T : class
     {
         try
         {
-            return JsonSerializer.Deserialize<T>(Json, MihoyoApi.Options);
+            return JsonSerializer.Deserialize<T>(json, MihoyoApi.Options);
         }
         catch (JsonException)
         {
             return null;
+        }
+    }
+
+    // 同一期的旧存档可能比新摘要更完整。危战单人、联机的详情分别判断，不能丢掉任何一种。
+    internal static bool PreferBackup(string kind, string local, string backup, bool newer)
+    {
+        var before = Details(local);
+        var after = Details(backup);
+        return before == after ? newer : (before & after) == before;
+
+        int Details(string json)
+        {
+            if (kind == "theater")
+                return Parse<TheaterRecord>(json)?.HasDetailData == true ? 1 : 0;
+            if (kind == "onslaught")
+            {
+                var record = Parse<OnslaughtRecord>(json);
+                return (record?.Single?.Challenge is { Count: > 0 } ? 1 : 0) | (record?.Mp?.Challenge is { Count: > 0 } ? 2 : 0);
+            }
+            return Parse<AbyssRecord>(json)?.Floors is { Count: > 0 } ? 1 : 0;
         }
     }
 }

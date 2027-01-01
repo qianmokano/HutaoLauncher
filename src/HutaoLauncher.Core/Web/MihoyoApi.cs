@@ -33,7 +33,7 @@ public static class MihoyoApi
         Converters = { new FlexibleStringConverter() },
     };
 
-    private sealed record Envelope(int Retcode, string? Message, JsonElement Data);
+    private sealed record Envelope([property: JsonRequired] int Retcode, string? Message, JsonElement Data);
 
     public static HttpClient CreateClient() => new(new SocketsHttpHandler
     {
@@ -62,6 +62,9 @@ public static class MihoyoApi
                 {
                     TraceId = response.Headers.TryGetValues("x-trace-id", out var trace) ? trace.FirstOrDefault() : null,
                 };
+            // 只提交不读取的接口可能返回 null，由下面按类型判断
+            if (envelope.Data.ValueKind is JsonValueKind.Undefined)
+                throw new JsonException();
             return envelope.Data.Deserialize<T>(Options) ?? throw new JsonException();
         }
         catch (JsonException)

@@ -56,6 +56,18 @@ public sealed class CharacterTests : IDisposable
         """;
 
     [Fact]
+    public async Task Logout_during_detail_request_does_not_recreate_cache()
+    {
+        _routes["detail"] = (_, _) =>
+        {
+            new AccountStore(_database).Delete(Role.Aid);
+            return Details([1, 2]);
+        };
+        await Service.SyncAsync(Role);
+        Assert.Null(Service.Load(Role));
+    }
+
+    [Fact]
     public async Task Reads_characters_and_saves_them()
     {
         Assert.Null(Service.Load(Role));

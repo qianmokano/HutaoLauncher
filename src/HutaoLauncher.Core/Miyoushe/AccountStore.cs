@@ -7,6 +7,8 @@ using HutaoLauncher.Core.Storage;
 
 namespace HutaoLauncher.Core.Miyoushe;
 
+internal readonly record struct LoginSession(string Uid, string Aid, string Token);
+
 /// <summary>保存账号、角色和签到状态。凭据用 DPAPI 加密，只有当前 Windows 用户能解开。</summary>
 public sealed class AccountStore(Database database)
 {
@@ -36,20 +38,20 @@ public sealed class AccountStore(Database database)
     /// <summary>这个角色上次自动签到有结果的日期（北京时间）。</summary>
     internal string? GetAutoSignDate(string uid) => GetValue(AutoSignKey(uid));
 
-    internal void SetAutoSignDate(string uid, string date) => SetValue(AutoSignKey(uid), date);
+    internal void SetAutoSignDate(LoginSession session, string date) => SetCache(session, AutoSignKey(session.Uid), date);
 
     private static string AutoSignKey(string uid) => $"auto_sign:{uid}";
 
     /// <summary>这个角色上次自动同步祈愿记录有结果的日期（北京时间）。</summary>
     internal string? GetGachaSyncDate(string uid) => GetValue(GachaSyncKey(uid));
 
-    internal void SetGachaSyncDate(string uid, string date) => SetValue(GachaSyncKey(uid), date);
+    internal void SetGachaSyncDate(LoginSession session, string date) => SetCache(session, GachaSyncKey(session.Uid), date);
 
     /// <summary>上次查询战绩的时间，短时间内不再重复查询。</summary>
     internal DateTimeOffset? GetRecordSyncTime(string uid)
         => long.TryParse(GetValue(RecordSyncKey(uid)), out var value) ? DateTimeOffset.FromUnixTimeMilliseconds(value) : null;
 
-    internal void SetRecordSyncTime(string uid, DateTimeOffset time) => SetValue(RecordSyncKey(uid), $"{time.ToUnixTimeMilliseconds()}");
+    internal void SetRecordSyncTime(LoginSession session, DateTimeOffset time) => SetCache(session, RecordSyncKey(session.Uid), $"{time.ToUnixTimeMilliseconds()}");
 
     private static string RecordSyncKey(string uid) => $"record_sync:{uid}";
 
@@ -58,35 +60,35 @@ public sealed class AccountStore(Database database)
     /// <summary>上次在后台查询战绩或旅行札记有结果的日期（北京时间）。</summary>
     internal string? GetArchiveDate(string uid, ArchiveKind kind) => GetValue(ArchiveKey(uid, kind));
 
-    internal void SetArchiveDate(string uid, ArchiveKind kind, string date) => SetValue(ArchiveKey(uid, kind), date);
+    internal void SetArchiveDate(LoginSession session, ArchiveKind kind, string date) => SetCache(session, ArchiveKey(session.Uid, kind), date);
 
     private static string ArchiveKey(string uid, ArchiveKind kind) => $"archive_{kind}:{uid}";
 
     /// <summary>上次查询到的各期完成情况，用于提醒。</summary>
     internal BattleStatusList? LoadBattleStatus(string uid) => LoadJson<BattleStatusList>(BattleStatusKey(uid));
 
-    internal void SaveBattleStatus(string uid, BattleStatusList x) => SetValue(BattleStatusKey(uid), JsonSerializer.Serialize(x));
+    internal void SaveBattleStatus(LoginSession session, BattleStatusList x) => SetCache(session, BattleStatusKey(session.Uid), JsonSerializer.Serialize(x));
 
     private static string BattleStatusKey(string uid) => $"battle_status:{uid}";
 
     /// <summary>上次查询到的便笺；没有或格式已变化时返回 null。</summary>
     public DailyNote? LoadNote(string uid) => LoadJson<DailyNote>(NoteKey(uid));
 
-    internal void SaveNote(string uid, DailyNote note) => SetValue(NoteKey(uid), JsonSerializer.Serialize(note));
+    internal void SaveNote(LoginSession session, DailyNote note) => SetCache(session, NoteKey(session.Uid), JsonSerializer.Serialize(note));
 
     private static string NoteKey(string uid) => $"note:{uid}";
 
     /// <summary>上次查询到的角色；没有或格式已变化时返回 null。</summary>
     internal CharacterBox? LoadCharacters(string uid) => LoadJson<CharacterBox>(CharactersKey(uid));
 
-    internal void SaveCharacters(string uid, CharacterBox box) => SetValue(CharactersKey(uid), JsonSerializer.Serialize(box));
+    internal void SaveCharacters(LoginSession session, CharacterBox box) => SetCache(session, CharactersKey(session.Uid), JsonSerializer.Serialize(box));
 
     private static string CharactersKey(string uid) => $"characters:{uid}";
 
     /// <summary>养成计算器上次返回的练度和材料，不含养成目标。</summary>
     internal CultivationData? LoadCultivation(string uid) => LoadJson<CultivationData>(CultivationKey(uid));
 
-    internal void SaveCultivation(string uid, CultivationData data) => SetValue(CultivationKey(uid), JsonSerializer.Serialize(data));
+    internal void SaveCultivation(LoginSession session, CultivationData data) => SetCache(session, CultivationKey(session.Uid), JsonSerializer.Serialize(data));
 
     private static string CultivationKey(string uid) => $"cultivation:{uid}";
 
@@ -143,6 +145,7 @@ public sealed class AccountStore(Database database)
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
         connection.Execute("INSERT OR REPLACE INTO account (aid, secret) VALUES ($aid, $secret)", ("$aid", x.Aid), ("$secret", Encrypt(x)));
+        connection.Execute("INSERT OR REPLACE INTO kv (key, value) VALUES ($key, $token)", ("$key", SessionKey(x.Aid)), ("$token", Guid.NewGuid().ToString("N")));
         connection.Execute("DELETE FROM game_role WHERE aid = $aid", ("$aid", x.Aid));
         foreach (var role in roles)
             connection.Execute("INSERT OR REPLACE INTO game_role (uid, aid, region, nickname, level) VALUES ($uid, $aid, $region, $nickname, $level)",
@@ -161,10 +164,28 @@ public sealed class AccountStore(Database database)
             connection.Execute("DELETE FROM kv WHERE key IN (SELECT $prefix || uid FROM game_role WHERE aid = $aid)", ("$prefix", prefix), ("$aid", aid));
         connection.Execute("DELETE FROM game_role WHERE aid = $aid", ("$aid", aid));
         connection.Execute("DELETE FROM account WHERE aid = $aid", ("$aid", aid));
+        connection.Execute("DELETE FROM kv WHERE key = $key", ("$key", SessionKey(aid)));
         transaction.Commit();
     }
 
     private byte[] Encrypt(Credentials x) => Protect(JsonSerializer.SerializeToUtf8Bytes(x));
+
+    private static string SessionKey(string aid) => $"login_session:{aid}";
+
+    // 旧版登录的账号还没有标记，用空字符串表示。刷新凭据不改变登录会话。
+    internal LoginSession SessionOf(GameRole role) => new(role.Uid, role.Aid, GetValue(SessionKey(role.Aid)) ?? "");
+
+    private void SetCache(LoginSession session, string key, string value)
+    {
+        // 在同一条语句中确认角色仍属于原登录会话，避免退出或重新登录后写回旧请求的结果。
+        using var connection = database.Open();
+        connection.Execute("""
+            INSERT OR REPLACE INTO kv (key, value)
+            SELECT $key, $value FROM game_role WHERE uid = $uid AND aid = $aid
+                AND COALESCE((SELECT value FROM kv WHERE key = $session), '') = $token
+            """, ("$key", key), ("$value", value), ("$uid", session.Uid), ("$aid", session.Aid),
+            ("$session", SessionKey(session.Aid)), ("$token", session.Token));
+    }
 
     private string? GetValue(string key)
     {

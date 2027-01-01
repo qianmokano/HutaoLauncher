@@ -13,8 +13,10 @@ public static class GoalDialog
 
     /// <param name="plan">现有的目标，没有时使用默认值。</param>
     /// <returns>用户取消时返回 null。</returns>
-    public static async Task<CultivationPlan?> ShowAsync(XamlRoot root, CultivationAvatar avatar, CultivationPlan? plan)
+    public static async Task<CultivationPlan?> ShowAsync(XamlRoot? root, CultivationAvatar avatar, CultivationPlan? plan)
     {
+        if (root is null)
+            return null;
         var panel = new Grid { ColumnSpacing = 12, RowSpacing = 4, MinWidth = 380 };
         panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112) });
         panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

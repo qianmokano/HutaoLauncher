@@ -179,6 +179,40 @@ public sealed class GachaTests : IDisposable
         => Assert.Equal(up, GachaStats.Analyze([Item(1, five: true, type) with { ItemId = id, Time = time }])[0].FiveStars[0].IsUp);
 
     [Fact]
+    public void Up_average_requires_known_boundaries()
+    {
+        var lost = Item(1, five: true) with { ItemId = "10000016" };
+        var up = Item(2, five: true);
+        var unknown = Item(3, five: true) with { ItemId = "" };
+        Assert.Null(Assert.Single(GachaStats.Analyze([lost, up])).UpAverage);
+        Assert.Null(Assert.Single(GachaStats.Analyze([up, unknown, Item(4, five: true)])).UpAverage);
+        Assert.Equal(1d, Assert.Single(GachaStats.Analyze([lost, up, Item(3, five: true)])).UpAverage);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"data":{}}""")]
+    [InlineData("""{"retcode":0}""")]
+    [InlineData("""{"retcode":0,"data":null}""")]
+    [InlineData("""{"retcode":0,"data":[]}""")]
+    public async Task Malformed_response_is_an_api_error(string body)
+    {
+        using var http = new FakeHttp((_, _) => body).Client;
+        using var request = new HttpRequestMessage(HttpMethod.Get, Page);
+        var error = await Assert.ThrowsAsync<ApiException>(() => MihoyoApi.SendAsync<Dictionary<string, string>>(http, request, default));
+        Assert.Equal(ApiException.Network, error.Code);
+    }
+
+    [Fact]
+    public async Task Ignored_result_may_be_null()
+    {
+        using var http = new FakeHttp((_, _) => """{"retcode":0,"message":"OK","data":null}""").Client;
+        using var request = new HttpRequestMessage(HttpMethod.Get, Page);
+        var data = await MihoyoApi.SendAsync<System.Text.Json.JsonElement>(http, request, default);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, data.ValueKind);
+    }
+
+    [Fact]
     public void Up_average_includes_lost_five_stars()
     {
         GachaItem Lost(long id) => Item(id, five: true) with { ItemId = "10000016", Name = "迪卢克" };

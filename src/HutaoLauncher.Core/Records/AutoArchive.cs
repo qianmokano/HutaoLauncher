@@ -40,6 +40,7 @@ public sealed class AutoArchiveService(MiyousheService miyoushe, BattleRecordSer
         {
             if (miyoushe.GetArchiveDate(role, kind) == DateOf(now))
                 return;
+            var session = miyoushe.SessionOf(role);
             ArchiveAttempt attempt;
             try
             {
@@ -51,7 +52,7 @@ public sealed class AutoArchiveService(MiyousheService miyoushe, BattleRecordSer
                 attempt = new ArchiveAttempt(role, kind, e);
             }
             if (!attempt.WillRetry)
-                miyoushe.SetArchiveDate(role, kind, DateOf(now));
+                miyoushe.SetArchiveDate(session, kind, DateOf(now));
             attempts.Add(attempt);
         }
     }
@@ -67,6 +68,7 @@ public sealed class AutoArchiveService(MiyousheService miyoushe, BattleRecordSer
             // 今天查询过却没有成功，多半是要求验证，不再重复触发
             if (miyoushe.GetArchiveDate(role, ArchiveKind.Battle) == DateOf(now) && (last is null || DateOf(last.Value) != DateOf(now)))
                 continue;
+            var session = miyoushe.SessionOf(role);
             try
             {
                 await battles.SyncAsync(role, null, ct).ConfigureAwait(false);
@@ -74,7 +76,7 @@ public sealed class AutoArchiveService(MiyousheService miyoushe, BattleRecordSer
             catch (ApiException e)
             {
                 if (!e.IsTransient)
-                    miyoushe.SetArchiveDate(role, ArchiveKind.Battle, DateOf(now));
+                    miyoushe.SetArchiveDate(session, ArchiveKind.Battle, DateOf(now));
             }
         }
     }

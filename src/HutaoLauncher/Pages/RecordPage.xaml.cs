@@ -51,7 +51,7 @@ public sealed partial class RecordPage : Page
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await ViewModel.RefreshAsync();
 
-    private async void Verify_Click(object sender, RoutedEventArgs e) => await ViewModel.VerifyAsync(x => CaptchaDialog.ShowAsync(XamlRoot, x));
+    private async void Verify_Click(object sender, RoutedEventArgs e) => await ViewModel.VerifyAsync(x => CaptchaDialog.ShowAsync(this.DialogRoot(), x));
 
     private void Login_Click(object sender, RoutedEventArgs e) => App.Window.Open("Note");
 

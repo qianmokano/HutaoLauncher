@@ -15,13 +15,13 @@ public sealed record LedgerMonth(DateOnly Month, DateTimeOffset FetchedAt, strin
     private LedgerIncome? _income;
 
     /// <summary>内容无法识别时全部为 0。</summary>
-    public LedgerIncome Income => _income ??= Parse();
+    public LedgerIncome Income => _income ??= Parse(Json);
 
-    private LedgerIncome Parse()
+    internal static LedgerIncome Parse(string json)
     {
         try
         {
-            return JsonSerializer.Deserialize<LedgerIncome>(Json, MihoyoApi.Options) ?? new LedgerIncome();
+            return JsonSerializer.Deserialize<LedgerIncome>(json, MihoyoApi.Options) ?? new LedgerIncome();
         }
         catch (JsonException)
         {
@@ -48,6 +48,8 @@ public sealed record LedgerMonth(DateOnly Month, DateTimeOffset FetchedAt, strin
 /// <param name="GroupBy">原石的来源。官方没有提供摩拉的。</param>
 public sealed record LedgerIncome(long CurrentPrimogems = 0, long CurrentMora = 0, long LastPrimogems = 0, long LastMora = 0, List<LedgerSource>? GroupBy = null)
 {
+    internal bool CanReplace(LedgerIncome old) => CurrentPrimogems >= old.CurrentPrimogems && CurrentMora >= old.CurrentMora;
+
     /// <summary>从多到少，“其他”排在最后。</summary>
     public IEnumerable<LedgerSource> Sources => (GroupBy ?? []).Where(x => x.Num > 0).OrderBy(x => x.ActionId == 0).ThenByDescending(x => x.Num);
 }

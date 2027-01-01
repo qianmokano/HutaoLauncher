@@ -15,6 +15,27 @@ OUTPUT = pathlib.Path(__file__).resolve().parent.parent / "src/HutaoLauncher.Cor
 FOLDERS = ["achievements", "achievementgroups"]
 
 
+def write_catalog(output, version, commit, goals):
+    def count(groups):
+        return sum(len(item["stages"]) for group in groups for item in group["items"])
+
+    total = count(goals)
+    if not goals or not total:
+        sys.exit("没有取得成就数据，请检查上游目录。")
+    if output.exists():
+        old = json.loads(output.read_text("utf-8"))["goals"]
+        if len(goals) < len(old) or total < count(old):
+            sys.exit("成就分类或成就数量减少，请检查上游数据。")
+
+    # 每个分类一行，更新时容易看出变化。写完再原子替换，避免留下半份文件。
+    lines = ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in goals)
+    with tempfile.TemporaryDirectory(dir=output.parent) as folder:
+        temp = pathlib.Path(folder) / output.name
+        temp.write_text(f'{{"version":"{version}","source":"{commit}","goals":[\n{lines}\n]}}\n', "utf-8")
+        temp.replace(output)
+    print(f"{len(goals)} 个分类，{total} 个成就 → {output}")
+
+
 def main():
     if len(sys.argv) != 2 or not re.fullmatch(r"\d+\.\d+", sys.argv[1]):
         sys.exit(__doc__)
@@ -35,7 +56,7 @@ def main():
     items = {}
     ids = set()
     for x in sorted(achievements, key=lambda x: (x["sortOrder"], x["id"][0])):
-        if len(x["id"]) != x["stages"] or ids & set(x["id"]):
+        if len(set(x["id"])) != len(x["id"]) or len(x["id"]) != x["stages"] or ids & set(x["id"]):
             sys.exit(f"成就数据的格式变化了：{x['name']}")
         ids |= set(x["id"])
         stages = []
@@ -52,10 +73,7 @@ def main():
     goals = [{"id": x["id"], "name": x["name"], "items": items.pop(x["id"])} for x in sorted(groups, key=lambda x: x["sortOrder"]) if x["id"] in items]
     if items:
         sys.exit(f"有成就不属于任何分类：{sorted(items)}")
-    # 每个分类一行，更新时容易看出变化
-    lines = ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in goals)
-    OUTPUT.write_text(f'{{"version":"{sys.argv[1]}","source":"{commit}","goals":[\n{lines}\n]}}\n', "utf-8")
-    print(f"{len(goals)} 个分类，{len(ids)} 个成就 → {OUTPUT}")
+    write_catalog(OUTPUT, sys.argv[1], commit, goals)
 
 
 if __name__ == "__main__":

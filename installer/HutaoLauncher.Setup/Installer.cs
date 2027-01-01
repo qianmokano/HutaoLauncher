@@ -6,10 +6,9 @@ using System.Threading;
 
 namespace HutaoLauncher.Setup;
 
-/// <summary>安装流程。更换位置时先卸载旧的，两处共用同一份卸载登记，不能同时存在。</summary>
+/// <summary>安装前关闭启动器。由 Inno Setup 在新位置安装成功后清理旧位置。</summary>
 internal static class Installer
 {
-    private static readonly TimeSpan UninstallTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(15);
 
     public static void Run(string path, bool desktopIcon, IntPtr window, Action<string> status)
@@ -29,29 +28,8 @@ internal static class Installer
 
         status("正在准备…");
         using var package = new Package();
-        if (installed is not null && !InstallLocation.Same(installed, path))
-        {
-            status("正在移除旧位置的程序，设置和数据会保留…");
-            Uninstall(installed);
-        }
         status("正在安装…");
         package.Install(path, desktopIcon, window);
-    }
-
-    private static void Uninstall(string installed)
-    {
-        const string failed = "没有移除旧位置的程序。请在 Windows“已安装的应用”里卸载后重试，设置和数据会保留。";
-        var exe = Path.Combine(installed, "unins000.exe");
-        if (!File.Exists(exe) || Package.Run(exe, ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]) != 0)
-            throw new IOException(failed);
-        // 卸载程序会复制自己再继续，先返回的不一定已经做完
-        var deadline = DateTime.UtcNow + UninstallTimeout;
-        while (InstallLocation.GetInstalled() is not null || File.Exists(exe))
-        {
-            if (DateTime.UtcNow > deadline)
-                throw new IOException(failed);
-            Thread.Sleep(300);
-        }
     }
 
     /// <summary>
@@ -118,7 +96,7 @@ internal static class Installer
         }
     }
 
-    /// <summary>与 HutaoLauncher.iss 的 GetBlocker 一致，提前检查才能在卸载旧位置之前停下。</summary>
+    /// <summary>与 HutaoLauncher.iss 的 GetBlocker 一致。</summary>
     private static bool IsInUse(string folder)
     {
         if (EventWaitHandle.TryOpenExisting(@"Local\HutaoLauncher.Activate", out var running))

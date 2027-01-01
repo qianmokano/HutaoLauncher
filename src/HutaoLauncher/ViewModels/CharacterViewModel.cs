@@ -155,7 +155,8 @@ public sealed partial class CharacterViewModel : PageViewModel
 
     private async Task LoadRolesAsync()
     {
-        var uid = _nextUid ?? Role?.Uid;
+        var previous = Role;
+        var uid = _nextUid ?? previous?.Uid;
         _nextUid = null;
         var roles = await Task.Run(_miyoushe.LoadRoles);
         // 先清空：替换列表会清掉下拉框的选择
@@ -163,7 +164,7 @@ public sealed partial class CharacterViewModel : PageViewModel
         Roles = roles;
         Role = roles.FirstOrDefault(x => x.Uid == uid) ?? roles.FirstOrDefault();
         NeedsLogin = Role is null;
-        await LoadAsync();
+        await LoadAsync(previous);
     }
 
     public async Task SelectAsync(GameRole role)
@@ -172,8 +173,9 @@ public sealed partial class CharacterViewModel : PageViewModel
             return;
         await RunAsync(async () =>
         {
+            var previous = Role;
             Role = role;
-            await LoadAsync();
+            await LoadAsync(previous);
         });
         if (!HasMessage)
             await ActivateTabAsync();
@@ -187,11 +189,15 @@ public sealed partial class CharacterViewModel : PageViewModel
     private DateTimeOffset? _fetchedAt;
 
     /// <summary>显示上次的结果，不联网。</summary>
-    private async Task LoadAsync()
+    private async Task LoadAsync(GameRole? previous)
     {
         var role = Role;
-        Apply(role is null ? null : await Task.Run(() => _service.Load(role)));
+        // 两部分共用账号选择，在第一次异步读取前撤下旧账号的角色和目标。
+        if (role != previous)
+            Apply(null);
         await Cultivation.SetRoleAsync(role);
+        if (role is not null)
+            Apply(await Task.Run(() => _service.Load(role)));
     }
 
     /// <summary>需要自动查询。不需要时不能执行操作，否则会清掉还没处理的提示。</summary>

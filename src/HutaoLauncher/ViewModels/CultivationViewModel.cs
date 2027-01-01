@@ -107,9 +107,15 @@ public sealed partial class CultivationViewModel(CultivationService service, Cul
     public async Task SetRoleAsync(GameRole? role)
     {
         if (role != _role)
+        {
             ClearMessage();
-        _role = role;
-        await ReloadAsync();
+            _role = role;
+            _plans = [];
+            _data = null;
+            Apply();
+        }
+        if (role is not null)
+            await ReloadAsync();
     }
 
     /// <summary>每个账号上次自动读取的时间。失败后也不反复读取。</summary>
@@ -130,7 +136,13 @@ public sealed partial class CultivationViewModel(CultivationService service, Cul
 
     private static bool IsOld(CultivationData data) => DateTimeOffset.Now - data.FetchedAt >= CacheTime;
 
-    public Task RefreshAsync() => _role is not { } role ? Task.CompletedTask : RunAsync(() => SyncAsync(role));
+    public Task RefreshAsync() => _role is not { } role ? Task.CompletedTask : RunAsync(async () =>
+    {
+        // 切换账号时读取失败也能在这里重试。
+        await ReloadAsync();
+        if (_role == role)
+            await SyncAsync(role);
+    });
 
     private async Task SyncAsync(GameRole role)
     {
@@ -147,7 +159,7 @@ public sealed partial class CultivationViewModel(CultivationService service, Cul
 
     private async Task ComputeAsync(GameRole role, bool force)
     {
-        if (_data is not { } current)
+        if (role != _role || _data is not { } current)
             return;
         var plans = _plans;
         var data = await CallAsync(() => service.ComputeAsync(role, current, plans, force));
@@ -218,20 +230,28 @@ public sealed partial class CultivationViewModel(CultivationService service, Cul
         }
         if (await edit(avatar, _plans.FirstOrDefault(x => x.AvatarId == avatarId)) is { } plan)
         {
+            if (role != _role)
+                return;
             await Task.Run(() => store.Save(role.Uid, plan));
-            await ReloadAsync();
+            if (role == _role)
+                await ReloadAsync();
         }
         // 刚重新读取过时，即使取消了修改，背包也可能变化了
         await ComputeAsync(role, force: synced);
     });
 
-    public Task ToggleAsync(CultivationPlan plan) => ChangeAsync(uid => store.Save(uid, plan with { Enabled = !plan.Enabled }));
+    public Task ToggleAsync(CultivationPlan plan) => ChangeAsync(plan, uid => store.Save(uid, plan with { Enabled = !plan.Enabled }));
 
-    public Task DeleteAsync(CultivationPlan plan) => ChangeAsync(uid => store.Delete(uid, plan.AvatarId));
+    public Task DeleteAsync(CultivationPlan plan) => ChangeAsync(plan, uid => store.Delete(uid, plan.AvatarId));
 
-    private Task ChangeAsync(Action<string> change) => _role is not { } role ? Task.CompletedTask : RunAsync(async () =>
+    private Task ChangeAsync(CultivationPlan plan, Action<string> change) => RunAsync(async () =>
     {
+        // 旧按钮的事件可能在切换后才送达。两个账号的目标即使值相同也不是同一条记录。
+        if (_role is not { } role || !_plans.Any(x => ReferenceEquals(x, plan)))
+            return;
         await Task.Run(() => change(role.Uid));
+        if (role != _role)
+            return;
         await ReloadAsync();
         await ComputeAsync(role, force: false);
     });

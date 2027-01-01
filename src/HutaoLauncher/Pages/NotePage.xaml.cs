@@ -31,7 +31,7 @@ public sealed partial class NotePage : Page
 
     private async void Verify_Click(object sender, RoutedEventArgs e) => await ViewModel.VerifyAsync(ShowCaptchaAsync);
 
-    private Task<CaptchaResult?> ShowCaptchaAsync(Captcha captcha) => CaptchaDialog.ShowAsync(XamlRoot, captcha);
+    private Task<CaptchaResult?> ShowCaptchaAsync(Captcha captcha) => CaptchaDialog.ShowAsync(this.DialogRoot(), captcha);
 
     private async void SignPage_Click(object sender, RoutedEventArgs e)
     {

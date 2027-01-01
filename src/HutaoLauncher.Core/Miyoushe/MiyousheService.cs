@@ -40,6 +40,8 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
 
     public List<GameRole> LoadRoles() => store.LoadRoles();
 
+    internal LoginSession SessionOf(GameRole role) => store.SessionOf(role);
+
     /// <summary>扫码登录并保存。二维码过期时自动换新的，多次无人扫描后停止。</summary>
     public async Task LoginAsync(IProgress<(QrCode Code, QrState State)> progress, CancellationToken ct)
     {
@@ -160,20 +162,20 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
 
     public DateTimeOffset? GetRecordSyncTime(GameRole role) => store.GetRecordSyncTime(role.Uid);
 
-    internal void SetRecordSyncTime(GameRole role, DateTimeOffset time) => store.SetRecordSyncTime(role.Uid, time);
+    internal void SetRecordSyncTime(LoginSession session, DateTimeOffset time) => store.SetRecordSyncTime(session, time);
 
     /// <summary>上次查询到的各期完成情况，不联网。</summary>
     public BattleStatusList? LoadBattleStatus(GameRole role) => store.LoadBattleStatus(role.Uid);
 
-    internal void SaveBattleStatus(GameRole role, BattleStatusList x) => store.SaveBattleStatus(role.Uid, x);
+    internal void SaveBattleStatus(LoginSession session, BattleStatusList x) => store.SaveBattleStatus(session, x);
 
     internal string? GetArchiveDate(GameRole role, ArchiveKind kind) => store.GetArchiveDate(role.Uid, kind);
 
-    internal void SetArchiveDate(GameRole role, ArchiveKind kind, string date) => store.SetArchiveDate(role.Uid, kind, date);
+    internal void SetArchiveDate(LoginSession session, ArchiveKind kind, string date) => store.SetArchiveDate(session, kind, date);
 
     internal CharacterBox? LoadCharacters(GameRole role) => store.LoadCharacters(role.Uid);
 
-    internal void SaveCharacters(GameRole role, CharacterBox box) => store.SaveCharacters(role.Uid, box);
+    internal void SaveCharacters(LoginSession session, CharacterBox box) => store.SaveCharacters(session, box);
 
     // ---- 旅行札记 ----
     /// <param name="month">0 是本月。</param>
@@ -188,15 +190,16 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
 
     internal CultivationData? LoadCultivation(GameRole role) => store.LoadCultivation(role.Uid);
 
-    internal void SaveCultivation(GameRole role, CultivationData data) => store.SaveCultivation(role.Uid, data);
+    internal void SaveCultivation(LoginSession session, CultivationData data) => store.SaveCultivation(session, data);
 
     private async Task<DailyNote> QueryNoteAsync(GameRole role, string? challenge, CancellationToken ct)
     {
         try
         {
+            var session = SessionOf(role);
             var note = role.IsGlobal ? await WithHoyolabAsync(role, x => _hoyolab.GetNoteAsync(x, role, ct)).ConfigureAwait(false)
                 : await WithCredentialsAsync(role.Aid, x => Client.GetNoteAsync(x, role, challenge, ct), ct).ConfigureAwait(false);
-            store.SaveNote(role.Uid, note);
+            store.SaveNote(session, note);
             return note;
         }
         catch (ApiException e) when (NeedsCaptcha(e))
@@ -233,10 +236,11 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
         {
             if (store.GetAutoSignDate(role.Uid) == today)
                 continue;
+            var session = SessionOf(role);
             if (role.IsGlobal && accounts.TryGetValue(role.Aid, out var done))
             {
                 if (!done.WillRetry)
-                    store.SetAutoSignDate(role.Uid, today);
+                    store.SetAutoSignDate(session, today);
                 continue;
             }
             if (attempts.Count > 0)
@@ -252,7 +256,7 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
             }
             // 超时的请求可能已经签到成功，重试前会先查询状态，不会重复提交
             if (!attempt.WillRetry)
-                store.SetAutoSignDate(role.Uid, today);
+                store.SetAutoSignDate(session, today);
             accounts[role.Aid] = attempt;
             attempts.Add(attempt);
         }
@@ -277,6 +281,7 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
         {
             if (role.IsGlobal || store.GetGachaSyncDate(role.Uid) == today)
                 continue;
+            var session = SessionOf(role);
             AutoSyncAttempt attempt;
             try
             {
@@ -288,7 +293,7 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
                 attempt = new AutoSyncAttempt(role, 0, e);
             }
             if (!attempt.WillRetry)
-                store.SetGachaSyncDate(role.Uid, today);
+                store.SetGachaSyncDate(session, today);
             attempts.Add(attempt);
         }
         return attempts;

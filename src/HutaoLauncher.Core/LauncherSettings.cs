@@ -154,8 +154,7 @@ public sealed class SettingsStore(string path)
         Converters = { new JsonStringEnumConverter() },
     };
 
-    public static string DefaultPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HutaoLauncher", "settings.json");
+    public static string DefaultPath => Path.Combine(AppData.Folder, "settings.json");
 
     private bool _backupBeforeSave;
 

@@ -6,7 +6,7 @@ $root = Split-Path $PSScriptRoot -Parent
 $app = Join-Path $root 'artifacts\publish\HutaoLauncher'
 $work = Join-Path $root 'artifacts\update-test'
 if (-not (Test-Path "$app\files.txt")) { throw 'Run tools/build.ps1 -Publish first' }
-if (Get-Process HutaoLauncher -ErrorAction SilentlyContinue) { throw 'Close HutaoLauncher first' }
+if (Get-Process HutaoLauncher, YuanShen, GenshinImpact -ErrorAction SilentlyContinue) { throw 'Close HutaoLauncher and the game first' }
 
 function Test-Update($name, [bool]$broken) {
     $target = Join-Path $work $name
@@ -14,6 +14,14 @@ function Test-Update($name, [bool]$broken) {
     New-Item -ItemType Directory -Force $new | Out-Null
     Copy-Item "$app\*" $target -Recurse
     Copy-Item "$app\*" $new -Recurse
+    foreach ($folder in @($target, $new)) {
+        $config = Join-Path $folder 'HutaoLauncher.runtimeconfig.json'
+        $json = Get-Content $config -Raw -Encoding UTF8 | ConvertFrom-Json
+        $options = $json.runtimeOptions.configProperties
+        if ($options.'HutaoLauncher.UpdateTest' -isnot [bool]) { throw 'Rebuild the app with update test isolation support' }
+        $options.'HutaoLauncher.UpdateTest' = $true
+        [IO.File]::WriteAllText($config, ($json | ConvertTo-Json -Depth 32))
+    }
     # Only in the old version: removed by an update, back after a rollback
     Set-Content "$target\old-only.txt" 'old'
     Add-Content "$target\files.txt" 'old-only.txt'
@@ -32,6 +40,8 @@ function Test-Update($name, [bool]$broken) {
     $running | Wait-Process -ErrorAction SilentlyContinue
 
     if ($running.Count -ne 1) { throw "${name}: expected the launcher to be running, found $($running.Count)" }
+    if (-not (Test-Path "$target\.test-data\data.db")) { throw "${name}: isolated database missing" }
+    if (Test-Path "$target\.test-data\data.db.bak.pending") { throw "${name}: update still pending" }
     if ((Test-Path "$target\old-only.txt") -ne $broken) { throw "${name}: wrong version is installed" }
     if (-not (Test-Path "$target\user.txt")) { throw "${name}: user file was removed" }
     if ((Get-FileHash "$target\HutaoLauncher.pri").Hash -ne (Get-FileHash "$app\HutaoLauncher.pri").Hash) { throw "${name}: files are damaged" }
@@ -45,7 +55,6 @@ try {
 }
 finally {
     Get-Process HutaoLauncher -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$work\*" } | Stop-Process -Force
-    $log = "$env:LOCALAPPDATA\HutaoLauncher\error.log"
-    if (Test-Path $log) { Get-Content $log -Tail 40 }
+    Get-ChildItem "$work\*\.test-data\error.log" -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 40 }
 }
 Remove-Item $work -Recurse -Force

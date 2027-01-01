@@ -66,11 +66,38 @@ const
 
 var
   OldFiles: TArrayOfString;
+  PreviousFolder: String;
+  PreviousUninstaller: String;
+  Maintenance: THandle;
 
+function CreateMaintenanceMutex(Attributes: Integer; Owner: BOOL; Name: String): THandle;
+  external 'CreateMutexW@kernel32.dll stdcall';
+function WaitForMaintenance(Handle: THandle; Timeout: DWORD): DWORD;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
 function OpenEvent(Access: DWORD; Inherit: BOOL; Name: String): THandle;
   external 'OpenEventW@kernel32.dll stdcall';
 function CloseHandle(Handle: THandle): BOOL;
   external 'CloseHandle@kernel32.dll stdcall';
+
+{ 与 Updater.cs 共用。持有到安装或卸载进程退出，覆盖替换文件及登记卸载信息的整个过程。 }
+function AcquireMaintenance: Boolean;
+var
+  Status: DWORD;
+begin
+  Result := Maintenance <> 0;
+  if Result then
+    Exit;
+  Maintenance := CreateMaintenanceMutex(0, False, 'Global\HutaoLauncher.Maintenance');
+  if Maintenance = 0 then
+    Exit;
+  Status := WaitForMaintenance(Maintenance, 0);
+  Result := (Status = 0) or (Status = $80); { 已取得，或上次意外退出 }
+  if not Result then
+  begin
+    CloseHandle(Maintenance);
+    Maintenance := 0;
+  end;
+end;
 
 { 与 App.xaml.cs 的 InstanceName 一致 }
 function IsLauncherRunning: Boolean;
@@ -106,12 +133,14 @@ begin
 end;
 
 { 可以继续时返回空字符串 }
-function GetBlocker: String;
+function GetBlocker(const Folder: String): String;
 begin
   Result := '';
-  if IsLauncherRunning or IsInUse(ExpandConstant('{app}\{#Exe}')) then
+  if not AcquireMaintenance or IsInUse(Folder + '\.update\lock') then
+    Result := '正在安装、卸载或更新启动器，请稍后重试。'
+  else if IsLauncherRunning or IsInUse(Folder + '\{#Exe}') then
     Result := '启动器正在运行，请先关闭。如果游戏正在运行，启动器会留在后台，请先退出游戏。'
-  else if IsInUse(ExpandConstant('{app}\UnlockerStub.dll')) then
+  else if IsInUse(Folder + '\UnlockerStub.dll') then
     Result := '游戏正在使用启动器的文件，请先退出游戏。';
 end;
 
@@ -121,24 +150,23 @@ begin
   Result := (Name <> '') and (Pos('..', Name) = 0) and (Pos(':', Name) = 0) and (Name[1] <> '\');
 end;
 
-function ReadList: TArrayOfString;
+function ReadList(const Folder: String): TArrayOfString;
 var
   I: Integer;
 begin
   SetArrayLength(Result, 0);
-  if not LoadStringsFromFile(ExpandConstant('{app}\') + ListName, Result) then
+  if not LoadStringsFromFile(Folder + '\' + ListName, Result) then
     Exit;
   for I := 0 to GetArrayLength(Result) - 1 do
     StringChangeEx(Result[I], '/', '\', True);
 end;
 
-procedure DeleteListed(const Name: String);
+procedure DeleteListed(const Root, Name: String);
 var
-  Root, Folder: String;
+  Folder: String;
 begin
   if not IsSafe(Name) then
     Exit;
-  Root := ExpandConstant('{app}');
   DeleteFile(Root + '\' + Name);
   Folder := ExtractFileDir(Root + '\' + Name);
   { 不是空目录时 RemoveDir 会失败，用户自己放的文件会保留 }
@@ -190,18 +218,49 @@ begin
   end;
 end;
 
-function CheckInstall: String;
+function CheckVersion(const Folder: String): String;
 var
   Installed, Version: Int64;
 begin
-  Result := GetBlocker;
+  Result := '';
+  { 旧版可能打不开新版升级过的数据 }
+  if GetPackedVersion(Folder + '\{#Exe}', Installed) and StrToVersion('{#AppVersion}', Version)
+    and (ComparePackedVersion(Installed, Version) > 0) then
+    Result := '已经安装了更新的版本，不能用旧版覆盖。';
+end;
+
+function CheckInstall: String;
+var
+  Folder: String;
+begin
+  Folder := ExpandConstant('{app}');
+  Result := GetBlocker(Folder);
   if Result <> '' then
     Exit;
-  { 旧版可能打不开新版升级过的数据 }
-  if GetPackedVersion(ExpandConstant('{app}\{#Exe}'), Installed) and StrToVersion('{#AppVersion}', Version)
-    and (ComparePackedVersion(Installed, Version) > 0) then
-    Result := '已经安装了更新的版本，不能用旧版覆盖。'
-  else
+  PreviousFolder := RemoveBackslash(GetPreviousLocation);
+  if (CompareText(PreviousFolder, Folder) = 0) or not FileExists(PreviousFolder + '\{#Exe}') then
+    PreviousFolder := '';
+  if PreviousFolder <> '' then
+  begin
+    { 用户的文件可能占用 unins000.exe，按实际登记的路径清理。 }
+    PreviousUninstaller := '';
+    if RegQueryStringValue(HKLM64, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{#App}_is1', 'UninstallString', PreviousUninstaller) then
+    begin
+      PreviousUninstaller := RemoveQuotes(PreviousUninstaller);
+      if CompareText(ExtractFileDir(PreviousUninstaller), PreviousFolder) <> 0 then
+        PreviousUninstaller := '';
+    end;
+    Result := GetBlocker(PreviousFolder);
+    if Result = '' then
+      Result := CheckVersion(PreviousFolder);
+    { 目标也可能是指向原位置的别名，不能在安装后清掉新文件 }
+    if (Result = '') and ((Pos(Lowercase(PreviousFolder + '\'), Lowercase(Folder)) = 1)
+      or (DirExists(Folder) and not IsEmpty(Folder))) then
+      Result := '移动时请选择原位置以外的空文件夹。';
+  end;
+  if Result = '' then
+    Result := CheckVersion(Folder);
+  if Result = '' then
     Result := PrepareFolder;
 end;
 
@@ -232,19 +291,34 @@ var
   I: Integer;
 begin
   if CurStep = ssInstall then
-    OldFiles := ReadList;
+    OldFiles := ReadList(ExpandConstant('{app}'));
+  { 新位置已经接管卸载登记和快捷方式，不能再运行旧卸载程序。只删除清单里的程序文件。 }
+  if (CurStep = ssDone) and (PreviousFolder <> '') then
+  begin
+    Files := ReadList(PreviousFolder);
+    for I := 0 to GetArrayLength(Files) - 1 do
+      DeleteListed(PreviousFolder, Files[I]);
+    DeleteListed(PreviousFolder, ListName);
+    if PreviousUninstaller <> '' then
+    begin
+      DeleteFile(PreviousUninstaller);
+      DeleteFile(ChangeFileExt(PreviousUninstaller, '.dat'));
+    end;
+    DelTree(PreviousFolder + '\.update', True, True, True);
+    RemoveDir(PreviousFolder);
+  end;
   if CurStep <> ssPostInstall then
     Exit;
   { 删除旧版有、新版没有的文件 }
   NewFiles := TStringList.Create;
   try
-    Files := ReadList;
+    Files := ReadList(ExpandConstant('{app}'));
     for I := 0 to GetArrayLength(Files) - 1 do
       NewFiles.Add(Lowercase(Files[I]));
     if NewFiles.Count > 0 then
       for I := 0 to GetArrayLength(OldFiles) - 1 do
         if NewFiles.IndexOf(Lowercase(OldFiles[I])) < 0 then
-          DeleteListed(OldFiles[I]);
+          DeleteListed(ExpandConstant('{app}'), OldFiles[I]);
   finally
     NewFiles.Free;
   end;
@@ -254,12 +328,12 @@ function InitializeUninstall: Boolean;
 var
   Blocker: String;
 begin
-  Blocker := GetBlocker;
+  Blocker := GetBlocker(ExpandConstant('{app}'));
   while Blocker <> '' do
   begin
     if SuppressibleMsgBox(Blocker, mbError, MB_RETRYCANCEL, IDCANCEL) <> IDRETRY then
       Break;
-    Blocker := GetBlocker;
+    Blocker := GetBlocker(ExpandConstant('{app}'));
   end;
   Result := Blocker = '';
 end;
@@ -272,9 +346,9 @@ begin
   if CurUninstallStep <> usUninstall then
     Exit;
   { 自动更新可能加了安装程序不知道的文件 }
-  Files := ReadList;
+  Files := ReadList(ExpandConstant('{app}'));
   for I := 0 to GetArrayLength(Files) - 1 do
-    DeleteListed(Files[I]);
+    DeleteListed(ExpandConstant('{app}'), Files[I]);
   { 启动器为发送通知做的登记，见 ToastScheduler.cs }
   RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\AppUserModelId\{#App}');
 end;

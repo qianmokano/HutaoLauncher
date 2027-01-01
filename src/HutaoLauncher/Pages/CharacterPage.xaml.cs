@@ -52,7 +52,7 @@ public sealed partial class CharacterPage : Page
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await ViewModel.RefreshTabAsync();
 
-    private async void Verify_Click(object sender, RoutedEventArgs e) => await ViewModel.VerifyAsync(x => CaptchaDialog.ShowAsync(XamlRoot, x));
+    private async void Verify_Click(object sender, RoutedEventArgs e) => await ViewModel.VerifyAsync(x => CaptchaDialog.ShowAsync(this.DialogRoot(), x));
 
     private void Login_Click(object sender, RoutedEventArgs e) => App.Window.Open("Note");
 
@@ -67,9 +67,13 @@ public sealed partial class CharacterPage : Page
             await EditAsync(item.Character.Id);
     }
 
-    private async void Edit_Click(object sender, RoutedEventArgs e) => await EditAsync(PlanOf(sender).AvatarId);
+    private async void Edit_Click(object sender, RoutedEventArgs e)
+    {
+        if (((Button)sender).Tag is GoalItem goal && ViewModel.Cultivation.Goals.Contains(goal))
+            await EditAsync(goal.Plan.AvatarId);
+    }
 
-    private Task EditAsync(int avatarId) => ViewModel.Cultivation.EditAsync(avatarId, (avatar, plan) => GoalDialog.ShowAsync(XamlRoot, avatar, plan));
+    private Task EditAsync(int avatarId) => ViewModel.Cultivation.EditAsync(avatarId, (avatar, plan) => GoalDialog.ShowAsync(this.DialogRoot(), avatar, plan));
 
     private async void Toggle_Click(object sender, RoutedEventArgs e) => await ViewModel.Cultivation.ToggleAsync(PlanOf(sender));
 

@@ -87,6 +87,38 @@ try {
     Assert (Test-Path "$target\user.txt") 'install: user file was removed'
     Assert-Installed 'install'
 
+    # The updater holds this mutex even when neither launcher executable is running.
+    $maintenance = [Threading.Mutex]::new($true, 'Global\HutaoLauncher.Maintenance')
+    try {
+        Assert ((Invoke-Setup $setup) -ne 0) 'maintenance: setup ignored the updater'
+        $null = Invoke-Setup "$target\unins000.exe"
+        Start-Sleep 5
+        Assert-Installed 'maintenance'
+    }
+    finally {
+        $maintenance.ReleaseMutex()
+        $maintenance.Dispose()
+    }
+
+    # A move must check the registered executable, even when the destination is empty.
+    $move = Join-Path $env:ProgramFiles "HutaoLauncher-test-$([guid]::NewGuid())"
+    Copy-Item "$env:SystemRoot\System32\cmd.exe" "$target\HutaoLauncher.exe" -Force
+    try {
+        Assert ((Invoke-Setup $setup $move) -ne 0) 'move: accepted a downgrade'
+        Assert ((Get-ItemProperty $key).InstallLocation.TrimEnd('\') -eq $target) 'move: lost old registration'
+        Assert (Test-Path "$target\unins000.exe") 'move: removed original uninstaller'
+    }
+    finally {
+        Copy-Item "$app\HutaoLauncher.exe" "$target\HutaoLauncher.exe" -Force
+    }
+    # A file in place of the parent folder makes creating the target impossible.
+    Set-Content $move 'not a directory'
+    try {
+        Assert ((Invoke-Setup $setup "$move\HutaoLauncher") -ne 0) 'move: accepted an invalid destination'
+        Assert-Installed 'failed move'
+    }
+    finally { Remove-Item $move }
+
     # Self-update to a version with one more file
     $new = "$target\.update\new"
     New-Item -ItemType Directory -Force "$new\added" | Out-Null

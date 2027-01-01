@@ -179,6 +179,44 @@ public sealed class DataBackupTests : IDisposable
     }
 
     [Fact]
+    public void Restore_prefers_details_over_newer_summaries_and_keeps_both_onslaught_modes()
+    {
+        var local = new BattleRecordStore(_new);
+        var backup = new BattleRecordStore(_old);
+        const string detail = """{"has_detail_data":true,"detail":{"rounds_data":[]}}""";
+        const string summary = """{"has_detail_data":false}""";
+        const string both = """{"single":{"challenge":[{}]},"mp":{"challenge":[{}]}}""";
+        const string single = """{"single":{"challenge":[{}]}}""";
+        local.Save(Uid, Battle(1, detail) with { Kind = BattleKind.Theater });
+        backup.Save(Uid, Battle(1, summary) with { Kind = BattleKind.Theater });
+        local.Save(Uid, Battle(2, summary) with { Kind = BattleKind.Theater });
+        backup.Save(Uid, Battle(2, detail) with { Kind = BattleKind.Theater });
+        local.Save(Uid, Battle(3, both) with { Kind = BattleKind.Onslaught });
+        backup.Save(Uid, Battle(3, single) with { Kind = BattleKind.Onslaught });
+        Execute(_old, "UPDATE battle_record SET fetched_ms = 10");
+        Execute(_new, "UPDATE battle_record SET fetched_ms = CASE WHEN schedule_id = 2 THEN 20 ELSE 5 END");
+
+        Assert.Equal(1, Transfer()[2].Updated);
+        Assert.All(local.Load(Uid, BattleKind.Theater), x => Assert.Equal(detail, x.Json));
+        Assert.Equal(both, Assert.Single(local.Load(Uid, BattleKind.Onslaught)).Json);
+        Assert.Equal(0, Transfer()[2].Updated);
+    }
+
+    [Fact]
+    public void Restore_rejects_decreases_in_either_monthly_income()
+    {
+        var local = new LedgerStore(_new);
+        var backup = new LedgerStore(_old);
+        const string original = """{"current_primogems":100,"current_mora":200}""";
+        local.Save(Uid, Month(11, 1, original));
+        local.Save(Uid, Month(12, 1, original));
+        backup.Save(Uid, Month(11, 2, """{"current_primogems":99,"current_mora":300}"""));
+        backup.Save(Uid, Month(12, 2, """{"current_primogems":101,"current_mora":199}"""));
+        Assert.Equal(0, Transfer()[3].Updated);
+        Assert.All(local.Load(Uid), x => Assert.Equal(original, x.Json));
+    }
+
+    [Fact]
     public void Archives_keep_the_latest_version()
     {
         const string oldJson = """{"version":1}""";

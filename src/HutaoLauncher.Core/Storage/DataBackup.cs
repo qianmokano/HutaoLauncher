@@ -1,3 +1,5 @@
+using HutaoLauncher.Core.Ledger;
+using HutaoLauncher.Core.Records;
 using Microsoft.Data.Sqlite;
 
 namespace HutaoLauncher.Core.Storage;
@@ -44,8 +46,8 @@ public sealed class DataBackup(Database database)
         new("gacha_item", "祈愿记录", ["uid", "id"], "x.item_id = '' AND b.item_id <> ''", "item_id = b.item_id"),
         new("gacha_meta", null, ["item_id"]),
         new("battle_record", "战绩", ["uid", "kind", "schedule_id"],
-            "b.fetched_ms > x.fetched_ms", "start_ms = b.start_ms, end_ms = b.end_ms, fetched_ms = b.fetched_ms, json = b.json"),
-        new("travel_ledger", "旅行札记", ["uid", "month"], "b.fetched_ms > x.fetched_ms", "fetched_ms = b.fetched_ms, json = b.json"),
+            "prefer_battle(x.kind, x.json, b.json, b.fetched_ms > x.fetched_ms)", "start_ms = b.start_ms, end_ms = b.end_ms, fetched_ms = b.fetched_ms, json = b.json"),
+        new("travel_ledger", "旅行札记", ["uid", "month"], "b.fetched_ms > x.fetched_ms AND keep_income(x.json, b.json)", "fetched_ms = b.fetched_ms, json = b.json"),
         // 已经达成的不会变回未达成，只补上不知道的时间
         new("achievement", "成就", ["uid", "id"],
             $"""
@@ -192,6 +194,8 @@ public sealed class DataBackup(Database database)
     public List<RestoreCount> Restore(BackupFile backup)
     {
         using var connection = database.Open();
+        connection.CreateFunction<string, string, string, bool, bool>("prefer_battle", BattleRecord.PreferBackup);
+        connection.CreateFunction<string, string, bool>("keep_income", (local, incoming) => LedgerMonth.Parse(incoming).CanReplace(LedgerMonth.Parse(local)));
         connection.Execute("ATTACH DATABASE $path AS backup", ("$path", backup.DatabasePath));
         using var transaction = connection.BeginTransaction();
         var counts = new List<RestoreCount>();
