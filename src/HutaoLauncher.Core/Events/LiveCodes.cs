@@ -64,8 +64,7 @@ public sealed partial class LiveCodeClient(HttpClient http, string cacheFile)
     private LiveCodeList? _cache;
     private DateTimeOffset _failedAt;
 
-    public static string DefaultCacheFile => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HutaoLauncher", "codes.json");
+    public static string DefaultCacheFile => Path.Combine(AppData.Folder, "codes.json");
 
     /// <summary>可以反复调用，缓存没有过期时不联网。失败时继续使用原来的结果，没有时返回 null。</summary>
     public async Task<LiveCodeList?> GetAsync(DateTimeOffset now, CancellationToken ct = default)

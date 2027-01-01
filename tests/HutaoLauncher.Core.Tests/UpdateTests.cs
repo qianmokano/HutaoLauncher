@@ -202,8 +202,46 @@ public sealed class UpdateTests : IDisposable
         // 同名目录挡住新文件，复制到这里会失败
         Directory.CreateDirectory(Path.Combine(_layout.Target, "lib", "added.dll"));
         var swap = new FileSwap(_layout);
-        Assert.ThrowsAny<Exception>(swap.Apply);
-        Assert.ThrowsAny<Exception>(swap.Rollback);
+        Assert.Throws<IOException>(swap.Apply);
+        swap.Rollback();
+        Assert.True(Directory.Exists(Path.Combine(_layout.Target, "lib", "added.dll")));
+        AssertOld();
+    }
+
+    [Fact]
+    public void Rolls_back_file_and_directory_transitions()
+    {
+        Write(_layout.New, new() { ["HutaoLauncher.exe"] = "new", ["shared.dll/a/b"] = "nested", ["sub"] = "new" });
+        var swap = new FileSwap(_layout);
+        swap.Apply();
+        Assert.Equal("nested", Read("shared.dll/a/b"));
+        Assert.Equal("new", Read("sub"));
+        swap.Rollback();
+        AssertOld();
+    }
+
+    [Fact]
+    public void Rollback_tolerates_files_written_into_new_folders()
+    {
+        Write(_layout.New, new() { ["HutaoLauncher.exe"] = "new", ["added/a.dll"] = "new" });
+        var swap = new FileSwap(_layout);
+        swap.Apply();
+        File.WriteAllText(Path.Combine(_layout.Target, "added", "cache.txt"), "cache");
+        swap.Rollback();
+        Assert.Equal("cache", Read("added/cache.txt"));
+        Assert.False(File.Exists(Path.Combine(_layout.Target, "added", "a.dll")));
+        Assert.Equal("old", Read("HutaoLauncher.exe"));
+    }
+
+    [Fact]
+    public void Directory_transition_preserves_unlisted_files()
+    {
+        File.WriteAllText(Path.Combine(_layout.Target, "sub", "extra.txt"), "user");
+        Write(_layout.New, new() { ["HutaoLauncher.exe"] = "new", ["sub"] = "new" });
+        var swap = new FileSwap(_layout);
+        Assert.ThrowsAny<IOException>(swap.Apply);
+        swap.Rollback();
+        Assert.Equal("user", Read("sub/extra.txt"));
         AssertOld();
     }
 
@@ -215,6 +253,15 @@ public sealed class UpdateTests : IDisposable
         Assert.False(Exists("lib/added.dll"));
         Assert.DoesNotContain("added", Read("files.txt"));
         Assert.Equal("user", Read("user.txt"));
+    }
+
+    [Fact]
+    public void Update_test_uses_one_private_data_folder()
+    {
+        var folder = Path.Combine(_layout.Target, ".test-data");
+        Assert.Equal(folder, AppData.Resolve(_layout.New, true));
+        Assert.Equal(folder, AppData.Resolve(_layout.Target, true));
+        Assert.NotEqual(folder, AppData.Resolve(_layout.New, false));
     }
 
     [Fact]

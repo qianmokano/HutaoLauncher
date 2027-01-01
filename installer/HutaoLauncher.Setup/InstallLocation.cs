@@ -46,14 +46,18 @@ internal static class InstallLocation
     /// <summary>不能安装时返回原因。</summary>
     public static string? Check(string path)
     {
-        if (Same(path, GetInstalled()))
+        var installed = GetInstalled();
+        if (Same(path, installed))
             return null;
         if (CheckDrive(path) is { } problem)
             return problem;
         // 与 HutaoLauncher.iss 的 PrepareFolder 一致：Program Files 以外只接受空文件夹
         try
         {
-            if (!IsProtected(path) && (File.Exists(path) || Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any()))
+            var occupied = File.Exists(path) || Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any();
+            if (installed is not null && (occupied || Path.GetFullPath(path).StartsWith(installed + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+                return "移动时请选择原位置以外的空文件夹。";
+            if (occupied && !IsProtected(path))
                 return $"{path} 里已经有文件。请先删除这个文件夹，或选择别的位置。如果里面是以前解压的启动器，删除后设置和数据仍会保留。";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

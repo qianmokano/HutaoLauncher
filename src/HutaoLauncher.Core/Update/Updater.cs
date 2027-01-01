@@ -30,8 +30,26 @@ public static class Updater
             return true;
         try
         {
-            using var _ = layout.Lock();
-            Run(layout, processId, new Database(databasePath), log);
+            // 与 HutaoLauncher.iss 共用，旧版退出后安装和卸载也不能同时修改程序文件。
+            using var maintenance = new Mutex(false, @"Global\HutaoLauncher.Maintenance");
+            try
+            {
+                if (!maintenance.WaitOne(0))
+                    throw new IOException("正在安装、卸载或更新启动器，请稍后重试。");
+            }
+            catch (AbandonedMutexException)
+            {
+                // 前一个进程意外退出，当前线程已取得互斥锁。
+            }
+            try
+            {
+                using var _ = layout.Lock();
+                Run(layout, processId, new Database(databasePath), log);
+            }
+            finally
+            {
+                maintenance.ReleaseMutex();
+            }
         }
         catch (Exception e)
         {

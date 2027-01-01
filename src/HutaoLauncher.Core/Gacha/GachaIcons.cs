@@ -13,8 +13,7 @@ public sealed class GachaIcons(HttpClient http, GachaStore store, GachaClient cl
     private GachaMetadata? _metadata;
     private bool _updated;
 
-    public static string DefaultFolder => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HutaoLauncher", "icons");
+    public static string DefaultFolder => Path.Combine(AppData.Folder, "icons");
 
     /// <summary>返回本地图片路径；没有头像或下载失败时返回 null，本次运行不再重试。</summary>
     /// <param name="fallback">对照表里没有这个物品时使用的地址，同样只接受官方域名。</param>

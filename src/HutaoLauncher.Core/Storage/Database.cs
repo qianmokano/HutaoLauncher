@@ -124,8 +124,7 @@ public sealed class Database(string path)
     private readonly Lock _lock = new();
     private bool _ready;
 
-    public static string DefaultPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HutaoLauncher", "data.db");
+    public static string DefaultPath => Path.Combine(AppData.Folder, "data.db");
 
     public SqliteConnection Open()
     {

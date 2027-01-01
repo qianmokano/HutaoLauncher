@@ -42,8 +42,7 @@ public sealed partial class GameEventClient(HttpClient http, string cacheFile)
     private GameEventList? _cache;
     private (string Server, DateTimeOffset Time) _failed;
 
-    public static string DefaultCacheFile => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HutaoLauncher", "events.json");
+    public static string DefaultCacheFile => Path.Combine(AppData.Folder, "events.json");
 
     /// <summary>上次读取的结果，不联网；没有或属于别的区服时返回 null。</summary>
     public GameEventList? Load(string server)
