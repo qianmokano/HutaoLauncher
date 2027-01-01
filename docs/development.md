@@ -23,6 +23,7 @@
 | `src/HutaoLauncher.Core/Cultivation` | 养成目标和材料计算 |
 | `src/HutaoLauncher.Core/Ledger` | 旅行札记，按月存档 |
 | `src/HutaoLauncher.Core/Achievements` | 成就列表、完成情况和 UIAF 导入导出 |
+| `src/HutaoLauncher.Core/Storage` | 数据库，备份和恢复 |
 | `installer/HutaoLauncher.Setup` | 安装界面（WPF，.NET Framework 4.8），内嵌下面的安装包并静默运行 |
 | `installer` | Inno Setup 安装脚本和 Inno Setup 的简体中文翻译 |
 | `external/genshin-fps-unlock` | 上游 `UnlockerStub` 源码，**不要修改** |
@@ -75,6 +76,10 @@ tools/test-installer.ps1
 签名的是 CI 构建出的安装包，签名前请确认草稿来自自己推送的标签。
 
 ## 日常维护
+
+### 新增数据表时
+
+在 `src/HutaoLauncher.Core/Storage/DataBackup.cs` 里决定要不要备份，以及恢复时怎样与本机的记录合并，否则 `DataBackupTests` 会失败。登录凭据不能备份。
 
 ### 跟进上游
 

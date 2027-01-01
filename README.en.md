@@ -40,6 +40,7 @@ A Genshin Impact launcher for PC, supporting the China, Bilibili and global serv
 - **Traveler's Diary**: view the Primogems and Mora you earned each month and where the Primogems came from. Every month is saved on your PC, so you can still view it after it is gone from the official API.
 - **Achievements**: keeps track of your achievements by category. Imports and exports [UIAF](https://uigf.org/zh/standards/uiaf.html).
 - **Screenshots**: browse in-game screenshots, copy them or open them in their folder, or select several to copy or move to the Recycle Bin.
+- **Backup and restore**: saves your records to one file that you can restore after reinstalling Windows or moving to another PC. Restoring merges them with the records already there.
 - **Reminders**: sends a Windows notification when your resin reaches a chosen amount, all expeditions finish, your Realm Currency is full, the Parametric Transformer is ready, or a Spiral Abyss, Imaginarium Theater or Stygian Onslaught period is about to end unfinished. The launcher doesn't need to stay in the background.
 - **Updates**: when a new version is found, one click downloads, verifies and installs it, then restarts the launcher. If the new version fails to start, the old one is restored automatically.
 
@@ -153,6 +154,14 @@ A saved login stops working after you sign out in the game or change your passwo
 ### Livestream codes
 
 - Only the China and Bilibili servers are supported. Codes appear on the home page as they are released during the show and are hidden once they expire. Redeem them in the game's account settings. The launcher doesn't redeem them for you.
+
+### Backup and restore
+
+- Use "备份数据" (back up data) and "恢复数据" (restore data) in settings. A backup contains your play time, wish history, battle records, Traveler's Diary, achievements and build goals. It doesn't contain logins or launcher settings, so you need to sign in and set up the launcher again on a new PC.
+- Restoring merges the backup with the records on your PC and never clears them. You can restore the same backup more than once. The newer version of a battle record or diary month is kept, completed achievements never become incomplete, and existing build goals don't change.
+- Achievements you unticked and build goals you deleted after making the backup come back when you restore it.
+- Newer launcher versions can restore backups from older ones, but not the other way around.
+- Backup files aren't encrypted and contain your UID and game records, so don't share them publicly.
 
 ### Reminders
 

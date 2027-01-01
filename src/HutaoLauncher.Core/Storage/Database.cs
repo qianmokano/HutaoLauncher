@@ -117,6 +117,10 @@ public sealed class Database(string path)
         """,
     ];
 
+    internal static int LatestVersion => Migrations.Length;
+
+    internal string FilePath => path;
+
     private readonly Lock _lock = new();
     private bool _ready;
 
@@ -198,14 +202,14 @@ public sealed class Database(string path)
             File.Delete(BackupPath + suffix);
     }
 
-    private static SqliteConnection OpenRaw(string file)
+    internal static SqliteConnection OpenRaw(string file)
     {
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false, DefaultTimeout = 10 }.ToString());
         connection.Open();
         return connection;
     }
 
-    private static int Version(SqliteConnection connection) => connection.Query("PRAGMA user_version", x => x.GetInt32(0))[0];
+    internal static int Version(SqliteConnection connection) => connection.Query("PRAGMA user_version", x => x.GetInt32(0))[0];
 
     private static void Migrate(SqliteConnection connection)
     {
