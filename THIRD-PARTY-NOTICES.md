@@ -140,7 +140,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 - https://github.com/BTMuli/TeyvatGuide （Copyright (C) 2023-present BTMuli）
 - https://github.com/bcmdy/mihoyo-bbs-tools-rs （Copyright (c) 2021-2022 Womsxd，Copyright (c) 2026 bcmdy and MihoyoBBSTools RS contributors）
 
-HoYoLAB 接口参考了 https://github.com/Scighost/Starward 和 https://github.com/seriaati/genshin.py （均为 MIT）。战绩接口和数据格式参考了 Scighost/Starward 和 BTMuli/TeyvatGuide，角色和养成计算器的接口和数据格式参考了 BTMuli/TeyvatGuide 和 seriaati/genshin.py。
+HoYoLAB 接口参考了 https://github.com/Scighost/Starward 和 https://github.com/seriaati/genshin.py （均为 MIT）。战绩接口和数据格式参考了 Scighost/Starward 和 BTMuli/TeyvatGuide，角色和养成计算器的接口和数据格式参考了 BTMuli/TeyvatGuide 和 seriaati/genshin.py，旅行札记的接口和数据格式参考了 Scighost/Starward 和 seriaati/genshin.py。
 
 人机验证的接口参考了 https://github.com/BTMuli/TeyvatGuide 、https://github.com/seriaati/genshin.py 、https://github.com/nikolai1997/paimon-toolbox 和 https://github.com/MoMo-chan-987/MiyoQian （均为 MIT）。验证组件由极验提供，使用时从 geetest.com 加载，不随程序分发。
 

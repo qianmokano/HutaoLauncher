@@ -21,6 +21,7 @@
 | `src/HutaoLauncher.Core/Records` | 深境螺旋、幻想真境剧诗和幽境危战战绩 |
 | `src/HutaoLauncher.Core/Characters` | 已有角色的练度 |
 | `src/HutaoLauncher.Core/Cultivation` | 养成目标和材料计算 |
+| `src/HutaoLauncher.Core/Ledger` | 旅行札记，按月存档 |
 | `installer/HutaoLauncher.Setup` | 安装界面（WPF，.NET Framework 4.8），内嵌下面的安装包并静默运行 |
 | `installer` | Inno Setup 安装脚本和 Inno Setup 的简体中文翻译 |
 | `external/genshin-fps-unlock` | 上游 `UnlockerStub` 源码，**不要修改** |
@@ -116,6 +117,10 @@ tools/sync-upstream.sh 7.4   # 参数是上游已适配的游戏版本
 ### 养成计算器失效时
 
 地址在 `MiyousheClient.cs` 和 `HoyolabClient.cs` 的 `Calculator`，提交和返回的格式在 `src/HutaoLauncher.Core/Cultivation/CultivationService.cs`。材料、秘境和等级上限都由官方返回，新角色上线后不用修改。
+
+### 旅行札记失效时
+
+地址在 `MiyousheClient.cs` 和 `HoyolabClient.cs` 的 `Ledger`，返回的格式在 `src/HutaoLauncher.Core/Ledger`。接口只返回月份，年份按服务器日期推算。
 
 ### 活动倒计时缺少内容时
 

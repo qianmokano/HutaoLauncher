@@ -14,6 +14,7 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
     private const string Record = "https://api-takumi-record.mihoyo.com/game_record/app/genshin/api/";
     private const string Card = "https://api-takumi-record.mihoyo.com/game_record/app/card/wapi/";
     private const string Calculator = "https://api-takumi.mihoyo.com/event/e20200928calculate/";
+    private const string Ledger = "https://hk4e-api.mihoyo.com/event/ys_ledger/";
     private const string Luna = "https://api-takumi.mihoyo.com/event/luna/hk4e/";
 
     /// <summary>为 null 时不发送。</summary>
@@ -207,6 +208,24 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
         body["role_id"] = role.Uid;
         body["server"] = role.Region;
         return body.ToJsonString();
+    }
+
+    // ---- 旅行札记 ----
+    /// <param name="month">0 是本月。</param>
+    public async Task<JsonElement> GetLedgerAsync(Credentials x, GameRole role, int month, CancellationToken ct = default)
+    {
+        // 这个接口不用签名
+        var request = Get($"{Ledger}monthInfo?month={month}&bind_uid={role.Uid}&bind_region={role.Region}&bbs_presentation_style=fullscreen&bbs_auth_required=true&mys_source=GameRecord", x);
+        Add(request, ("Referer", "https://webstatic.mihoyo.com/"), ("X-Requested-With", "com.mihoyo.hyperion"));
+        try
+        {
+            return await SendAsync<JsonElement>(request, ct).ConfigureAwait(false);
+        }
+        catch (ApiException e) when (NeedsCaptcha(e))
+        {
+            // 启动器里的验证只用于战绩接口，换成别的错误码，避免界面提供
+            throw new ApiException(ApiException.Network, $"米游社要求验证，请在米游社 App 里查看一次旅行札记，完成验证后再刷新。（{e.Code}）");
+        }
     }
 
     // ---- 养成计算器 ----

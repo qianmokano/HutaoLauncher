@@ -165,6 +165,12 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
 
     internal void SaveCharacters(GameRole role, CharacterBox box) => store.SaveCharacters(role.Uid, box);
 
+    // ---- 旅行札记 ----
+    /// <param name="month">0 是本月。</param>
+    internal Task<JsonElement> GetLedgerAsync(GameRole role, int month, CancellationToken ct)
+        => role.IsGlobal ? WithHoyolabAsync(role, x => _hoyolab.GetLedgerAsync(x, role, month, ct))
+            : WithCredentialsAsync(role.Aid, x => Client.GetLedgerAsync(x, role, month, ct), ct);
+
     // ---- 养成计算器 ----
     internal Task<JsonElement> PostCalculatorAsync(GameRole role, string path, JsonObject body, CancellationToken ct)
         => role.IsGlobal ? WithHoyolabAsync(role, x => _hoyolab.PostCalculatorAsync(x, path, body, ct))

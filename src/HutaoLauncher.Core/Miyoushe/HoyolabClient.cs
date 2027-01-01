@@ -13,6 +13,7 @@ public sealed class HoyolabClient(HttpClient http)
 {
     private const string Record = "https://sg-act-public-api.hoyolab.com/event/game_record/app/genshin/api/";
     private const string Calculator = "https://sg-public-api.hoyolab.com/event/e20200928calculate/";
+    private const string Ledger = "https://sg-hk4e-api.hoyolab.com/event/ysledgeros/";
     private const string Sol = "https://sg-hk4e-api.hoyolab.com/event/sol/";
     private const string SignActId = "e202102251931481";
     private const string AppVersion = "4.24.0";
@@ -84,8 +85,22 @@ public sealed class HoyolabClient(HttpClient http)
     }
 
     /// <summary>换成别的错误码，避免界面提供只支持米游社的验证。</summary>
-    private static ApiException NeedsCaptcha(ApiException e)
-        => new(ApiException.Network, $"HoYoLAB 要求验证，请在 HoYoLAB App 或网页里查看一次战绩，完成验证后再刷新。（{e.Code}）");
+    private static ApiException NeedsCaptcha(ApiException e, string page = "战绩")
+        => new(ApiException.Network, $"HoYoLAB 要求验证，请在 HoYoLAB App 或网页里查看一次{page}，完成验证后再刷新。（{e.Code}）");
+
+    // ---- 旅行札记 ----
+    /// <param name="month">0 是本月。</param>
+    public async Task<JsonElement> GetLedgerAsync(Credentials x, GameRole role, int month, CancellationToken ct = default)
+    {
+        try
+        {
+            return await SendAsync<JsonElement>(Get($"{Ledger}month_info?month={month}&region={role.Region}&uid={role.Uid}&lang=zh-cn", x), ct).ConfigureAwait(false);
+        }
+        catch (ApiException e) when (MiyousheClient.NeedsCaptcha(e))
+        {
+            throw NeedsCaptcha(e, "旅行札记");
+        }
+    }
 
     // ---- 养成计算器 ----
     public Task<JsonElement> PostCalculatorAsync(Credentials x, string path, JsonObject data, CancellationToken ct = default)

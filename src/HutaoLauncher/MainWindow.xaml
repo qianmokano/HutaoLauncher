@@ -62,6 +62,11 @@
                         <FontIcon Glyph="&#xE716;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="札记" Tag="Ledger" ToolTipService.ToolTip="旅行札记">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE9D2;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="截图" Tag="Screenshot" ToolTipService.ToolTip="截图">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE91B;" />

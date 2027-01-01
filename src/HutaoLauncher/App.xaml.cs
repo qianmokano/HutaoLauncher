@@ -4,6 +4,7 @@ using HutaoLauncher.Core.Characters;
 using HutaoLauncher.Core.Cultivation;
 using HutaoLauncher.Core.Events;
 using HutaoLauncher.Core.Gacha;
+using HutaoLauncher.Core.Ledger;
 using HutaoLauncher.Core.Miyoushe;
 using HutaoLauncher.Core.PlayTime;
 using HutaoLauncher.Core.Records;
@@ -33,6 +34,7 @@ public partial class App : Application
     public static NoteViewModel Note { get; private set; } = null!;
     public static RecordViewModel Record { get; private set; } = null!;
     public static CharacterViewModel Character { get; private set; } = null!;
+    public static LedgerViewModel Ledger { get; private set; } = null!;
     public static UpdateViewModel Update { get; private set; } = null!;
     public static MainViewModel ViewModel { get; private set; } = null!;
 
@@ -71,6 +73,8 @@ public partial class App : Application
         Record = new RecordViewModel(miyoushe, records, new BattleRecordService(miyoushe, records), icons);
         Character = new CharacterViewModel(miyoushe, new CharacterService(miyoushe),
             new CultivationViewModel(new CultivationService(miyoushe), new CultivationStore(Database), icons), icons);
+        var ledger = new LedgerStore(Database);
+        Ledger = new LedgerViewModel(miyoushe, ledger, new LedgerService(miyoushe, ledger));
         Note = new NoteViewModel(miyoushe, new ToastScheduler("HutaoLauncher", Path.Combine(AppContext.BaseDirectory, "Assets", "Toast.png")));
         Home = new HomeViewModel(PlayTime, gacha, miyoushe);
         Events = new EventViewModel(new GameEventClient(Http, GameEventClient.DefaultCacheFile), miyoushe);
