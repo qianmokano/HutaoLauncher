@@ -39,6 +39,8 @@
             <Setter Property="VerticalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <!-- 里面的卡片自带底色，不能再叠一层，否则会比其他卡片亮 -->
+            <Setter Property="Background" Value="Transparent" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="CornerRadius" Value="{StaticResource TileCornerRadius}" />
@@ -61,6 +63,9 @@
                         <Setter Target="LinkCard.(Grid.Row)" Value="1" />
                         <Setter Target="LinkCard.(Grid.Column)" Value="0" />
                         <Setter Target="LinkCard.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="LinkCard.Margin" Value="0,12,0,0" />
+                        <!-- 按钮会盖住梅花，调淡避免干扰 -->
+                        <Setter Target="Plum.Opacity" Value="0.4" />
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>
@@ -98,12 +103,12 @@
 
                     <!-- 横幅底色较深，里面的控件固定用深色样式 -->
                     <Grid
-                        Height="240"
+                        Height="208"
                         Background="{ThemeResource HeroBackgroundBrush}"
                         CornerRadius="10"
                         RequestedTheme="Dark">
                         <!-- 比横幅高，上下裁掉一点，让梅花撑满右半边 -->
-                    <controls:PlumArt Height="300" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <controls:PlumArt x:Name="Plum" Height="264" HorizontalAlignment="Right" VerticalAlignment="Center" />
                         <Grid Padding="24,20,24,16">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="*" />
@@ -247,40 +252,39 @@
                         </ItemsControl>
                     </StackPanel>
 
-                    <ItemsControl ItemsSource="{x:Bind Today.Cards, Mode=OneWay}" Visibility="{x:Bind Today.HasAny, Mode=OneWay}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Spacing="12" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:TodayCard">
-                                <Button
-                                    AutomationProperties.Name="{x:Bind Description}"
-                                    Click="Today_Click"
-                                    Style="{StaticResource GlanceStyle}"
-                                    Tag="{x:Bind}"
-                                    ToolTipService.ToolTip="打开养成">
-                                    <StackPanel Padding="16,12" Style="{StaticResource TileStyle}">
-                                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="今天可以刷" />
-                                        <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind Detail}" TextWrapping="Wrap" />
-                                        <ItemsControl IsTabStop="False" ItemsSource="{x:Bind Places}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate x:DataType="vm:TodayPlace">
-                                                    <StackPanel Margin="0,8,0,0">
-                                                        <TextBlock Text="{x:Bind Materials}" TextWrapping="Wrap" />
-                                                        <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind Detail}" TextWrapping="Wrap" />
-                                                    </StackPanel>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition />
+                            <ColumnDefinition />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <Button AutomationProperties.Name="今日时长" Click="Glance_Click" Style="{StaticResource GlanceStyle}" Tag="PlayTime">
+                            <controls:StatTile
+                                Detail="{x:Bind Overview.Time.Detail, Mode=OneWay}"
+                                Label="今日时长"
+                                Percent="{x:Bind Overview.Time.Percent, Mode=OneWay}"
+                                Unit="{x:Bind Overview.Time.Unit, Mode=OneWay}"
+                                Value="{x:Bind Overview.Time.Value, Mode=OneWay}" />
+                        </Button>
+                        <Button Grid.Column="1" AutomationProperties.Name="原粹树脂" Click="Glance_Click" Style="{StaticResource GlanceStyle}" Tag="Note">
+                            <controls:StatTile
+                                Detail="{x:Bind Overview.Resin.Detail, Mode=OneWay}"
+                                Label="原粹树脂"
+                                Percent="{x:Bind Overview.Resin.Percent, Mode=OneWay}"
+                                Unit="{x:Bind Overview.Resin.Unit, Mode=OneWay}"
+                                Value="{x:Bind Overview.Resin.Value, Mode=OneWay}" />
+                        </Button>
+                        <Button Grid.Column="2" AutomationProperties.Name="角色活动祈愿" Click="Glance_Click" Style="{StaticResource GlanceStyle}" Tag="Gacha">
+                            <controls:StatTile
+                                Detail="{x:Bind Overview.Wish.Detail, Mode=OneWay}"
+                                Label="角色活动祈愿"
+                                Percent="{x:Bind Overview.Wish.Percent, Mode=OneWay}"
+                                Unit="{x:Bind Overview.Wish.Unit, Mode=OneWay}"
+                                Value="{x:Bind Overview.Wish.Value, Mode=OneWay}" />
+                        </Button>
+                    </Grid>
 
-                    <Grid ColumnSpacing="12" RowSpacing="12">
+                    <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="1.12*" />
                             <ColumnDefinition Width="*" />
@@ -294,6 +298,7 @@
                             <Grid>
                                 <TextBlock VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="解锁帧率" />
                                 <ToggleSwitch
+                                    Margin="0,-10,-12,-10"
                                     MinWidth="0"
                                     HorizontalAlignment="Right"
                                     AutomationProperties.Name="解锁帧率"
@@ -301,7 +306,7 @@
                                     OffContent=""
                                     OnContent="" />
                             </Grid>
-                            <Grid Margin="0,4,0,0">
+                            <Grid Margin="0,12,0,0">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <NumberBox
                                         Width="84"
@@ -372,6 +377,7 @@
                                 </StackPanel>
                                 <ToggleSwitch
                                     Grid.Column="2"
+                                    Margin="0,0,-12,0"
                                     MinWidth="0"
                                     VerticalAlignment="Center"
                                     AutomationProperties.Name="启动 BetterGI 并开始识别"
@@ -398,6 +404,7 @@
                                 </StackPanel>
                                 <ToggleSwitch
                                     Grid.Column="2"
+                                    Margin="0,0,-12,0"
                                     MinWidth="0"
                                     VerticalAlignment="Center"
                                     AutomationProperties.Name="记录游戏时长"
@@ -408,37 +415,38 @@
                         </Grid>
                     </Grid>
 
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition />
-                            <ColumnDefinition />
-                            <ColumnDefinition />
-                        </Grid.ColumnDefinitions>
-                        <Button AutomationProperties.Name="今日时长" Click="Glance_Click" Style="{StaticResource GlanceStyle}" Tag="PlayTime">
-                            <controls:StatTile
-                                Detail="{x:Bind Overview.Time.Detail, Mode=OneWay}"
-                                Label="今日时长"
-                                Percent="{x:Bind Overview.Time.Percent, Mode=OneWay}"
-                                Unit="{x:Bind Overview.Time.Unit, Mode=OneWay}"
-                                Value="{x:Bind Overview.Time.Value, Mode=OneWay}" />
-                        </Button>
-                        <Button Grid.Column="1" AutomationProperties.Name="原粹树脂" Click="Glance_Click" Style="{StaticResource GlanceStyle}" Tag="Note">
-                            <controls:StatTile
-                                Detail="{x:Bind Overview.Resin.Detail, Mode=OneWay}"
-                                Label="原粹树脂"
-                                Percent="{x:Bind Overview.Resin.Percent, Mode=OneWay}"
-                                Unit="{x:Bind Overview.Resin.Unit, Mode=OneWay}"
-                                Value="{x:Bind Overview.Resin.Value, Mode=OneWay}" />
-                        </Button>
-                        <Button Grid.Column="2" AutomationProperties.Name="角色活动祈愿" Click="Glance_Click" Style="{StaticResource GlanceStyle}" Tag="Gacha">
-                            <controls:StatTile
-                                Detail="{x:Bind Overview.Wish.Detail, Mode=OneWay}"
-                                Label="角色活动祈愿"
-                                Percent="{x:Bind Overview.Wish.Percent, Mode=OneWay}"
-                                Unit="{x:Bind Overview.Wish.Unit, Mode=OneWay}"
-                                Value="{x:Bind Overview.Wish.Value, Mode=OneWay}" />
-                        </Button>
-                    </Grid>
+                    <ItemsControl ItemsSource="{x:Bind Today.Cards, Mode=OneWay}" Visibility="{x:Bind Today.HasAny, Mode=OneWay}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="12" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:TodayCard">
+                                <Button
+                                    AutomationProperties.Name="{x:Bind Description}"
+                                    Click="Today_Click"
+                                    Style="{StaticResource GlanceStyle}"
+                                    Tag="{x:Bind}"
+                                    ToolTipService.ToolTip="打开养成">
+                                    <StackPanel Padding="16,12" Style="{StaticResource TileStyle}">
+                                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="今天可以刷" />
+                                        <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind Detail}" TextWrapping="Wrap" />
+                                        <ItemsControl IsTabStop="False" ItemsSource="{x:Bind Places}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:TodayPlace">
+                                                    <StackPanel Margin="0,8,0,0">
+                                                        <TextBlock Text="{x:Bind Materials}" TextWrapping="Wrap" />
+                                                        <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind Detail}" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
 
                     <Grid ColumnSpacing="12" Visibility="{x:Bind Events.HasAny, Mode=OneWay}">
                         <Grid.ColumnDefinitions>

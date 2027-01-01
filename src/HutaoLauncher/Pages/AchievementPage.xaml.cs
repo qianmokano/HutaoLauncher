@@ -2,6 +2,7 @@ using HutaoLauncher.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using Microsoft.Windows.Storage.Pickers;
 
@@ -28,6 +29,8 @@ public sealed partial class AchievementPage : Page
         if (((ListView)sender).SelectedItem is AchievementGoalItem goal)
             ViewModel.Goal = goal;
     }
+
+    private void Search_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) => args.Handled = SearchBox.Focus(FocusState.Keyboard);
 
     private void OnlyUnfinished_Click(object sender, RoutedEventArgs e) => ViewModel.OnlyUnfinished = ((ToggleButton)sender).IsChecked == true;
 

@@ -77,7 +77,23 @@ public sealed partial class CharacterPage : Page
 
     private async void Toggle_Click(object sender, RoutedEventArgs e) => await ViewModel.Cultivation.ToggleAsync(PlanOf(sender));
 
-    private async void Delete_Click(object sender, RoutedEventArgs e) => await ViewModel.Cultivation.DeleteAsync(PlanOf(sender));
+    private async void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        var goal = (GoalItem)((FrameworkElement)sender).Tag;
+        if (this.DialogRoot() is not { } root)
+            return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = root,
+            Title = $"删除{goal.Name}的养成目标？",
+            Content = new TextBlock { Text = "只想暂时不计算它的材料时，可以改用“暂不计入”。", TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = "删除",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            await ViewModel.Cultivation.DeleteAsync(goal.Plan);
+    }
 
     private static CultivationPlan PlanOf(object sender) => ((GoalItem)((FrameworkElement)sender).Tag).Plan;
 
@@ -86,7 +102,7 @@ public sealed partial class CharacterPage : Page
 
     private bool Both(bool x, bool y) => x && y;
 
-    private Visibility IsWorking(bool x, bool y) => x || y ? Visibility.Visible : Visibility.Collapsed;
+    private bool Either(bool x, bool y) => x || y;
 
     private Visibility IsNot(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
 

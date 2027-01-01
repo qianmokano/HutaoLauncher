@@ -8,61 +8,44 @@
         <!-- MaxWidth 不能直接放在 ScrollViewer 的子元素上，否则窗口较宽时内容会偏右并被裁掉 -->
         <Grid Padding="24,20,24,20">
             <StackPanel MaxWidth="1020" Spacing="{StaticResource SettingsCardSpacing}">
-                <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="游戏时长统计" />
-                        <TextBlock
-                            Grid.Column="1"
-                            Margin="0,0,0,5"
-                            VerticalAlignment="Bottom"
-                            Style="{StaticResource TileLabelStyle}"
-                            Text="基于游戏运行时长，不是实际在线时长，仅供参考"
-                            TextTrimming="CharacterEllipsis"
-                            TextWrapping="NoWrap" />
-                    </Grid>
-                    <ComboBox
-                        Grid.Column="1"
-                        MinWidth="110"
-                        VerticalAlignment="Center"
-                        AutomationProperties.Name="区服"
-                        ItemsSource="{x:Bind ViewModel.RegionNames}"
-                        SelectedIndex="{x:Bind ViewModel.RegionIndex, Mode=TwoWay}" />
-                    <Button
-                        Grid.Column="2"
-                        Width="32"
-                        Height="32"
-                        Padding="0"
-                        VerticalAlignment="Center"
-                        AutomationProperties.Name="更多"
-                        IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
-                        ToolTipService.ToolTip="更多">
-                        <FontIcon FontSize="14" Glyph="&#xE712;" />
-                        <Button.Flyout>
-                            <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                <MenuFlyoutItem Click="Import_Click" Text="从 Starward 导入" ToolTipService.ToolTip="只读取时长，可以重复导入。Starward 把 B 服时长记为国服，导入后也算作国服" />
-                            </MenuFlyout>
-                        </Button.Flyout>
-                    </Button>
-                </Grid>
+                <local:PageHeader
+                    Title="游戏时长"
+                    Subtitle="基于游戏运行时长，不是实际在线时长，仅供参考">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ComboBox
+                            MinWidth="110"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="区服"
+                            ItemsSource="{x:Bind ViewModel.RegionNames}"
+                            SelectedIndex="{x:Bind ViewModel.RegionIndex, Mode=TwoWay}" />
+                        <Button
+                            Width="32"
+                            Height="32"
+                            Padding="0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="更多"
+                            IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                            ToolTipService.ToolTip="更多">
+                            <FontIcon FontSize="14" Glyph="&#xE712;" />
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuFlyoutItem Click="Import_Click" Text="从 Starward 导入" ToolTipService.ToolTip="只读取时长，可以重复导入。Starward 把 B 服时长记为国服，导入后也算作国服" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+                </local:PageHeader>
                 <InfoBar
                     CloseButtonClick="Message_Close"
                     IsOpen="{x:Bind ViewModel.HasMessage, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.HasMessage, Mode=OneWay}"
                     Message="{x:Bind ViewModel.Message, Mode=OneWay}"
                     Severity="{x:Bind ViewModel.MessageSeverity, Mode=OneWay}" />
 
                 <ItemsControl ItemsSource="{x:Bind ViewModel.Stats, Mode=OneWay}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <local:EqualGrid FillRows="True" MinItemWidth="156" Spacing="4" />
+                            <local:EqualGrid FillRows="True" MinItemWidth="156" Spacing="8" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
@@ -82,23 +65,21 @@
                         <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.BarsTotal, Mode=OneWay}" />
                     </Grid>
                     <Grid Margin="0,16,0,0">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="100" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="52" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Margin="0,-8,0,0" Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.AxisTop, Mode=OneWay}" />
-                        <TextBlock VerticalAlignment="Center" Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.AxisMiddle, Mode=OneWay}" />
-                        <TextBlock Margin="0,0,0,-8" VerticalAlignment="Bottom" Style="{StaticResource TileLabelStyle}" Text="0" />
-                        <Rectangle Grid.Column="1" Height="1" VerticalAlignment="Top" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                        <Rectangle Grid.Column="1" Height="1" VerticalAlignment="Center" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                        <Rectangle Grid.Column="1" Height="1" VerticalAlignment="Bottom" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                        <!-- 刻度单独成一层，高度与柱子一致，零线才能对上柱子底部 -->
+                        <Grid Height="100" VerticalAlignment="Top">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="52" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Margin="0,-8,0,0" Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.AxisTop, Mode=OneWay}" />
+                            <TextBlock VerticalAlignment="Center" Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.AxisMiddle, Mode=OneWay}" />
+                            <TextBlock Margin="0,0,0,-8" VerticalAlignment="Bottom" Style="{StaticResource TileLabelStyle}" Text="0" />
+                            <Rectangle Grid.Column="1" Height="1" VerticalAlignment="Top" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                            <Rectangle Grid.Column="1" Height="1" VerticalAlignment="Center" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                            <Rectangle Grid.Column="1" Height="1" VerticalAlignment="Bottom" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                        </Grid>
                         <ItemsControl
-                            Grid.RowSpan="2"
-                            Grid.Column="1"
+                            Margin="52,0,0,0"
                             AutomationProperties.Name="时长柱状图"
                             ItemsSource="{x:Bind ViewModel.Bars, Mode=OneWay}">
                             <ItemsControl.ItemsPanel>

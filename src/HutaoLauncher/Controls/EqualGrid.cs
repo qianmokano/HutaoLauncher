@@ -10,6 +10,8 @@ public sealed partial class EqualGrid : Panel
     /// <summary>为 0 时全部排在一行。</summary>
     public double MinItemWidth { get; set; }
     public double Spacing { get; set; }
+    /// <summary>为 0 时不限制。</summary>
+    public int MaxColumns { get; set; }
     /// <summary>减少列数，让每一行都排满，例如 6 个元素只会排成 6、3、2 或 1 列。</summary>
     public bool FillRows { get; set; }
 
@@ -18,6 +20,8 @@ public sealed partial class EqualGrid : Panel
         var columns = Children.Count;
         if (MinItemWidth > 0 && !double.IsInfinity(width))
             columns = Math.Min(columns, (int)((width + Spacing) / (MinItemWidth + Spacing)));
+        if (MaxColumns > 0)
+            columns = Math.Min(columns, MaxColumns);
         columns = Math.Max(1, columns);
         while (FillRows && Children.Count % columns != 0)
             columns--;
