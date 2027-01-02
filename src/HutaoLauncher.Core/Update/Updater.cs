@@ -13,6 +13,8 @@ public static class Updater
     private const string ApplyArgument = "--apply-update";
     private const string ReadyArgument = "--update-ready";
     public const string FailedArgument = "--update-failed";
+    /// <summary>与 HutaoLauncher.iss 共用，安装、卸载或更新期间持有。</summary>
+    private const string MaintenanceName = @"Global\HutaoLauncher.Maintenance";
 
     private static readonly TimeSpan ExitTimeout = TimeSpan.FromSeconds(60);
     /// <summary>首次启动要等杀毒软件扫描，留得宽一些。</summary>
@@ -30,8 +32,8 @@ public static class Updater
             return true;
         try
         {
-            // 与 HutaoLauncher.iss 共用，旧版退出后安装和卸载也不能同时修改程序文件。
-            using var maintenance = new Mutex(false, @"Global\HutaoLauncher.Maintenance");
+            // 旧版退出后安装和卸载也不能同时修改程序文件。
+            using var maintenance = new Mutex(false, MaintenanceName);
             try
             {
                 if (!maintenance.WaitOne(0))
@@ -59,6 +61,36 @@ public static class Updater
         return true;
     }
 
+    /// <summary>正在安装、卸载或更新。只检查，不会一直占用。</summary>
+    /// <param name="timeout">最多等它结束多久。</param>
+    public static bool IsUnderMaintenance(TimeSpan timeout, string name = MaintenanceName)
+    {
+        try
+        {
+            if (!Mutex.TryOpenExisting(name, out var maintenance))
+                return false;
+            using (maintenance)
+            {
+                try
+                {
+                    if (!maintenance.WaitOne(timeout))
+                        return true;
+                }
+                catch (AbandonedMutexException)
+                {
+                    // 上次意外退出，当前线程已取得互斥锁。
+                }
+                maintenance.ReleaseMutex();
+                return false;
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // 只在安装、卸载或更新期间存在，没有权限打开也说明正在进行
+            return true;
+        }
+    }
+
     private static void Run(UpdateLayout layout, int processId, Database database, Action<Exception> log)
     {
         var swap = new FileSwap(layout);
@@ -67,11 +99,8 @@ public static class Updater
         {
             WaitForExit(processId);
             // 游戏可能仍在使用旧版的解锁组件
-            using (var game = GameSession.FindRunningGame())
-            {
-                if (game is not null)
-                    throw new InvalidOperationException("游戏正在运行，没有更新。");
-            }
+            if (GameSession.IsGameRunningInAnySession())
+                throw new InvalidOperationException("游戏正在运行，没有更新。");
             database.Backup();
             database.BeginUpdate();
             backedUp = true;

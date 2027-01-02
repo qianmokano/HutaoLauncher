@@ -251,6 +251,12 @@ begin
     and RunIcacls('"' + Folder + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX');
 end;
 
+{ Program Files 本来就不允许普通程序修改 }
+function IsInProgramFiles(const Folder: String): Boolean;
+begin
+  Result := Pos(Lowercase(ExpandConstant('{commonpf}\')), Lowercase(Folder)) = 1;
+end;
+
 { 启动器以管理员身份运行，别的磁盘默认允许普通程序修改文件，所以要给安装目录单独设置权限：
   管理员和系统可以修改，其他用户只能读取和运行。只对新建的空目录和以前安装的目录设置，不改动用户已有的文件。 }
 function PrepareFolder: String;
@@ -259,7 +265,7 @@ var
 begin
   Result := '';
   Folder := ExpandConstant('{app}');
-  if Pos(Lowercase(ExpandConstant('{commonpf}\')), Lowercase(Folder)) = 1 then
+  if IsInProgramFiles(Folder) then
     Exit;
   { 已登记的安装位置，可以有文件。用户删除后，普通程序可能在原处重新创建了文件夹，这时当作新位置 }
   if (CompareText(RemoveBackslash(GetPreviousLocation), Folder) = 0) and IsOwnedByAdministrators(Folder) then
@@ -303,6 +309,9 @@ begin
   { 自动更新中断后可能没有 exe，但有 .update }
   if (PreviousFolder = '') or (CompareText(PreviousFolder, Folder) = 0)
     or not (FileExists(PreviousFolder + '\{#Exe}') or DirExists(PreviousFolder + '\.update')) then
+    PreviousFolder := '';
+  { 与 InstallLocation.cs 的 GetInstalled 一致。普通程序冒充的文件夹不清理，否则会以管理员身份删除它指定的文件 }
+  if (PreviousFolder <> '') and not IsInProgramFiles(PreviousFolder) and not IsOwnedByAdministrators(PreviousFolder) then
     PreviousFolder := '';
   if PreviousFolder <> '' then
   begin
@@ -373,6 +382,9 @@ begin
   end;
   if CurStep <> ssPostInstall then
     Exit;
+  { 移动后没有选择创建桌面快捷方式时，旧的会指向已删除的程序 }
+  if (PreviousFolder <> '') and not WizardIsTaskSelected('desktopicon') then
+    DeleteFile(ExpandConstant('{autodesktop}\{#App}.lnk'));
   { 删除旧版有、新版没有的文件 }
   NewFiles := TStringList.Create;
   try

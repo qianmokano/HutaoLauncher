@@ -27,10 +27,10 @@ public sealed class GachaIcons(HttpClient http, GachaStore store, GachaClient cl
     /// <param name="fallback">对照表里没有这个物品时使用的地址，同样只接受官方域名。</param>
     public async Task<string?> GetAsync(string itemId, string? fallback = null, CancellationToken ct = default)
     {
-        if (!IsValidId(itemId) || _failed.ContainsKey(itemId))
-            return null;
         if (FindCached(itemId) is { } cached)
             return cached;
+        if (!IsValidId(itemId) || _failed.ContainsKey(itemId))
+            return null;
         var file = PathOf(itemId);
         try
         {
@@ -47,6 +47,9 @@ public sealed class GachaIcons(HttpClient http, GachaStore store, GachaClient cl
 
         string? Fail()
         {
+            // 同时进行的另一个请求可能已经下载好，正在使用的文件不能覆盖
+            if (FindCached(itemId) is { } other)
+                return other;
             _failed.TryAdd(itemId, 0);
             return null;
         }

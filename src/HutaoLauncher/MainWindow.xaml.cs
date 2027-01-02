@@ -19,6 +19,8 @@ public sealed partial class MainWindow : Window
     private static readonly TimeSpan PaneAnimationDuration = TimeSpan.FromMilliseconds(200);
 
     private readonly OverlappedPresenter _presenter;
+    /// <summary>要一直持有，否则收不到对比度主题的变化。</summary>
+    private AccessibilitySettings? _accessibility;
     private Storyboard? _shiftAnimation;
     private bool _isTogglingPane;
     private bool _exiting;
@@ -66,6 +68,7 @@ public sealed partial class MainWindow : Window
         // 菜单按钮加载后才能设置；跟随系统时，系统主题变化后也要更新
         AppTitleBar.Loaded += (_, _) => ApplyTitleBarTheme();
         Root.ActualThemeChanged += (_, _) => ApplyTitleBarTheme();
+        WatchHighContrast();
         Nav.SelectedItem = HomeItem;
         UpdatePaneWidth();
         WindowAspectRatio.Lock(this, BackgroundRatio, ClearMinimumSize, SetMinimumSize);
@@ -94,7 +97,7 @@ public sealed partial class MainWindow : Window
     /// <summary>
     /// 启动页的标题栏叠在背景图上，固定用白字。菜单按钮在侧栏的底色上，展开后图标和名称也是，仍然跟随主题。
     /// </summary>
-    private void ApplyTitleBarTheme()
+    internal void ApplyTitleBarTheme()
     {
         AppTitleBar.RequestedTheme = IsHome && !IsPaneInline ? ElementTheme.Dark : ElementTheme.Default;
         if (AppTitleBar.FindDescendant("PART_PaneToggleButton") is Button toggle)
@@ -113,8 +116,21 @@ public sealed partial class MainWindow : Window
         };
     }
 
+    private void WatchHighContrast()
+    {
+        try
+        {
+            _accessibility = new AccessibilitySettings();
+            _accessibility.HighContrastChanged += (_, _) => DispatcherQueue.TryEnqueue(ApplyTitleBarTheme);
+        }
+        catch (Exception)
+        {
+            // 桌面程序里可能不能订阅，App 也会在系统颜色变化后更新
+        }
+    }
+
     /// <summary>主题色变化后，切换一次主题才会更新正在显示的控件。</summary>
-    private void ReloadTheme()
+    internal void ReloadTheme()
     {
         Root.RequestedTheme = Root.ActualTheme == ElementTheme.Dark ? ElementTheme.Light : ElementTheme.Dark;
         ApplyTheme();
@@ -144,6 +160,9 @@ public sealed partial class MainWindow : Window
     /// <summary>没有显示过或已经转到后台。</summary>
     public bool IsHidden => !AppWindow.IsVisible;
 
+    /// <summary>已经开始退出，不能再显示窗口或启动游戏。</summary>
+    internal bool IsExiting => _exiting;
+
     internal async Task ExitAsync()
     {
         if (_exiting)
@@ -153,7 +172,17 @@ public sealed partial class MainWindow : Window
         await Task.Yield();
         try
         {
-            await App.ViewModel.StopBackgroundTasksAsync().WaitAsync(TimeSpan.FromSeconds(3));
+            // 最多还要等几秒，期间不能再操作，否则更改的设置不会保存
+            AppWindow.Hide();
+            var stopping = App.ViewModel.StopBackgroundTasksAsync();
+            // 让这时打开的启动器成为第一个实例，而不是通知这一个后退出。
+            // 更新时不行：新的启动器会清理更新目录，也会占用要替换的文件
+            if (!App.Update.InstallCommand.IsRunning)
+            {
+                App.ViewModel.SaveAndClose();
+                ((App)Application.Current).StopListening();
+            }
+            await stopping.WaitAsync(TimeSpan.FromSeconds(3));
         }
         catch (Exception e)
         {
@@ -172,6 +201,8 @@ public sealed partial class MainWindow : Window
 
     public void BringToFront()
     {
+        if (_exiting)
+            return;
         AppWindow.Show();
         if (_presenter.State == OverlappedPresenterState.Minimized)
             _presenter.Restore();

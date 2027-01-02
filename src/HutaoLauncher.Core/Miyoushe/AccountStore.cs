@@ -35,7 +35,7 @@ public sealed class AccountStore(Database database)
         set => SetValue("device_fp", value ?? "");
     }
 
-    /// <summary>这个角色上次自动签到有结果的日期（北京时间）。</summary>
+    /// <summary>这个角色上次自动签到有结果的日期（北京时间），以官方返回的为准。</summary>
     internal string? GetAutoSignDate(string uid) => GetValue(AutoSignKey(uid));
 
     internal void SetAutoSignDate(LoginSession session, string date) => SetCache(session, AutoSignKey(session.Uid), date);
@@ -135,6 +135,8 @@ public sealed class AccountStore(Database database)
     internal bool TryRefreshCredentials(Credentials x, byte[] previous)
     {
         using var connection = database.Open();
+        // 覆盖被替换的内容，避免旧凭据留在文件里
+        connection.Execute("PRAGMA secure_delete = ON");
         return connection.Execute("UPDATE account SET secret = $secret WHERE aid = $aid AND secret = $previous",
             ("$aid", x.Aid), ("$secret", Encrypt(x)), ("$previous", previous)) == 1;
     }
@@ -143,6 +145,8 @@ public sealed class AccountStore(Database database)
     internal void Save(Credentials x, IEnumerable<GameRole> roles)
     {
         using var connection = database.Open();
+        // 覆盖被替换的内容，避免旧凭据留在文件里
+        connection.Execute("PRAGMA secure_delete = ON");
         using var transaction = connection.BeginTransaction();
         connection.Execute("INSERT OR REPLACE INTO account (aid, secret) VALUES ($aid, $secret)", ("$aid", x.Aid), ("$secret", Encrypt(x)));
         connection.Execute("INSERT OR REPLACE INTO kv (key, value) VALUES ($key, $token)", ("$key", SessionKey(x.Aid)), ("$token", Guid.NewGuid().ToString("N")));

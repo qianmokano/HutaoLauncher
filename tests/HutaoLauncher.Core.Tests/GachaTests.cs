@@ -299,6 +299,110 @@ public sealed class GachaTests : IDisposable
     }
 
     [Fact]
+    public async Task Icon_written_by_another_request_is_used()
+    {
+        var folder = Path.Combine(_dir, "icons");
+        var file = Path.Combine(folder, "10000002.img");
+        var offline = false;
+        // 下载失败前，另一个请求已经写好了同一个文件
+        var http = new FakeHttp((_, _) =>
+        {
+            if (!offline)
+            {
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(file, "RIFF-other");
+            }
+            throw new HttpRequestException("failed");
+        });
+        _store.SaveMetadata([new GachaMetaItem("10000002", "神里绫华", "角色", 5, "https://act-webstatic.mihoyo.com/a.png")]);
+        var icons = new GachaIcons(http.Client, _store, Client, folder);
+        Assert.Equal(file, await icons.GetAsync("10000002"));
+
+        // 失败过以后才有缓存的，也能使用
+        File.Delete(file);
+        offline = true;
+        Assert.Null(await icons.GetAsync("10000002"));
+        File.WriteAllText(file, "RIFF-other");
+        Assert.Equal(file, await icons.GetAsync("10000002"));
+    }
+
+    private async Task<List<GachaItem>> ImportAsync(params GachaItem[] source)
+    {
+        var items = (await Client.TryLoadMetadataAsync(source)).Complete(source);
+        Uigf.EnsureComplete(items);
+        _store.Save(items);
+        return _store.Load(Uid);
+    }
+
+    [Fact]
+    public async Task Import_translates_names_missing_from_local_metadata()
+    {
+        _store.SaveMetadata([new GachaMetaItem("11301", "冷刃", "武器", 3)]);
+        var english = Item(1, five: true) with { Name = "Kamisato Ayaka", ItemType = "Character" };
+        Assert.Equal([Item(1, five: true)], await ImportAsync(english));
+        Assert.Single(_http.Requests);
+        // 已经够用时不再联网
+        await ImportAsync(english);
+        Assert.Single(_http.Requests);
+    }
+
+    [Fact]
+    public async Task Names_imported_offline_are_translated_by_the_next_sync()
+    {
+        _noMetadata = true;
+        var english = Item(1, five: true) with { Name = "Kamisato Ayaka", ItemType = "Character" };
+        Assert.Equal([english, Item(2)], await ImportAsync(english, Item(2)));
+
+        _noMetadata = false;
+        _server.Add(Item(3));
+        await Client.SyncAsync(Url);
+        Assert.Equal([Item(1, five: true), Item(2), Item(3)], _store.Load(Uid));
+    }
+
+    [Fact]
+    public void Filling_item_id_keeps_the_chinese_name()
+    {
+        _store.Save([Item(1) with { ItemId = "" }]);
+        _store.Save([Item(1) with { Name = "Cool Steel", ItemType = "Weapon" }]);
+        Assert.Equal([Item(1)], _store.Load(Uid));
+    }
+
+    [Theory]
+    [InlineData("Cool Steel")]
+    [InlineData("冷たい刃")]
+    public async Task Import_rejects_foreign_names_without_item_id(string name)
+    {
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => ImportAsync(Item(1), Item(2) with { ItemId = "", Name = name }));
+        Assert.Contains(name, error.Message);
+        Assert.Empty(_store.LoadUids());
+    }
+
+    [Fact]
+    public async Task Sync_does_not_look_up_unknown_names_every_time()
+    {
+        _store.Save([Item(1) with { ItemId = "", Name = "未知物品" }]);
+        _server.Add(Item(2));
+        var client = Client;
+        int Lookups() => _http.Requests.Count(x => x.Request.RequestUri!.AbsolutePath.EndsWith("/platsimulator/config"));
+        // 查询失败不算查不到
+        _noMetadata = true;
+        await client.SyncAsync(Url);
+        _noMetadata = false;
+        _http.Requests.Clear();
+        await client.SyncAsync(Url);
+        // 卡池里的记录查到后，再为保存的记录确认一次
+        Assert.Equal(2, Lookups());
+        await client.SyncAsync(Url);
+        Assert.Equal(2, Lookups());
+
+        // 对照表里有了以后不用联网也会补上
+        _store.SaveMetadata([new GachaMetaItem("10000099", "未知物品", "角色", 5)]);
+        await client.SyncAsync(Url);
+        Assert.Equal(2, Lookups());
+        Assert.Equal("10000099", _store.Load(Uid)[0].ItemId);
+    }
+
+    [Fact]
     public void Uigf_roundtrip()
     {
         List<GachaItem> items = [Item(1), Item(2, five: true, type: 400)];

@@ -84,7 +84,12 @@ public static class CaptchaDialog
                 core.NavigationStarting += (_, e) => e.Cancel = e.Uri != Page;
                 core.NewWindowRequested += (_, e) => e.Handled = true;
                 core.WebMessageReceived += OnMessage;
-                core.ProcessFailed += (_, _) => Fail("验证页面意外关闭，请重试。");
+                core.ProcessFailed += (_, e) =>
+                {
+                    // 其他进程会自动重启，不影响验证
+                    if (e.ProcessFailedKind is CoreWebView2ProcessFailedKind.BrowserProcessExited or CoreWebView2ProcessFailedKind.RenderProcessExited)
+                        Fail("验证页面意外关闭，请重试。");
+                };
                 core.NavigationCompleted += (_, e) =>
                 {
                     if (e.IsSuccess)

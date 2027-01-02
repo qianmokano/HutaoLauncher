@@ -9,6 +9,7 @@ $setup = Join-Path $root "artifacts\HutaoLauncher-$version-Setup.exe"
 $target = "$env:ProgramFiles\HutaoLauncher"
 $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\HutaoLauncher_is1'
 $shortcut = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\HutaoLauncher.lnk"
+$desktop = "$env:PUBLIC\Desktop\HutaoLauncher.lnk"
 $log = Join-Path $root 'artifacts\setup.log'
 $fakeGame = Join-Path $env:TEMP 'YuanShen.exe'
 
@@ -230,6 +231,15 @@ try {
         Assert ((Invoke-Setup $setup $first) -ne 0) 'planted: accepted a folder that others own'
         & icacls.exe $first /setowner *S-1-5-32-544 | Out-Null
         Assert ((Invoke-Setup $setup $first) -eq 0) 'planted: setup failed'
+        # Moving away from such a folder leaves its files alone
+        & icacls.exe $first /setowner *S-1-5-32-545 | Out-Null
+        Assert ((Invoke-Setup $setup $target) -eq 0) 'planted: could not install elsewhere'
+        Assert (Test-Path "$first\HutaoLauncher.exe") 'planted: removed files from a folder that others own'
+        $null = Invoke-Setup "$target\unins000.exe"
+        for ($i = 0; $i -lt 60 -and (Test-Path $target); $i++) { Start-Sleep 1 }
+        Start-Sleep 2
+        Remove-Item $first -Recurse -Force
+        Assert ((Invoke-Setup $setup $first) -eq 0) 'planted: reinstall failed'
         Write-Host 'deleted: passed'
     }
     Start-Process "$first\HutaoLauncher.exe" -WorkingDirectory $first
@@ -243,7 +253,9 @@ try {
     Assert (Get-Process YuanShen -ErrorAction SilentlyContinue) 'move: stand-in for the game did not start'
     Set-ItemProperty $theme AppsUseLightTheme 0
     $second = if ($first -ne $target) { $target } else { "$env:ProgramFiles\Test Folder\HutaoLauncher" }
+    Assert (Test-Path $desktop) 'move: no desktop shortcut to remove'
     $ui = Open-Setup "/DIR=`"$second`""
+    (Get-Element $ui 'DesktopBox').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
     Invoke-Button $ui
     Start-Sleep 8
     Assert (Get-Element $ui 'ErrorText').Current.Name 'move: no error while the game is running'
@@ -258,6 +270,7 @@ try {
     Save-Screen 'setup-5-moved-dark'
     Assert (-not (Test-Path $first)) 'move: old folder is left'
     Assert (Test-Path "$second\HutaoLauncher.exe") 'move: not installed'
+    Assert (-not (Test-Path $desktop)) 'move: old desktop shortcut is left'
     Assert ((Get-ItemProperty $key).InstallLocation.TrimEnd('\') -eq $second) 'move: wrong location is registered'
     $ui | Stop-Process
     $null = Invoke-Setup "$second\unins000.exe"

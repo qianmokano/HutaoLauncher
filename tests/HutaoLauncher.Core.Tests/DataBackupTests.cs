@@ -282,6 +282,10 @@ public sealed class DataBackupTests : IDisposable
             "UPDATE battle_record SET kind = 99",
             "UPDATE travel_ledger SET month = '2026-13'",
             "UPDATE travel_ledger SET json = '[]'",
+            """UPDATE travel_ledger SET json = '{"group_by":[{"action_id":1},null]}'""",
+            """UPDATE battle_record SET json = '{"floors":[{"levels":[null]}]}'""",
+            "PRAGMA user_version = 0",
+            "PRAGMA user_version = -1",
             "UPDATE achievement SET uid = 'invalid'",
             "UPDATE cultivation_plan SET enabled = 2",
         })
@@ -291,6 +295,15 @@ public sealed class DataBackupTests : IDisposable
                 connection.Execute(sql);
             Assert.Throws<InvalidDataException>(() => DataBackup.Open(_file));
         }
+    }
+
+    [Fact]
+    public void Null_fields_in_archives_are_allowed()
+    {
+        const string json = """{"detail":null,"floors":[{"levels":null}],"0":null}""";
+        new BattleRecordStore(_old).Save(Uid, Battle(1, json));
+        new LedgerStore(_old).Save(Uid, Month(12, 0, json));
+        Assert.Equal([1, 1], Transfer().Skip(2).Take(2).Select(x => x.Added));
     }
 
     [Fact]

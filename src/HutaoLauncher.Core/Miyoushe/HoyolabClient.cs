@@ -128,7 +128,8 @@ public sealed class HoyolabClient(HttpClient http)
     }
 
     /// <summary>签到一次。先查询状态，已签到时不再提交；提交后无论结果如何都不重试。</summary>
-    public async Task<SignResult> SignAsync(Credentials x, CancellationToken ct = default)
+    /// <param name="handledDate">官方仍是这一天时不提交，返回 null。</param>
+    public async Task<SignResult?> SignAsync(Credentials x, string? handledDate = null, CancellationToken ct = default)
     {
         var days = 0;
         string? today = null;
@@ -137,6 +138,8 @@ public sealed class HoyolabClient(HttpClient http)
             var info = await GetSignInfoAsync(x, ct).ConfigureAwait(false);
             days = info.TotalSignDay;
             today = info.Today;
+            if (handledDate is not null && today == handledDate)
+                return null;
             if (info.IsSign)
                 return new SignResult(SignState.AlreadySigned, days) { Date = today };
             var request = Request(HttpMethod.Post, Sol + "sign?lang=zh-cn", x);
@@ -144,7 +147,7 @@ public sealed class HoyolabClient(HttpClient http)
             var data = await SendAsync<SignData>(AddSign(request), ct).ConfigureAwait(false);
             // 触发风控时 retcode 仍是 0，不能当成签到成功
             if (data.GtResult is { } risk && (risk.IsRisk || !string.IsNullOrEmpty(risk.Gt)))
-                return new SignResult(SignState.NeedVerification, days);
+                return new SignResult(SignState.NeedVerification, days) { Date = today };
         }
         catch (ApiException e) when (e.Code == AlreadySigned)
         {
@@ -152,7 +155,12 @@ public sealed class HoyolabClient(HttpClient http)
         }
         catch (ApiException e) when (e.Code == NoRole)
         {
-            return new SignResult(SignState.NotBound);
+            return new SignResult(SignState.NotBound) { Date = today };
+        }
+        catch (ApiException e)
+        {
+            e.SignDate = today;
+            throw;
         }
         return new SignResult(SignState.Signed, days + 1, await GetRewardAsync(x, days + 1, ct).ConfigureAwait(false)) { Date = today };
     }

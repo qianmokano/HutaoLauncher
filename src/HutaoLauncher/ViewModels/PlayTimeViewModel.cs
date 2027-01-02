@@ -84,7 +84,7 @@ public sealed partial class PlayTimeViewModel(PlayTimeStore store) : PageViewMod
         UpdateBars();
         UpdateHeat();
 
-        static string At(PlaySession? session) => session is null ? "—" : $"{session.Start.LocalDateTime:yyyy-MM-dd HH:mm}";
+        static string At(PlayLaunch? launch) => launch is null ? "—" : $"{launch.Start.LocalDateTime:yyyy-MM-dd HH:mm}";
     }
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);

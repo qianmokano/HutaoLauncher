@@ -19,7 +19,7 @@ public sealed partial class EventViewModel(GameEventClient client, MiyousheServi
     private static readonly TimeSpan UrgentTime = TimeSpan.FromDays(3);
 
     private GameEventList? _list;
-    private string? _server;
+    private int _version;
 
     /// <summary>祈愿排在活动前面。</summary>
     [ObservableProperty]
@@ -31,21 +31,25 @@ public sealed partial class EventViewModel(GameEventClient client, MiyousheServi
     /// <summary>先显示缓存，过期时再联网更新。</summary>
     public async Task RefreshAsync()
     {
+        // 查询期间切换过客户端或关闭了显示时，旧的结果不再使用
+        var version = ++_version;
         var game = App.ViewModel.SelectedGame;
         if (!App.ViewModel.ShowEvents || game is null)
         {
-            _server = null;
             _list = null;
             Tick();
             return;
         }
         var server = await Task.Run(() => ServerOf(game.Region));
-        _server = server;
-        _list = await Task.Run(() => client.Load(server));
+        if (version != _version)
+            return;
+        var list = await Task.Run(() => client.Load(server));
+        if (version != _version)
+            return;
+        _list = list;
         Tick();
-        var list = await Task.Run(() => client.GetAsync(server, DateTimeOffset.Now));
-        // 查询期间切换过客户端或关闭了显示
-        if (_server != server)
+        list = await Task.Run(() => client.GetAsync(server, DateTimeOffset.Now));
+        if (version != _version)
             return;
         _list = list;
         Tick();

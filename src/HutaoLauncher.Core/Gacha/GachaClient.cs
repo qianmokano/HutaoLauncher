@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using HutaoLauncher.Core.Web;
 
 namespace HutaoLauncher.Core.Gacha;
@@ -7,6 +8,10 @@ public sealed class GachaClient(HttpClient http, GachaStore store)
     internal const int PageSize = 20;
     private const int TooFrequent = -110;
     private const int MaxAttempts = 4;
+    private static readonly TimeSpan UnknownRetryDelay = TimeSpan.FromDays(1);
+
+    /// <summary>最新的对照表里也没有的名称，和可以再次查询的时间（<see cref="Environment.TickCount64"/>）。</summary>
+    private readonly ConcurrentDictionary<string, long> _unknown = [];
 
     private sealed record Entry(string Uid, long Id, int GachaType, string? ItemId, string Name, string ItemType, int RankType, string Time);
 
@@ -37,7 +42,7 @@ public sealed class GachaClient(HttpClient http, GachaStore store)
                     continue;
                 uid ??= items[0].Uid;
                 if (items.Any(x => x.ItemId.Length == 0))
-                    items = (await TryLoadMetadataAsync(items, ct).ConfigureAwait(false)).Complete(items);
+                    items = (await LoadMetadataForSyncAsync(items, ct).ConfigureAwait(false)).Complete(items);
                 added += store.Save(items, items[0]);
             }
             if (uid is not null)
@@ -55,7 +60,27 @@ public sealed class GachaClient(HttpClient http, GachaStore store)
     {
         var items = store.Load(uid).Where(x => x.ItemId.Length == 0).ToList();
         if (items.Count > 0)
-            store.Save((await TryLoadMetadataAsync(items, ct).ConfigureAwait(false)).Complete(items));
+            store.Save((await LoadMetadataForSyncAsync(items, ct).ConfigureAwait(false)).Complete(items));
+    }
+
+    /// <summary>同步时只为缺少物品 ID 的记录联网；已经确认查不到的，一天内不再查询。</summary>
+    private async Task<GachaMetadata> LoadMetadataForSyncAsync(IEnumerable<GachaItem> items, CancellationToken ct)
+    {
+        var metadata = store.LoadMetadata();
+        var missing = items.Where(x => x.ItemId.Length == 0 && !metadata.Contains(x)).ToList();
+        if (missing.All(x => _unknown.TryGetValue(x.Name, out var next) && Environment.TickCount64 < next))
+            return metadata;
+        try
+        {
+            metadata = await UpdateMetadataAsync(ct).ConfigureAwait(false);
+        }
+        catch (ApiException)
+        {
+            return metadata;
+        }
+        foreach (var x in missing.Where(x => !metadata.Contains(x)))
+            _unknown[x.Name] = Environment.TickCount64 + (long)UnknownRetryDelay.TotalMilliseconds;
+        return metadata;
     }
 
     private async Task<List<GachaItem>> FetchAsync(GachaUrl url, int pool, bool full, IProgress<string>? progress, CancellationToken ct)

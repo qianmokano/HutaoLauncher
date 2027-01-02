@@ -17,7 +17,7 @@ public sealed class SessionTests : IDisposable
     public SessionTests()
     {
         // 防止误把组件载入真游戏
-        Assert.Null(GameSession.FindRunningGame());
+        Assert.False(GameSession.IsGameRunningInAnySession());
         _playTime = new PlayTimeStore(new Database(PathOf("data.db")));
         var fake = Path.Combine(AppContext.BaseDirectory, "FakeGame.exe");
         File.Copy(fake, PathOf("YuanShen.exe"));

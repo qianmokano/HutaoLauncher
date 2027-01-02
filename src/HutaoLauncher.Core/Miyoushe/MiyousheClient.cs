@@ -322,11 +322,14 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
 
     /// <summary>签到一次。先查询状态，已签到时不再提交；提交后无论结果如何都不重试。</summary>
     /// <param name="captcha">上次签到要求的验证的结果。</param>
-    public async Task<SignResult> SignAsync(Credentials x, GameRole role, CaptchaResult? captcha = null, CancellationToken ct = default)
+    /// <param name="handledDate">官方仍是这一天时不提交，返回 null。</param>
+    public async Task<SignResult?> SignAsync(Credentials x, GameRole role, CaptchaResult? captcha = null, string? handledDate = null, CancellationToken ct = default)
     {
         var info = await GetSignInfoAsync(x, role, ct).ConfigureAwait(false);
+        if (handledDate is not null && info.Today == handledDate)
+            return null;
         if (info.FirstBind)
-            return new SignResult(SignState.NotBound);
+            return new SignResult(SignState.NotBound) { Date = info.Today };
         if (info.IsSign)
             return new SignResult(SignState.AlreadySigned, info.TotalSignDay) { Date = info.Today };
 
@@ -345,10 +348,15 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
         {
             return new SignResult(SignState.AlreadySigned, info.TotalSignDay) { Date = info.Today };
         }
+        catch (ApiException e)
+        {
+            e.SignDate = info.Today;
+            throw;
+        }
         // 触发风控时 retcode 仍是 0，不能当成签到成功
         if (data.Success != 0 || data.IsRisk || !string.IsNullOrEmpty(data.Gt))
             return new SignResult(SignState.NeedVerification, info.TotalSignDay,
-                Captcha: string.IsNullOrEmpty(data.Gt) || string.IsNullOrEmpty(data.Challenge) ? null : new Captcha(data.Gt, data.Challenge));
+                Captcha: string.IsNullOrEmpty(data.Gt) || string.IsNullOrEmpty(data.Challenge) ? null : new Captcha(data.Gt, data.Challenge)) { Date = info.Today };
         var days = info.TotalSignDay + 1;
         return new SignResult(SignState.Signed, days, await GetRewardAsync(x, days, ct).ConfigureAwait(false)) { Date = info.Today };
     }

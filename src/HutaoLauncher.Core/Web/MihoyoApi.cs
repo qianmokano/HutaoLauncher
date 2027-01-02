@@ -19,6 +19,9 @@ public sealed class ApiException(int code, string message) : Exception(message)
 
     /// <summary>断网、超时或服务器暂时故障，过一会儿可能恢复。</summary>
     public bool IsTransient { get; init; }
+
+    /// <summary>提交签到后才出错时，官方的当天日期；其他情况为 null。</summary>
+    internal string? SignDate { get; set; }
 }
 
 /// <summary>米哈游接口共用的 {retcode, message, data} 格式。</summary>

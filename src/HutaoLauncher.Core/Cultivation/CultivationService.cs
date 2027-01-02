@@ -73,6 +73,18 @@ public sealed class CultivationService(MiyousheService miyoushe)
     /// <summary>保存的材料是不是按现在的目标算出来的。</summary>
     public static bool IsCurrent(CultivationData data, IReadOnlyList<CultivationPlan> plans) => data.Result?.Key == ToItems(data, plans).ToJsonString();
 
+    /// <summary>计算结果里没有材料的原因，与 <see cref="ToItems"/> 提交的目标一致。</summary>
+    public static EmptyMaterialsReason WhyEmpty(CultivationData data, IReadOnlyList<CultivationPlan> plans)
+    {
+        if (ToItems(data, plans).Count > 0)
+            return EmptyMaterialsReason.None;
+        var enabled = plans.Where(x => x.Enabled).Select(x => (Plan: x, Avatar: data.Avatars.FirstOrDefault(a => a.Id == x.AvatarId))).ToList();
+        return enabled.Count == 0 ? EmptyMaterialsReason.AllDisabled
+            : enabled.Any(x => x.Avatar is not null && x.Plan.IsWeaponChanged(x.Avatar)) ? EmptyMaterialsReason.WeaponChanged
+            : enabled.Any(x => x.Avatar is null) ? EmptyMaterialsReason.AvatarMissing
+            : EmptyMaterialsReason.Done;
+    }
+
     private async Task<JsonElement> PostAsync(GameRole role, string path, JsonObject body, CancellationToken ct)
     {
         try

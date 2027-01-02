@@ -122,6 +122,18 @@ public sealed partial class CultivationViewModel(CultivationService service, Cul
             await ReloadAsync();
     }
 
+    /// <summary>为一个账号执行操作。期间切换了账号时丢弃它的错误，不能显示在新账号下。</summary>
+    private Task RunForAsync(GameRole role, Func<Task> action) => RunAsync(async () =>
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception e) when (role != _role && IsExpected(e))
+        {
+        }
+    });
+
     /// <summary>每个账号上次自动读取的时间。失败后也不反复读取。</summary>
     private readonly Dictionary<string, DateTimeOffset> _attempts = [];
 
@@ -142,13 +154,13 @@ public sealed partial class CultivationViewModel(CultivationService service, Cul
         _isBusyForOther = false;
         // 不需要联网时不执行操作，否则会清掉还没处理的提示
         if (_data is { } data && !IsOld(data))
-            return CultivationService.IsCurrent(data, _plans) && !data.IsResultOld ? Task.CompletedTask : RunAsync(() => ComputeAsync(role, force: false));
-        return DateTimeOffset.Now - _attempts.GetValueOrDefault(role.Uid) < CacheTime ? Task.CompletedTask : RunAsync(() => SyncAsync(role));
+            return CultivationService.IsCurrent(data, _plans) && !data.IsResultOld ? Task.CompletedTask : RunForAsync(role, () => ComputeAsync(role, force: false));
+        return DateTimeOffset.Now - _attempts.GetValueOrDefault(role.Uid) < CacheTime ? Task.CompletedTask : RunForAsync(role, () => SyncAsync(role));
     }
 
     private static bool IsOld(CultivationData data) => DateTimeOffset.Now - data.FetchedAt >= CacheTime;
 
-    public Task RefreshAsync() => _role is not { } role ? Task.CompletedTask : RunAsync(async () =>
+    public Task RefreshAsync() => _role is not { } role ? Task.CompletedTask : RunForAsync(role, async () =>
     {
         // 切换账号时读取失败也能在这里重试。
         await ReloadAsync();
@@ -159,7 +171,7 @@ public sealed partial class CultivationViewModel(CultivationService service, Cul
     private async Task SyncAsync(GameRole role)
     {
         _attempts[role.Uid] = DateTimeOffset.Now;
-        var data = await CallAsync(() => service.SyncAsync(role));
+        var data = await CallAsync(role, () => service.SyncAsync(role));
         if (role != _role)
             return;
         _data = data;
@@ -174,14 +186,14 @@ public sealed partial class CultivationViewModel(CultivationService service, Cul
         if (role != _role || _data is not { } current)
             return;
         var plans = _plans;
-        var data = await CallAsync(() => service.ComputeAsync(role, current, plans, force));
+        var data = await CallAsync(role, () => service.ComputeAsync(role, current, plans, force));
         if (role != _role)
             return;
         _data = data;
         Apply();
     }
 
-    private async Task<T> CallAsync<T>(Func<Task<T>> action)
+    private async Task<T> CallAsync<T>(GameRole role, Func<Task<T>> action)
     {
         try
         {
@@ -189,7 +201,9 @@ public sealed partial class CultivationViewModel(CultivationService service, Cul
         }
         catch (ApiException e)
         {
-            CanEnableSync = CultivationService.NeedsSync(e);
+            // 已经切换账号时不能设置，否则会为新账号开启同步
+            if (role == _role)
+                CanEnableSync = CultivationService.NeedsSync(e);
             throw;
         }
     }
@@ -205,7 +219,7 @@ public sealed partial class CultivationViewModel(CultivationService service, Cul
         CanEnableSync = false;
     }
 
-    public Task EnableSyncAsync() => _role is not { } role ? Task.CompletedTask : RunAsync(async () =>
+    public Task EnableSyncAsync() => _role is not { } role ? Task.CompletedTask : RunForAsync(role, async () =>
     {
         try
         {
@@ -213,22 +227,24 @@ public sealed partial class CultivationViewModel(CultivationService service, Cul
         }
         catch (ApiException)
         {
-            CanEnableSync = true;
+            if (role == _role)
+                CanEnableSync = true;
             throw;
         }
-        await SyncAsync(role);
+        if (role == _role)
+            await SyncAsync(role);
     });
 
     // ---- 目标 ----
     /// <summary>让用户设定一个角色的目标并保存。</summary>
     /// <param name="edit">显示对话框，参数是练度和现有的目标，取消时返回 null。</param>
-    public Task EditAsync(int avatarId, Func<CultivationAvatar, CultivationPlan?, Task<CultivationPlan?>> edit) => _role is not { } role ? Task.CompletedTask : RunAsync(async () =>
+    public Task EditAsync(int avatarId, Func<CultivationAvatar, CultivationPlan?, Task<CultivationPlan?>> edit) => _role is not { } role ? Task.CompletedTask : RunForAsync(role, async () =>
     {
         // 角色页的天赋等级包含命座的加成，要用养成计算器的
         var synced = false;
         if (_data is null || IsOld(_data) || _data.Avatars.All(x => x.Id != avatarId))
         {
-            var data = await CallAsync(() => service.SyncAsync(role));
+            var data = await CallAsync(role, () => service.SyncAsync(role));
             if (role != _role)
                 return;
             _data = data;
@@ -245,28 +261,44 @@ public sealed partial class CultivationViewModel(CultivationService service, Cul
             if (role != _role)
                 return;
             await Task.Run(() => store.Save(role.Uid, plan));
-            if (role == _role)
-                await ReloadAsync();
+            await UpdateAsync(role, "目标已保存", force: synced);
+            return;
         }
         // 刚重新读取过时，即使取消了修改，背包也可能变化了
         await ComputeAsync(role, force: synced);
     });
 
-    public Task ToggleAsync(CultivationPlan plan) => ChangeAsync(plan, uid => store.Save(uid, plan with { Enabled = !plan.Enabled }));
+    /// <summary>目标保存后更新显示和材料。失败时说明目标已经保存，避免用户以为要重做。</summary>
+    private async Task UpdateAsync(GameRole role, string done, bool force)
+    {
+        if (role != _role)
+            return;
+        try
+        {
+            await ReloadAsync();
+            await ComputeAsync(role, force);
+        }
+        catch (Exception e) when (role == _role && IsExpected(e))
+        {
+            Show($"{done}，材料没有更新：{e.Message}", InfoBarSeverity.Warning);
+        }
+    }
 
-    public Task DeleteAsync(CultivationPlan plan) => ChangeAsync(plan, uid => store.Delete(uid, plan.AvatarId));
+    public Task ToggleAsync(CultivationPlan plan) => ChangeAsync(plan, "目标已保存", uid => store.Save(uid, plan with { Enabled = !plan.Enabled }));
 
-    private Task ChangeAsync(CultivationPlan plan, Action<string> change) => RunAsync(async () =>
+    public Task DeleteAsync(CultivationPlan plan) => ChangeAsync(plan, "目标已删除", uid => store.Delete(uid, plan.AvatarId));
+
+    private Task ChangeAsync(CultivationPlan plan, string done, Action<string> change)
     {
         // 旧按钮的事件可能在切换后才送达。两个账号的目标即使值相同也不是同一条记录。
         if (_role is not { } role || !_plans.Any(x => ReferenceEquals(x, plan)))
-            return;
-        await Task.Run(() => change(role.Uid));
-        if (role != _role)
-            return;
-        await ReloadAsync();
-        await ComputeAsync(role, force: false);
-    });
+            return Task.CompletedTask;
+        return RunForAsync(role, async () =>
+        {
+            await Task.Run(() => change(role.Uid));
+            await UpdateAsync(role, done, force: false);
+        });
+    }
 
     // ---- 显示 ----
     private async Task ReloadAsync()
@@ -290,7 +322,14 @@ public sealed partial class CultivationViewModel(CultivationService service, Cul
         // 目标改过但还没有重新计算时，不显示旧的数量
         var result = _data is not null && CultivationService.IsCurrent(_data, _plans) ? _data.Result : null;
         Sections = _role is null || result is null ? [] : ToSections(result, CultivationMaterials.DayOf(_role.Uid, DateTimeOffset.Now));
-        MaterialsText = result is null ? "还没有计算材料" : result.Materials.Count == 0 ? "计入的目标都已经完成，没有需要的材料" : "";
+        MaterialsText = _data is null || result is null ? "还没有计算材料" : result.Materials.Count > 0 ? "" : CultivationService.WhyEmpty(_data, _plans) switch
+        {
+            EmptyMaterialsReason.AllDisabled => "目标都暂不计入，没有需要计算的材料",
+            EmptyMaterialsReason.WeaponChanged => "没有需要的材料。有角色更换了武器，请重新设定武器目标",
+            EmptyMaterialsReason.AvatarMissing => "没有需要的材料。养成计算器里没有其中的部分角色，无法计算",
+            EmptyMaterialsReason.Done => "计入的目标都已经完成，没有需要的材料",
+            _ => "没有需要的材料",
+        };
         var (goals, sections) = (Goals, Sections);
         var boxes = sections.SelectMany(x => x.Boxes).ToList();
         _ = ItemIcon.LoadAsync(icons, goals.Select(x => x.Icon).Concat(boxes.SelectMany(x => x.Avatars)).Concat(boxes.SelectMany(x => x.Materials).Select(x => x.Icon)), () => Sections == sections && Goals == goals);

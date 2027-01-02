@@ -109,6 +109,9 @@ public sealed class EventTests : IDisposable
         Assert.Equal(3, (await client.GetAsync("cn_gf01", Now.AddHours(5)))!.Events.Count);
         await client.GetAsync("cn_gf01", Now.AddHours(5).AddMinutes(1));
         Assert.Single(http.Requests);
+        // 系统时间往回校正后不用等到原来的时间
+        await client.GetAsync("cn_gf01", Now.AddMinutes(-1));
+        Assert.Equal(2, http.Requests.Count);
         File.WriteAllText(CacheFile, "{ broken");
         Assert.Null(await new GameEventClient(http.Client, CacheFile).GetAsync("cn_gf01", Now));
     }

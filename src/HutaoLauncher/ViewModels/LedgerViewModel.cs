@@ -84,38 +84,50 @@ public sealed partial class LedgerViewModel(MiyousheService miyoushe, LedgerStor
         return Task.CompletedTask;
     }
 
-    /// <param name="deferred">在另一项操作之后补做，账号没有变化时不用处理，也要保留它的提示。</param>
+    /// <summary>当前账号的存档已经读取成功。</summary>
+    private bool _isLoaded;
+
+    /// <param name="deferred">在另一项操作之后补做，账号没有变化时不用处理。</param>
     private Task OpenAsync(bool deferred) => RunAsync(async () =>
     {
-        var uid = Owner?.Uid;
+        var (previous, wasLoaded) = (Owner, _isLoaded);
+        _isLoaded = false;
         var owners = await Task.Run(() =>
         {
             var roles = miyoushe.LoadRoles();
             return roles.Select(x => new RecordOwner(x.Uid, x))
                 .Concat(store.LoadUids().Where(x => roles.All(r => r.Uid != x)).Select(x => new RecordOwner(x, null))).ToList();
         });
-        if (deferred && owners.SequenceEqual(Owners))
+        if (deferred && wasLoaded && owners.SequenceEqual(Owners))
+        {
+            _isLoaded = true;
             return;
-        ClearMessage();
+        }
         // 先清空：替换列表会清掉下拉框的选择
         Owner = null;
         Owners = owners;
-        Owner = owners.FirstOrDefault(x => x.Uid == uid) ?? owners.FirstOrDefault();
+        Owner = owners.FirstOrDefault(x => x.Uid == previous?.Uid) ?? owners.FirstOrDefault();
+        // 离开页面期间出现的提示要留到回来后；换了账号或上次只是读取失败时不再适用
+        if (Owner != previous || !wasLoaded)
+            ClearMessage();
+        if (Owner?.Uid != previous?.Uid)
+            ClearData();
         NeedsLogin = Owner is null;
         await LoadAsync();
         await SyncIfOldAsync();
-    }, keepMessage: deferred);
+    }, keepMessage: true);
 
     public Task SelectAsync(RecordOwner owner) => owner == Owner ? Task.CompletedTask : RunAsync(async () =>
     {
         Owner = owner;
+        ClearData();
         await LoadAsync();
         await SyncIfOldAsync();
     });
 
     public Task RefreshAsync() => RunAsync(SyncAsync);
 
-    /// <summary>每个角色上次自动查询的时间。失败后也不反复查询，用户可以手动刷新。</summary>
+    /// <summary>每个角色上次查询的时间。失败后也不自动反复查询，用户可以手动刷新。</summary>
     private readonly Dictionary<string, DateTimeOffset> _attempts = [];
 
     private async Task SyncIfOldAsync()
@@ -125,13 +137,17 @@ public sealed partial class LedgerViewModel(MiyousheService miyoushe, LedgerStor
             return;
         _attempts[role.Uid] = now;
         if (_months.Count == 0 || now - _months.Max(x => x.FetchedAt) >= CacheTime)
+        {
+            ClearMessage();
             await SyncAsync();
+        }
     }
 
     private async Task SyncAsync()
     {
         if (Owner?.Role is not { } role)
             return;
+        _attempts[role.Uid] = DateTimeOffset.Now;
         try
         {
             await Task.Run(() => service.SyncAsync(role, DateTimeOffset.Now));
@@ -143,10 +159,25 @@ public sealed partial class LedgerViewModel(MiyousheService miyoushe, LedgerStor
         }
     }
 
+    /// <summary>切换账号后撤下旧账号的札记时，记住选中的月份。</summary>
+    private DateOnly? _lastMonth;
+
+    /// <summary>在读取新账号之前撤下旧账号的札记，读取失败时也不会留下。</summary>
+    private void ClearData()
+    {
+        _lastMonth = Bar?.Month.Month ?? _lastMonth;
+        _months = [];
+        HasMonths = false;
+        IsEmpty = false;
+        ShowBars();
+    }
+
     private async Task LoadAsync()
     {
+        _isLoaded = false;
         var owner = Owner;
         _months = owner is null ? [] : await Task.Run(() => store.Load(owner.Uid));
+        _isLoaded = true;
         HasMonths = _months.Count > 0;
         IsEmpty = owner is not null && _months.Count == 0;
         ShowBars();
@@ -163,7 +194,7 @@ public sealed partial class LedgerViewModel(MiyousheService miyoushe, LedgerStor
 
     private void ShowBars()
     {
-        var selected = Bar?.Month.Month;
+        var selected = Bar?.Month.Month ?? _lastMonth;
         var max = Math.Max(1, _months.Select(AmountOf).DefaultIfEmpty().Max());
         var bars = _months.Select(x =>
         {

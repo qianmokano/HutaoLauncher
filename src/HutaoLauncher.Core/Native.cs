@@ -38,6 +38,25 @@ internal static class Native
     [DllImport("kernel32.dll")]
     public static extern bool QueryUnbiasedInterruptTime(out ulong time);
 
+    /// <summary>开机以来的时间，含睡眠和休眠，单位是 100 纳秒。</summary>
+    [DllImport("kernelbase.dll")]
+    private static extern void QueryInterruptTime(out ulong time);
+
+    /// <summary>POWER_INFORMATION_LEVEL 的 LastWakeTime，返回唤醒时的 <see cref="QueryInterruptTime"/>。</summary>
+    private const int LastWakeTime = 14;
+
+    [DllImport("powrprof.dll")]
+    private static extern int CallNtPowerInformation(int level, nint input, uint inputLength, out ulong output, uint outputLength);
+
+    /// <summary>最近一次从睡眠或休眠唤醒后过了多久；开机后没有睡眠过或取不到时为 null。</summary>
+    public static TimeSpan? SinceLastWake()
+    {
+        if (CallNtPowerInformation(LastWakeTime, 0, 0, out var wake, sizeof(ulong)) != 0 || wake == 0)
+            return null;
+        QueryInterruptTime(out var now);
+        return wake <= now ? TimeSpan.FromTicks((long)(now - wake)) : null;
+    }
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int MessageBoxW(nint owner, string text, string caption, uint type);
 

@@ -19,6 +19,9 @@ internal sealed class PlayTimeRecorder(PlayTimeStore store, LauncherSettings set
     internal Func<(DateTimeOffset Now, TimeSpan Active)> Clock { get; init; } = () =>
         (DateTimeOffset.Now, Native.QueryUnbiasedInterruptTime(out var time) ? TimeSpan.FromTicks((long)time) : TimeSpan.FromMilliseconds(Environment.TickCount64));
 
+    /// <summary>最近一次唤醒后过了多久，没有睡眠过时为 null，测试时替换。</summary>
+    internal Func<TimeSpan?> SinceWake { get; init; } = Native.SinceLastWake;
+
     /// <summary>记录到游戏退出或取消为止，不会抛出异常。运行中可以随时开关。</summary>
     /// <param name="exit">游戏退出时完成，与调用方共用。</param>
     public async Task RunAsync(string biz, Process process, Task exit, CancellationToken ct)
@@ -35,10 +38,16 @@ internal sealed class PlayTimeRecorder(PlayTimeStore store, LauncherSettings set
         }
 
         var last = Clock();
+        var sinceWake = SinceWake();
+        settings.FixTrackingSince(last.Now);
         Try(() => start = store.FindLastStart(biz, process.Id, start) ?? start);
         // 进程启动后往回调过系统时间
         if (start > last.Now)
             start = last.Now;
+        // 启动器没开时睡眠过，从唤醒后开始新的一段，已有的记录不变。用经过的时间换算，校正过系统时间也不受影响。
+        // SkipSleep 分出的一段会比唤醒早一点，相差不大时要接着它
+        if (sinceWake is { } awake && last.Now - awake > start + MaxDrift)
+            start = last.Now - awake;
 
         var paused = Channel.CreateUnbounded<(DateTimeOffset From, DateTimeOffset To)>();
         void Pause(DateTimeOffset from, DateTimeOffset to) => paused.Writer.TryWrite((from, to));
@@ -76,7 +85,10 @@ internal sealed class PlayTimeRecorder(PlayTimeStore store, LauncherSettings set
             var clock = Clock();
             var active = clock.Active - last.Active;
             if ((clock.Now - last.Now - active).Duration() > MaxDrift)
+            {
                 start = clock.Now - active;
+                settings.FixTrackingSince(clock.Now);
+            }
             last = clock;
             return clock.Now;
         }

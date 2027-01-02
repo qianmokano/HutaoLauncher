@@ -27,7 +27,12 @@ case "$1 $2" in
       shift
     done
     for file in "${files[@]}"; do [ ! -f "$RELEASE/$file" ] || cp "$RELEASE/$file" "$folder"; done ;;
-  "api "*) git -C "$REPO" rev-parse 'v0.7.0^{commit}' ;;
+  "api "*)
+    case "$2" in
+      */commits/v0.5.9) exit 1 ;;
+      */commits/v0.6.9) echo 1111111111111111111111111111111111111111 ;;
+      */commits/*) git -C "$REPO" rev-parse "${2##*/}^{commit}" ;;
+    esac ;;
   "release upload"|"release edit") echo "$*" >> "$LOG" ;;
   *) echo "unexpected: $*" >&2; exit 1 ;;
 esac
@@ -51,7 +56,9 @@ class SignReleaseTests(unittest.TestCase):
         self.key = self.dir / "key.pem"
         self.run_checked("openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", self.key)
         self.run_checked("openssl", "ec", "-in", self.key, "-pubout", "-out", keys / "update-key.pem")
-        self.git("init", "--quiet")
+        self.git("init", "--quiet", "--initial-branch=main")
+        self.commit()
+        self.git("tag", "v0.6.0")
         self.commit()
         self.git("tag", "v0.7.0")
         self.build()
@@ -62,8 +69,8 @@ class SignReleaseTests(unittest.TestCase):
     def git(self, *args):
         return self.run_checked("git", "-C", self.repo, "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", *args)
 
-    def commit(self):
-        self.git("commit", "--quiet", "--allow-empty", "-m", "test")
+    def commit(self, message="test"):
+        self.git("commit", "--quiet", "--allow-empty", "-m", message)
 
     def build(self):
         """和 package.yml 一样生成草稿里的文件。"""
@@ -90,6 +97,24 @@ class SignReleaseTests(unittest.TestCase):
 
     def test_refuses_when_a_newer_version_is_public(self):
         self.assert_refused(self.sign("v0.10.0"), "v0.10.0")
+
+    def test_refuses_to_drop_changes_of_the_public_version(self):
+        # 自动发布的版本还没有合并回来
+        self.git("checkout", "--quiet", "-b", "auto", "v0.6.0")
+        self.commit("auto")
+        self.git("tag", "v0.6.1")
+        self.git("checkout", "--quiet", "main")
+        self.assert_refused(self.sign("v0.6.1"), "请先合并 v0.6.1")
+        self.git("merge", "--quiet", "--no-edit", "v0.6.1")
+        self.git("tag", "--force", "v0.7.0")
+        self.build()
+        result = self.sign("v0.6.1")
+        self.assertEqual(0, result.returncode, result.stderr)
+
+    def test_refuses_when_the_public_version_cannot_be_checked(self):
+        self.assert_refused(self.sign("v0.6.9"), "git fetch")
+        # 查询失败
+        self.assert_refused(self.sign("v0.5.9"), "")
 
     def test_refuses_package_of_another_commit(self):
         self.commit()

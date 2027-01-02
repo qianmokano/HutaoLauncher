@@ -139,12 +139,14 @@ jobs:
       - name: 创建草稿
         id: draft
         run: |
-          draft="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)"
+          # 查询失败时要停下，不能当作还没有创建
+          draft="$(gh release list --limit 100 --json tagName,isDraft --jq ".[] | select(.tagName == \"$TAG\") | .isDraft" | sort -u)"
           case "$draft" in
             '') gh release create "$TAG" dist/* --draft --verify-tag --title "$TAG" \
                   --notes "- 同步帧率解锁组件到上游 ${UPSTREAM}（游戏版本 ${GAME_VERSION}）" ;;
             true) gh release upload "$TAG" dist/* --clobber ;;
             false) echo "::notice::$TAG 已经公开"; exit 0 ;;
+            *) echo "::error::$TAG 同时有草稿和已公开的版本"; exit 1 ;;
           esac
           echo sign=true >> "$GITHUB_OUTPUT"
       - name: 签名并公开

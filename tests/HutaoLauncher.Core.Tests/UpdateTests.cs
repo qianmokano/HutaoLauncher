@@ -283,6 +283,44 @@ public sealed class UpdateTests : IDisposable
         Assert.False(Exists(".update/lock"));
     }
 
+    // ---- 安装期间 ----
+    [Fact]
+    public void Maintenance_is_detected_until_it_ends()
+    {
+        var name = $@"Local\HutaoLauncher.Test.{Guid.NewGuid():N}";
+        Assert.False(Updater.IsUnderMaintenance(TimeSpan.Zero, name));
+
+        using var mutex = new Mutex(false, name);
+        Assert.False(Updater.IsUnderMaintenance(TimeSpan.Zero, name));
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        // 不释放就退出，与安装程序结束时一样
+        var installer = new Thread(() =>
+        {
+            mutex.WaitOne();
+            held.Set();
+            release.Wait();
+        });
+        installer.Start();
+        held.Wait();
+        Assert.True(Updater.IsUnderMaintenance(TimeSpan.FromMilliseconds(50), name));
+
+        release.Set();
+        Assert.False(Updater.IsUnderMaintenance(TimeSpan.FromSeconds(10), name));
+        installer.Join();
+        // 检查后已经释放，别的线程可以取得
+        var acquired = false;
+        var next = new Thread(() =>
+        {
+            acquired = mutex.WaitOne(0);
+            if (acquired)
+                mutex.ReleaseMutex();
+        });
+        next.Start();
+        next.Join();
+        Assert.True(acquired);
+    }
+
     // ---- 数据库 ----
     [Fact]
     public void Backup_skips_missing_data_folder()

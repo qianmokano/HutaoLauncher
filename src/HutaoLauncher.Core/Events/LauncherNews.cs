@@ -114,7 +114,7 @@ public sealed class LauncherNewsClient(HttpClient http, string folder)
             DeleteUnfinished();
             var old = Load(isGlobal);
             if (old is not null && now - old.FetchedAt < CacheTime && now >= old.FetchedAt
-                || _failed is { } failed && failed.IsGlobal == isGlobal && now - failed.Time < RetryDelay)
+                || _failed is { } failed && failed.IsGlobal == isGlobal && now >= failed.Time && now - failed.Time < RetryDelay)
                 return old;
             try
             {
@@ -153,7 +153,7 @@ public sealed class LauncherNewsClient(HttpClient http, string folder)
         {
             if (FindBackground(background) is { } cached)
                 return cached;
-            if (background is null || !retry && _failedBackground is { } failed && failed.Url == background.Url && now - failed.Time < RetryDelay)
+            if (background is null || !retry && _failedBackground is { } failed && failed.Url == background.Url && now >= failed.Time && now - failed.Time < RetryDelay)
                 return null;
             try
             {

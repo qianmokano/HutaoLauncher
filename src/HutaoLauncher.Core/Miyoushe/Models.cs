@@ -47,6 +47,9 @@ public sealed record GameRole(string Uid, string Aid, string Region, string Nick
 
     public string DisplayName => $"{Nickname}（{RegionName}{Uid}）";
 
+    /// <summary>读屏朗读列表项时使用。</summary>
+    public override string ToString() => DisplayName;
+
     private string RegionName => Region switch
     {
         "cn_qd01" => "B 服 ",

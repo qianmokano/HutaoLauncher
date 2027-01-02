@@ -323,6 +323,50 @@ public sealed class MiyousheTests : IDisposable
         Assert.Equal(signed ? 1 : 2, Count("sign"));
     }
 
+    [Theory]
+    [InlineData("""{"retcode":0,"message":"OK","data":{"success":1,"gt":"g","challenge":"c","risk_code":375,"is_risk":true}}""")]
+    [InlineData("""{"retcode":-500001,"message":"error","data":null}""")]
+    public async Task Auto_sign_failure_counts_for_the_server_day(string response)
+    {
+        SignedIn();
+        string Info(string day) => FakeHttp.Ok($$"""{"total_sign_day":1,"today":"{{day}}","is_sign":false,"first_bind":false}""");
+        // 本机已经是 30 日，官方还在 29 日
+        var now = BeijingEvening.AddMinutes(61);
+        var sign = _routes["sign"];
+        _routes["info"] = _ => Info("2026-12-29");
+        _routes["sign"] = _ => response;
+        Assert.False(Assert.Single(await Service.AutoSignAsync(now)).WillRetry);
+        Assert.Equal("2026-12-29", _store.GetAutoSignDate(Role.Uid));
+        // 官方还是同一天时只查询，不再提交
+        Assert.Empty(await Service.AutoSignAsync(now.AddMinutes(10)));
+        Assert.Equal(1, Count("sign"));
+
+        _routes["info"] = _ => Info("2026-12-30");
+        _routes["sign"] = sign;
+        Assert.Equal(SignState.Signed, Assert.Single(await Service.AutoSignAsync(now.AddMinutes(20))).Result!.State);
+        Assert.Empty(await Service.AutoSignAsync(now.AddMinutes(30)));
+        Assert.Equal(2, Count("sign"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Replaced_credentials_are_overwritten(bool refresh)
+    {
+        // 新的比旧的短，不覆盖时会留下旧的末尾
+        _store.Save(new Credentials("42", "mid", "stoken", "ltoken", new string('x', 200) + "OLD-SECRET"), [Role]);
+        var current = new Credentials("42", "mid", "stoken", "l", "c");
+        _store.LoadCredentials("42", out var previous);
+        if (refresh)
+            Assert.True(_store.TryRefreshCredentials(current, previous!));
+        else
+            _store.Save(current, [Role]);
+        Assert.Equal(current, _store.LoadCredentials("42"));
+        var old = Encoding.Latin1.GetString("OLD-SECRET".Select(x => (byte)(x ^ 0xFF)).ToArray());
+        foreach (var file in Directory.GetFiles(_dir))
+            Assert.DoesNotContain(old, Encoding.Latin1.GetString(File.ReadAllBytes(file)), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Auto_sign_retries_only_roles_that_failed_to_connect()
     {

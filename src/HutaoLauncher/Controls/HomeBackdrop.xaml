@@ -10,12 +10,22 @@
             <ResourceDictionary.ThemeDictionaries>
                 <!-- 侧栏的图标颜色跟随主题，所以垫在下面的颜色也跟随主题 -->
                 <ResourceDictionary x:Key="Light">
+                    <LinearGradientBrush x:Key="TitleScrimBrush" StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Offset="0" Color="#80000000" />
+                        <GradientStop Offset="1" Color="#00000000" />
+                    </LinearGradientBrush>
                     <AcrylicBrush x:Key="PaneScrimBrush" FallbackColor="#E6F3F3F3" TintColor="#F3F3F3" TintLuminosityOpacity="0.8" TintOpacity="0.3" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Default">
+                    <LinearGradientBrush x:Key="TitleScrimBrush" StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Offset="0" Color="#80000000" />
+                        <GradientStop Offset="1" Color="#00000000" />
+                    </LinearGradientBrush>
                     <AcrylicBrush x:Key="PaneScrimBrush" FallbackColor="#E62C2C2C" TintColor="#1C1C1C" TintLuminosityOpacity="0.6" TintOpacity="0.3" />
                 </ResourceDictionary>
+                <!-- 文字颜色由系统的对比度主题决定，可能是深色 -->
                 <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="TitleScrimBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="PaneScrimBrush" Color="{ThemeResource SystemColorWindowColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
@@ -53,14 +63,7 @@
             <Image x:Name="VideoTitle" Stretch="Fill" />
         </Grid>
         <!-- 标题栏叠在背景上的部分固定用白字，背景上方较亮时也要看得清 -->
-        <Border x:Name="TitleScrim" Height="72" VerticalAlignment="Top">
-            <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Offset="0" Color="#80000000" />
-                    <GradientStop Offset="1" Color="#00000000" />
-                </LinearGradientBrush>
-            </Border.Background>
-        </Border>
+        <Border x:Name="TitleScrim" Height="72" VerticalAlignment="Top" Background="{ThemeResource TitleScrimBrush}" />
         <Border x:Name="PaneScrim" HorizontalAlignment="Left" Background="{ThemeResource PaneScrimBrush}" />
     </Grid>
 </UserControl>

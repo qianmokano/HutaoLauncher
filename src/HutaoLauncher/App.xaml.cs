@@ -24,6 +24,12 @@ public partial class App : Application
     internal const string InstanceName = @"Local\HutaoLauncher.Activate";
     private EventWaitHandle? _activate;
     private EventWaitHandle[] _launches = [];
+    private readonly ManualResetEvent _stopListening = new(false);
+    private Thread? _listener;
+    /// <summary>要一直持有，否则收不到系统颜色的变化。</summary>
+    private UISettings? _system;
+    /// <summary>上次应用时 Windows 的主题色。</summary>
+    private static Windows.UI.Color _systemAccent;
 
     public static MainWindow Window { get; private set; } = null!;
     public static Database Database { get; } = new(Database.DefaultPath);
@@ -97,6 +103,7 @@ public partial class App : Application
         News = new NewsViewModel(new LauncherNewsClient(Http, LauncherNewsClient.DefaultFolder));
         Codes = new LiveCodeViewModel(new LiveCodeClient(Http, LiveCodeClient.DefaultCacheFile));
         Window = new MainWindow();
+        WatchSystemColors();
         UpdateTaskbarMenu();
         ViewModel.Games.CollectionChanged += (_, _) => UpdateTaskbarMenu();
         // 从快捷方式打开时不显示窗口，需要用户处理时才显示
@@ -105,19 +112,69 @@ public partial class App : Application
         else
             _ = ViewModel.LaunchFromShortcutAsync(client);
 
-        var thread = new Thread(() =>
+        WaitHandle[] events = [_stopListening, _activate, .. _launches];
+        _listener = new Thread(() =>
         {
-            WaitHandle[] events = [_activate, .. _launches];
-            while (true)
+            while (WaitHandle.WaitAny(events) is var index and not 0)
             {
-                var index = WaitHandle.WaitAny(events);
-                if (index == 0)
-                    Window.DispatcherQueue.TryEnqueue(Window.BringToFront);
-                else
-                    Window.DispatcherQueue.TryEnqueue(() => _ = ViewModel.LaunchFromShortcutAsync(LaunchShortcut.Clients[index - 1]));
+                Window.DispatcherQueue.TryEnqueue(() =>
+                {
+                    // 排队期间开始退出的，不再处理
+                    if (Window.IsExiting)
+                        return;
+                    if (index == 1)
+                        Window.BringToFront();
+                    else
+                        _ = ViewModel.LaunchFromShortcutAsync(LaunchShortcut.Clients[index - 2]);
+                });
             }
         }) { IsBackground = true };
-        thread.Start();
+        _listener.Start();
+    }
+
+    /// <summary>退出时调用，之后打开的启动器不再通知这一个，而是自己成为第一个实例。</summary>
+    internal void StopListening()
+    {
+        if (_listener is null)
+            return;
+        // 句柄不能在等待时释放，要先让线程结束。它不会等待界面线程
+        _stopListening.Set();
+        _listener.Join();
+        _listener = null;
+        // 与创建的顺序相反：只要还能看到 InstanceName，其他事件就一定可以使用
+        _activate?.Dispose();
+        foreach (var launch in _launches)
+            launch.Dispose();
+    }
+
+    /// <summary>更改 Windows 的主题色或对比度主题后更新界面。</summary>
+    private void WatchSystemColors()
+    {
+        try
+        {
+            _system = new UISettings();
+            // 事件在其他线程触发，一次更改可能触发多次
+            _system.ColorValuesChanged += (_, _) => Window.DispatcherQueue.TryEnqueue(OnSystemColorsChanged);
+        }
+        catch (Exception e)
+        {
+            // 只是不能立即更新，重新打开后仍会使用新的颜色
+            Log(e);
+        }
+    }
+
+    private void OnSystemColorsChanged()
+    {
+        if (Window.IsExiting)
+            return;
+        // ReloadTheme 只切换窗口的主题，不改系统的颜色，不会再次触发
+        if (ViewModel.Accent is null && !_system!.GetColorValue(UIColorType.Accent).Equals(_systemAccent))
+        {
+            ApplyAccent();
+            Window.ReloadTheme();
+        }
+        else
+            Window.ApplyTitleBarTheme();
     }
 
     /// <summary>用背景图的颜色代替 Windows 的主题色。已经显示的控件要重新应用主题后才会变化。</summary>
@@ -125,6 +182,7 @@ public partial class App : Application
     {
         var palette = ViewModel.Accent is { } color ? AccentPalette.Create(color) : null;
         var system = new UISettings();
+        _systemAccent = system.GetColorValue(UIColorType.Accent);
         Set("", palette?.Base, UIColorType.Accent);
         Set("Light1", palette?.Light1, UIColorType.AccentLight1);
         Set("Light2", palette?.Light2, UIColorType.AccentLight2);

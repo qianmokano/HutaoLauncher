@@ -25,8 +25,46 @@ public sealed class GameSession(FpsUnlocker unlocker, LauncherSettings settings,
     public event Action<LaunchStage>? StageChanged;
     public event Action<string>? Warning;
 
+    /// <summary>当前 Windows 会话里正在运行的游戏。切换用户后，别人的游戏不能记录时长，也不能解锁。</summary>
     public static Process? FindRunningGame()
-        => GameInstall.ProcessNames.SelectMany(Process.GetProcessesByName).FirstOrDefault();
+    {
+        using var current = Process.GetCurrentProcess();
+        var session = current.SessionId;
+        Process? found = null;
+        foreach (var process in GameInstall.ProcessNames.SelectMany(Process.GetProcessesByName))
+        {
+            if (found is null && IsInSession(process, session))
+                found = process;
+            else
+                process.Dispose();
+        }
+        return found;
+    }
+
+    /// <summary>任何 Windows 会话里有游戏在运行。别人的游戏也可能在使用启动器的文件，替换文件前用这个检查。</summary>
+    public static bool IsGameRunningInAnySession()
+    {
+        var isRunning = false;
+        foreach (var process in GameInstall.ProcessNames.SelectMany(Process.GetProcessesByName))
+        {
+            process.Dispose();
+            isRunning = true;
+        }
+        return isRunning;
+    }
+
+    private static bool IsInSession(Process process, int session)
+    {
+        try
+        {
+            return process.SessionId == session;
+        }
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception)
+        {
+            // 已经退出
+            return false;
+        }
+    }
 
     /// <summary>运行到游戏退出为止。游戏已在运行时直接附加，不会重复启动。</summary>
     public async Task RunAsync(GameInstall game, CancellationToken ct = default)

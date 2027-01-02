@@ -35,7 +35,7 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <Image Width="28" Height="28" Source="{x:Bind Icon}" />
+                                        <Image Width="28" Height="28" Source="{x:Bind Icon, Mode=OneWay}" />
                                         <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="12" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                         <TextBlock Grid.Column="2" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource Star5Brush}" Text="{x:Bind Pulls}" />
                                     </Grid>

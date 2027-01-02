@@ -21,7 +21,13 @@ public sealed partial class AccountViewModel(GameAccounts accounts) : Observable
     public partial bool IsSupported { get; private set; }
 
     [ObservableProperty]
-    public partial string Text { get; private set; } = "账号";
+    [NotifyPropertyChangedFor(nameof(AutomationName))]
+    public partial string Text { get; private set; } = DefaultText;
+
+    private const string DefaultText = "账号";
+
+    /// <summary>用于朗读。</summary>
+    public string AutomationName => Text == DefaultText ? "切换游戏账号" : $"切换游戏账号，当前是 {Text}";
 
     /// <summary>切换后会丢失、需要重新登录的账号。</summary>
     public bool IsCurrentUnsaved => CurrentUid is not null && Accounts.All(x => x.Uid != CurrentUid);
@@ -34,10 +40,16 @@ public sealed partial class AccountViewModel(GameAccounts accounts) : Observable
         (Accounts, CurrentUid) = ([], null);
         if (IsSupported)
             Try(() => (Accounts, CurrentUid) = (accounts.Load(_biz!), accounts.CurrentUid(_biz!)));
-        Text = Accounts.FirstOrDefault(x => x.Uid == CurrentUid) is { } current ? current.Name.Length > 0 ? current.Name : current.Uid : "账号";
+        Text = Accounts.FirstOrDefault(x => x.Uid == CurrentUid) is { } current ? current.Name.Length > 0 ? current.Name : current.Uid : DefaultText;
     }
 
     public void SaveCurrent() => Change(() => accounts.SaveCurrent(_biz!));
+
+    /// <summary>切换后，这个账号原来的上一份登录信息会被替换。</summary>
+    public bool SwitchDiscardsPrevious(GameAccount account) => Check(() => accounts.SwitchDiscardsPrevious(account));
+
+    /// <summary>恢复后，这个账号现在保存的登录信息会丢失，不能再换回。</summary>
+    public bool RestoreDiscardsSaved(GameAccount account) => Check(() => accounts.RestoreDiscardsSaved(account));
 
     public void Switch(GameAccount account) => Change(() => accounts.Switch(account));
 
@@ -52,6 +64,14 @@ public sealed partial class AccountViewModel(GameAccounts accounts) : Observable
         App.ViewModel.ClearWarning();
         Try(action);
         Refresh(App.ViewModel.SelectedGame);
+    }
+
+    /// <summary>读取失败时按会丢失处理，让用户确认。</summary>
+    private static bool Check(Func<bool> check)
+    {
+        var result = true;
+        Try(() => result = check());
+        return result;
     }
 
     private static void Try(Action action)
