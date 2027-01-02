@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace HutaoLauncher.Core.Cultivation;
 
 /// <summary>养成计算器里的一个已有角色。天赋等级不含命座的加成。</summary>
@@ -47,10 +49,20 @@ public sealed record CultivationMaterial(int Id, string Name, string Icon, int R
 
 /// <param name="Key">计算时提交的内容，用来判断目标或练度之后有没有变化。</param>
 /// <param name="HasBag">官方是否返回了背包里的数量。</param>
-public sealed record CultivationResult(string Key, bool HasBag, List<CultivationMaterial> Materials);
+/// <param name="ComputedAt">旧版本保存的没有，与读取练度的时间相同。</param>
+public sealed record CultivationResult(string Key, bool HasBag, List<CultivationMaterial> Materials, DateTimeOffset? ComputedAt = null);
 
 /// <summary>上次查询到的练度和材料。</summary>
-public sealed record CultivationData(DateTimeOffset FetchedAt, List<CultivationAvatar> Avatars, CultivationResult? Result);
+public sealed record CultivationData(DateTimeOffset FetchedAt, List<CultivationAvatar> Avatars, CultivationResult? Result)
+{
+    /// <summary>材料的计算时间，还没有计算过时是读取练度的时间。</summary>
+    [JsonIgnore]
+    public DateTimeOffset UpdatedAt => Result?.ComputedAt ?? FetchedAt;
+
+    /// <summary>重新读取练度后还没有重新计算，背包里的数量可能已经变化。</summary>
+    [JsonIgnore]
+    public bool IsResultOld => UpdatedAt < FetchedAt;
+}
 
 public enum MaterialGroupKind { Today, OtherDomains, WeeklyBoss, Enemy, Other, Enough }
 

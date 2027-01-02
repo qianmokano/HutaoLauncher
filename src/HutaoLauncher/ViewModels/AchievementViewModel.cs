@@ -82,6 +82,9 @@ public sealed partial class AchievementViewModel(AchievementStore store, GachaSt
     [ObservableProperty]
     public partial RecordOwner? Owner { get; private set; }
 
+    /// <summary>每次进入页面都会新建，所以单独记住上次查看的账号，否则可能改到另一个账号。</summary>
+    private static string? _lastUid;
+
     public IReadOnlyList<AchievementGoalItem> Goals { get; } = [new(null, "全部"), .. AchievementCatalog.Current.Goals.Select(x => new AchievementGoalItem(x.Id, x.Name))];
 
     [ObservableProperty]
@@ -114,7 +117,7 @@ public sealed partial class AchievementViewModel(AchievementStore store, GachaSt
         // 没有登录也可以使用，先存在没有 UID 的一份里
         if (owners.Count == 0)
             owners.Add(new RecordOwner("", null));
-        var uid = Owner?.Uid;
+        var uid = Owner?.Uid ?? _lastUid;
         // 先清空：替换列表会清掉下拉框的选择
         Owner = null;
         Owners = owners;
@@ -135,6 +138,7 @@ public sealed partial class AchievementViewModel(AchievementStore store, GachaSt
     {
         if (Owner is not { } owner)
             return;
+        _lastUid = owner.Uid;
         var records = await Task.Run(() => store.Load(owner.Uid));
         foreach (var row in _rows)
             row.Update(records.GetValueOrDefault(row.Stage.Id));

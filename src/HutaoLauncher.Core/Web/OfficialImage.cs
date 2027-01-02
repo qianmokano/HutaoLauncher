@@ -24,9 +24,16 @@ internal static class OfficialImage
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         // 先写临时文件，避免中断后留下半张图
         var temp = $"{file}.{Guid.NewGuid():N}.tmp";
-        await File.WriteAllBytesAsync(temp, bytes, ct).ConfigureAwait(false);
-        File.Move(temp, file, overwrite: true);
-        return true;
+        try
+        {
+            await File.WriteAllBytesAsync(temp, bytes, ct).ConfigureAwait(false);
+            File.Move(temp, file, overwrite: true);
+            return true;
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
     }
 
     public static bool IsOfficial(string? url, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Uri? uri)

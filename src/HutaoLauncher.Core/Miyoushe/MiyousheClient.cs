@@ -34,7 +34,7 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
 
     private sealed record RoleList(List<RoleData>? List);
 
-    private sealed record SignInfo(int TotalSignDay, bool IsSign, bool FirstBind);
+    private sealed record SignInfo(int TotalSignDay, bool IsSign, bool FirstBind, string? Today);
 
     private sealed record Award(string Name, int Cnt);
 
@@ -328,7 +328,7 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
         if (info.FirstBind)
             return new SignResult(SignState.NotBound);
         if (info.IsSign)
-            return new SignResult(SignState.AlreadySigned, info.TotalSignDay);
+            return new SignResult(SignState.AlreadySigned, info.TotalSignDay) { Date = info.Today };
 
         var body = new JsonObject { ["act_id"] = P.SignActId, ["lang"] = "zh-cn", ["region"] = role.Region, ["uid"] = role.Uid }.ToJsonString();
         var request = new HttpRequestMessage(HttpMethod.Post, Luna + "sign") { Content = Json(body) };
@@ -343,14 +343,14 @@ public sealed class MiyousheClient(HttpClient http, string deviceId)
         }
         catch (ApiException e) when (e.Code == -5003)
         {
-            return new SignResult(SignState.AlreadySigned, info.TotalSignDay);
+            return new SignResult(SignState.AlreadySigned, info.TotalSignDay) { Date = info.Today };
         }
         // 触发风控时 retcode 仍是 0，不能当成签到成功
         if (data.Success != 0 || data.IsRisk || !string.IsNullOrEmpty(data.Gt))
             return new SignResult(SignState.NeedVerification, info.TotalSignDay,
                 Captcha: string.IsNullOrEmpty(data.Gt) || string.IsNullOrEmpty(data.Challenge) ? null : new Captcha(data.Gt, data.Challenge));
         var days = info.TotalSignDay + 1;
-        return new SignResult(SignState.Signed, days, await GetRewardAsync(x, days, ct).ConfigureAwait(false));
+        return new SignResult(SignState.Signed, days, await GetRewardAsync(x, days, ct).ConfigureAwait(false)) { Date = info.Today };
     }
 
     private Task<SignInfo> GetSignInfoAsync(Credentials x, GameRole role, CancellationToken ct)

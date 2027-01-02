@@ -142,7 +142,7 @@ public sealed partial class CultivationViewModel(CultivationService service, Cul
         _isBusyForOther = false;
         // 不需要联网时不执行操作，否则会清掉还没处理的提示
         if (_data is { } data && !IsOld(data))
-            return CultivationService.IsCurrent(data, _plans) ? Task.CompletedTask : RunAsync(() => ComputeAsync(role, force: false));
+            return CultivationService.IsCurrent(data, _plans) && !data.IsResultOld ? Task.CompletedTask : RunAsync(() => ComputeAsync(role, force: false));
         return DateTimeOffset.Now - _attempts.GetValueOrDefault(role.Uid) < CacheTime ? Task.CompletedTask : RunAsync(() => SyncAsync(role));
     }
 
@@ -285,7 +285,7 @@ public sealed partial class CultivationViewModel(CultivationService service, Cul
     {
         IsEmpty = _role is not null && _plans.Count == 0;
         HasGoals = _plans.Count > 0;
-        UpdatedText = _data is null ? "" : $"更新于 {_data.FetchedAt.LocalDateTime:MM/dd HH:mm}";
+        UpdatedText = _data is null ? "" : $"更新于 {_data.UpdatedAt.LocalDateTime:MM/dd HH:mm}";
         Goals = [.. _plans.Select(x => new GoalItem(x, _data?.Avatars.FirstOrDefault(a => a.Id == x.AvatarId)))];
         // 目标改过但还没有重新计算时，不显示旧的数量
         var result = _data is not null && CultivationService.IsCurrent(_data, _plans) ? _data.Result : null;

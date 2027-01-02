@@ -92,7 +92,7 @@ public sealed partial class TodayMaterialViewModel(MiyousheService miyoushe, Cul
 
     private static TodayCard ToCard(Source x, List<MaterialPlace> places, bool showRole) => new(x.Role,
         // 数量是上次计算的，可能已经过时
-        $"{(showRole ? $"{x.Role.DisplayName} · " : "")}更新于 {x.Data.FetchedAt.LocalDateTime:MM/dd HH:mm}",
+        $"{(showRole ? $"{x.Role.DisplayName} · " : "")}更新于 {x.Data.UpdatedAt.LocalDateTime:MM/dd HH:mm}",
         [.. places.Select(p => new TodayPlace(p.Name,
             [.. x.Data.Avatars.Where(a => p.AvatarIds.Contains(a.Id)).Select(a => new ItemIcon(a.Id, a.Icon, a.Name))],
             [.. p.Materials.Select(m => new MaterialItem(m, x.Data.Result!.HasBag))]))]);

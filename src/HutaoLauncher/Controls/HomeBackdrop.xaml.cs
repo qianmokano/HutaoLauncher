@@ -10,6 +10,7 @@ using Windows.Media.Core;
 using Windows.Media.Playback;
 using Windows.Storage;
 using Windows.System.Power;
+using Windows.UI.ViewManagement;
 
 namespace HutaoLauncher.Controls;
 
@@ -30,10 +31,14 @@ public sealed partial class HomeBackdrop : UserControl
         };
         App.ViewModel.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(App.ViewModel.PlayVideo) or nameof(App.ViewModel.Stage))
+            // 用户重新打开时立即重试
+            if (e.PropertyName == nameof(App.ViewModel.PlayVideo))
+                _failed = null;
+            if (e.PropertyName is nameof(App.ViewModel.PlayVideo) or nameof(App.ViewModel.Stage) or nameof(App.ViewModel.IsGameRunningUntracked))
                 UpdateVideo();
         };
         PowerManager.PowerSupplyStatusChanged += (_, _) => DispatcherQueue.TryEnqueue(UpdateVideo);
+        _system.AnimationsEnabledChanged += (_, _) => DispatcherQueue.TryEnqueue(UpdateVideo);
     }
 
     /// <summary>图片显示后隐藏下面的背景，否则上面的玻璃可能一直使用它的颜色。</summary>
@@ -55,6 +60,7 @@ public sealed partial class HomeBackdrop : UserControl
     /// <summary>失败后过一会儿才重试。</summary>
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(5);
 
+    private readonly UISettings _system = new();
     private LauncherBackground? _video;
     private CancellationTokenSource? _loading;
     private MediaPlayer? _player;
@@ -76,14 +82,16 @@ public sealed partial class HomeBackdrop : UserControl
         }
     }
 
-    /// <summary>游戏运行时不占用显卡，用电池时省电，都改为显示静态图。</summary>
-    private static bool IsVideoAllowed => App.ViewModel.PlayVideo && App.ViewModel.Stage is null && PowerManager.PowerSupplyStatus != PowerSupplyStatus.NotPresent;
+    /// <summary>游戏运行时不占用显卡，用电池时省电，都改为显示静态图。Windows 关闭了动画效果时也不播放。</summary>
+    private bool IsVideoAllowed => App.ViewModel.PlayVideo && _system.AnimationsEnabled
+        && App.ViewModel.Stage is null && !App.ViewModel.IsGameRunningUntracked && PowerManager.PowerSupplyStatus != PowerSupplyStatus.NotPresent;
 
     private async void UpdateVideo()
     {
         if (News.Current is not { HasVideo: true } background || !IsVideoAllowed)
         {
             CloseVideo();
+            News.VideoProblem = App.ViewModel.PlayVideo && !_system.AnimationsEnabled ? "Windows 的“动画效果”已关闭，所以显示静态图" : "";
             return;
         }
         if (_video != background)
@@ -189,6 +197,8 @@ public sealed partial class HomeBackdrop : UserControl
 
     private void FailVideo(LauncherBackground background)
     {
+        if (!News.HasVideoProblem)
+            News.VideoProblem = "动态背景无法播放，可以关掉再打开这个开关重试";
         CloseVideo();
         (_failed, _failedAt) = (background, DateTimeOffset.Now);
     }

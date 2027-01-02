@@ -16,6 +16,7 @@ public sealed class GachaTests : IDisposable
     private readonly GachaStore _store;
     private readonly List<GachaItem> _server = [];
     private Func<int, int, string?> _fail = (_, _) => null;
+    private bool _noMetadata;
     private readonly FakeHttp _http;
 
     public GachaTests()
@@ -35,7 +36,7 @@ public sealed class GachaTests : IDisposable
         if (uri.AbsolutePath.EndsWith(".png"))
             return "RIFF-image";
         if (uri.AbsolutePath.EndsWith("/platsimulator/config"))
-            return FakeHttp.Ok("""{"all_avatar":[{"id":10000002,"name":"神里绫华","level":5,"icon":"https://act-webstatic.mihoyo.com/a.png"}],"all_weapon":[{"id":11301,"name":"冷刃","level":3,"icon":"https://evil.example/b.png"}]}""");
+            return _noMetadata ? FakeHttp.Error(-1) : FakeHttp.Ok("""{"all_avatar":[{"id":10000002,"name":"神里绫华","level":5,"icon":"https://act-webstatic.mihoyo.com/a.png"}],"all_weapon":[{"id":11301,"name":"冷刃","level":3,"icon":"https://evil.example/b.png"}]}""");
         var query = HttpUtility.ParseQueryString(uri.Query);
         int pool = int.Parse(query["gacha_type"]!), page = int.Parse(query["page"]!);
         if (_fail(pool, page) is { } error)
@@ -97,6 +98,21 @@ public sealed class GachaTests : IDisposable
         // 五个卡池各一页；已同步的不再翻页，也不再下载对照表
         Assert.Equal(5, _http.Requests.Count);
         Assert.Equal((Uid, 0), await Client.SyncAsync(Url));
+    }
+
+    [Fact]
+    public async Task Fills_item_id_later_when_metadata_was_unavailable()
+    {
+        _server.AddRange(Enumerable.Range(1, 45).Select(x => Item(x, x == 1)));
+        _noMetadata = true;
+        Assert.Equal((Uid, 45), await Client.SyncAsync(Url));
+        Assert.All(_store.Load(Uid), x => Assert.Equal("", x.ItemId));
+
+        // 没有新记录，也只会读到第一页，更早的同样要补上
+        _noMetadata = false;
+        Assert.Equal((Uid, 0), await Client.SyncAsync(Url));
+        Assert.DoesNotContain(_store.Load(Uid), x => x.ItemId.Length == 0);
+        Assert.Equal("10000002", _store.Load(Uid)[0].ItemId);
     }
 
     [Fact]

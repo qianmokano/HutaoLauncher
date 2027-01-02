@@ -211,9 +211,13 @@ public sealed class SettingsStore(string path)
                 File.Copy(path, BackupPath, overwrite: true);
             _backupBeforeSave = false;
         }
-        // 先写临时文件再替换，避免中途退出留下半份配置
+        // 先写临时文件再替换，避免中途退出留下半份配置；替换前写入磁盘，避免断电后只剩空文件
         var temp = path + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(settings, Options));
+        using (var stream = File.Create(temp))
+        {
+            JsonSerializer.Serialize(stream, settings, Options);
+            stream.Flush(flushToDisk: true);
+        }
         File.Move(temp, path, overwrite: true);
     }
 }

@@ -14,7 +14,7 @@ public sealed class GachaClient(HttpClient http, GachaStore store)
 
     private sealed record MetaEntry(string Id, string Name, int Level, string? Icon);
 
-    private sealed record MetaResult(List<MetaEntry> AllAvatar, List<MetaEntry> AllWeapon);
+    private sealed record MetaResult(List<MetaEntry>? AllAvatar, List<MetaEntry>? AllWeapon);
 
     /// <summary>测试用：替换请求之间的等待。</summary>
     internal Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = Task.Delay;
@@ -40,12 +40,22 @@ public sealed class GachaClient(HttpClient http, GachaStore store)
                     items = (await TryLoadMetadataAsync(items, ct).ConfigureAwait(false)).Complete(items);
                 added += store.Save(items, items[0]);
             }
+            if (uid is not null)
+                await RepairAsync(uid, ct).ConfigureAwait(false);
         }
         catch (ApiException e) when (e.Code is -100 or -101)
         {
             throw new ApiException(e.Code, "祈愿链接已过期。请在游戏内重新打开祈愿历史记录，然后再同步。");
         }
         return (uid, added);
+    }
+
+    /// <summary>以前没有取得对照表时，保存的记录缺少物品 ID，增量同步不会再读到它们。</summary>
+    private async Task RepairAsync(string uid, CancellationToken ct)
+    {
+        var items = store.Load(uid).Where(x => x.ItemId.Length == 0).ToList();
+        if (items.Count > 0)
+            store.Save((await TryLoadMetadataAsync(items, ct).ConfigureAwait(false)).Complete(items));
     }
 
     private async Task<List<GachaItem>> FetchAsync(GachaUrl url, int pool, bool full, IProgress<string>? progress, CancellationToken ct)
@@ -105,8 +115,8 @@ public sealed class GachaClient(HttpClient http, GachaStore store)
         var result = await MihoyoApi.SendAsync<MetaResult>(http, request, ct).ConfigureAwait(false);
         store.SaveMetadata(
         [
-            .. result.AllAvatar.Select(x => new GachaMetaItem(x.Id, x.Name, "角色", x.Level, x.Icon ?? "")),
-            .. result.AllWeapon.Select(x => new GachaMetaItem(x.Id, x.Name, "武器", x.Level, x.Icon ?? "")),
+            .. (result.AllAvatar ?? []).Select(x => new GachaMetaItem(x.Id, x.Name, "角色", x.Level, x.Icon ?? "")),
+            .. (result.AllWeapon ?? []).Select(x => new GachaMetaItem(x.Id, x.Name, "武器", x.Level, x.Icon ?? "")),
         ]);
         return store.LoadMetadata();
     }

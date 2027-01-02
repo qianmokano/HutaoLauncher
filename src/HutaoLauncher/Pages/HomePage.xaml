@@ -8,10 +8,27 @@
     xmlns:vm="using:HutaoLauncher.ViewModels">
     <Page.Resources>
         <ResourceDictionary>
-            <AcrylicBrush x:Key="GlassBrush" FallbackColor="#E62C2C2C" TintColor="#1C1C1C" TintLuminosityOpacity="0.5" TintOpacity="0.3" />
-            <AcrylicBrush x:Key="GlassHoverBrush" FallbackColor="#E6444444" TintColor="#505050" TintLuminosityOpacity="0.5" TintOpacity="0.3" />
-            <!-- 浮层里的文字和控件更多，稍微深一点 -->
-            <AcrylicBrush x:Key="GlassFlyoutBrush" FallbackColor="#F52C2C2C" TintColor="#1C1C1C" TintLuminosityOpacity="0.65" TintOpacity="0.4" />
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <AcrylicBrush x:Key="GlassBrush" FallbackColor="#E62C2C2C" TintColor="#1C1C1C" TintLuminosityOpacity="0.5" TintOpacity="0.3" />
+                    <AcrylicBrush x:Key="GlassHoverBrush" FallbackColor="#E6444444" TintColor="#505050" TintLuminosityOpacity="0.5" TintOpacity="0.3" />
+                    <!-- 浮层里的文字和控件更多，稍微深一点 -->
+                    <AcrylicBrush x:Key="GlassFlyoutBrush" FallbackColor="#F52C2C2C" TintColor="#1C1C1C" TintLuminosityOpacity="0.65" TintOpacity="0.4" />
+                    <SolidColorBrush x:Key="GlassStrokeBrush" Color="Transparent" />
+                    <Thickness x:Key="GlassBorderThickness">0</Thickness>
+                    <SolidColorBrush x:Key="GlassDetailBrush" Color="#D9FFFFFF" />
+                </ResourceDictionary>
+                <!-- 文字颜色由系统的对比度主题决定，可能是深色，所以底色也要用它的 -->
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="GlassBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="GlassHoverBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="GlassFlyoutBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="GlassStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <!-- 对比度主题里看不出阴影，要用边框分开 -->
+                    <Thickness x:Key="GlassBorderThickness">1</Thickness>
+                    <SolidColorBrush x:Key="GlassDetailBrush" Color="{ThemeResource SystemColorButtonTextColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
             <!-- 控件不画边框，用阴影和背景分开；高度由各处的 Translation 决定 -->
             <ThemeShadow x:Key="GlassShadow" />
 
@@ -19,12 +36,13 @@
                 <Setter Property="Height" Value="36" />
                 <Setter Property="Padding" Value="14,0" />
                 <Setter Property="CornerRadius" Value="18" />
-                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="BorderThickness" Value="{ThemeResource GlassBorderThickness}" />
                 <Setter Property="Shadow" Value="{StaticResource GlassShadow}" />
             </Style>
             <Style x:Key="GlassFlyoutStyle" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}" TargetType="FlyoutPresenter">
-                <Setter Property="Background" Value="{StaticResource GlassFlyoutBrush}" />
-                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Background" Value="{ThemeResource GlassFlyoutBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource GlassStrokeBrush}" />
+                <Setter Property="BorderThickness" Value="{ThemeResource GlassBorderThickness}" />
             </Style>
             <Style x:Key="PlainButtonStyle" BasedOn="{StaticResource DefaultButtonStyle}" TargetType="Button">
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -41,19 +59,27 @@
         <!-- 背景颜色不固定，上面的控件固定用深色样式 -->
         <Grid x:Name="Layout" Padding="24,12,24,24" ColumnSpacing="16" RequestedTheme="Dark" RowSpacing="12" SizeChanged="Layout_SizeChanged">
             <Grid.Resources>
-                <StaticResource x:Key="ButtonBackground" ResourceKey="GlassBrush" />
-                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="GlassHoverBrush" />
-                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="GlassBrush" />
-                <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="GlassBrush" />
-                <StaticResource x:Key="ComboBoxBackground" ResourceKey="GlassBrush" />
-                <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="GlassHoverBrush" />
-                <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="GlassBrush" />
-                <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="GlassBrush" />
-                <!-- 浮层里的按钮也不画边框 -->
-                <Thickness x:Key="ButtonBorderThemeThickness">0</Thickness>
-                <Thickness x:Key="InfoBarBorderThickness">0</Thickness>
-                <!-- 默认几乎透明，在背景上看不清 -->
-                <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="#FF242A38" />
+                <ResourceDictionary>
+                    <ResourceDictionary.ThemeDictionaries>
+                        <ResourceDictionary x:Key="Default">
+                            <StaticResource x:Key="ButtonBackground" ResourceKey="GlassBrush" />
+                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="GlassHoverBrush" />
+                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="GlassBrush" />
+                            <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="GlassBrush" />
+                            <StaticResource x:Key="ComboBoxBackground" ResourceKey="GlassBrush" />
+                            <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="GlassHoverBrush" />
+                            <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="GlassBrush" />
+                            <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="GlassBrush" />
+                            <!-- 浮层里的按钮也不画边框 -->
+                            <Thickness x:Key="ButtonBorderThemeThickness">0</Thickness>
+                            <Thickness x:Key="InfoBarBorderThickness">0</Thickness>
+                            <!-- 默认几乎透明，在背景上看不清 -->
+                            <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="#FF242A38" />
+                        </ResourceDictionary>
+                        <!-- 使用系统的对比度主题，不用覆盖 -->
+                        <ResourceDictionary x:Key="HighContrast" />
+                    </ResourceDictionary.ThemeDictionaries>
+                </ResourceDictionary>
             </Grid.Resources>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -322,7 +348,14 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="播放动态背景" />
-                                            <TextBlock Style="{StaticResource TileLabelStyle}" Text="每个约 10–20 MB。用电池或游戏运行时显示静态图" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource TileLabelStyle}" Text="每个约 10–20 MB。用电池或游戏运行时显示静态图，按流量计费的网络上不下载" TextWrapping="Wrap" />
+                                            <TextBlock
+                                                AutomationProperties.LiveSetting="Polite"
+                                                Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                                Style="{StaticResource CaptionTextBlockStyle}"
+                                                Text="{x:Bind News.VideoProblem, Mode=OneWay}"
+                                                TextWrapping="Wrap"
+                                                Visibility="{x:Bind News.HasVideoProblem, Mode=OneWay}" />
                                         </StackPanel>
                                         <ToggleSwitch
                                             Grid.Column="1"
@@ -340,7 +373,7 @@
                     </Button>
                     <ComboBox
                         MinWidth="116"
-                        BorderThickness="0"
+                        BorderThickness="{ThemeResource GlassBorderThickness}"
                         Shadow="{StaticResource GlassShadow}"
                         Translation="0,0,16"
                         Height="36"
@@ -389,7 +422,9 @@
                 Width="380"
                 HorizontalAlignment="Left"
                 VerticalAlignment="Bottom"
-                Background="{StaticResource GlassBrush}"
+                Background="{ThemeResource GlassBrush}"
+                BorderBrush="{ThemeResource GlassStrokeBrush}"
+                BorderThickness="{ThemeResource GlassBorderThickness}"
                 CornerRadius="10"
                 Shadow="{StaticResource GlassShadow}"
                 Translation="0,0,32"
@@ -500,7 +535,9 @@
                 <Border
                     Padding="14,7"
                     HorizontalAlignment="Right"
-                    Background="{StaticResource GlassBrush}"
+                    Background="{ThemeResource GlassBrush}"
+                    BorderBrush="{ThemeResource GlassStrokeBrush}"
+                    BorderThickness="{ThemeResource GlassBorderThickness}"
                     CornerRadius="18"
                     Shadow="{StaticResource GlassShadow}"
                     Translation="0,0,16"
@@ -509,7 +546,7 @@
                         <ProgressRing
                             Width="16"
                             Height="16"
-                            Foreground="White"
+                            Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                             IsActive="{x:Bind ViewModel.IsPreparing, Mode=OneWay}"
                             Visibility="{x:Bind ViewModel.IsPreparing, Mode=OneWay}" />
                         <TextBlock
@@ -530,7 +567,7 @@
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE823;" />
                             <TextBlock>
-                                <Run FontWeight="SemiBold" Text="{x:Bind Overview.Time.Value, Mode=OneWay}" /><Run Text="&#x2009;" /><Run Foreground="{StaticResource HeroTextBrush}" Text="{x:Bind Overview.Time.Unit, Mode=OneWay}" />
+                                <Run FontWeight="SemiBold" Text="{x:Bind Overview.Time.Value, Mode=OneWay}" /><Run Text="&#x2009;" /><Run Foreground="{ThemeResource GlassDetailBrush}" Text="{x:Bind Overview.Time.Unit, Mode=OneWay}" />
                             </TextBlock>
                         </StackPanel>
                     </Button>
@@ -544,7 +581,7 @@
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE70B;" />
                             <TextBlock>
-                                <Run FontWeight="SemiBold" Text="{x:Bind Overview.Resin.Value, Mode=OneWay}" /><Run Text="&#x2009;" /><Run Foreground="{StaticResource HeroTextBrush}" Text="{x:Bind Overview.Resin.Unit, Mode=OneWay}" />
+                                <Run FontWeight="SemiBold" Text="{x:Bind Overview.Resin.Value, Mode=OneWay}" /><Run Text="&#x2009;" /><Run Foreground="{ThemeResource GlassDetailBrush}" Text="{x:Bind Overview.Resin.Unit, Mode=OneWay}" />
                             </TextBlock>
                         </StackPanel>
                     </Button>
@@ -558,7 +595,7 @@
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE734;" />
                             <TextBlock>
-                                <Run FontWeight="SemiBold" Text="{x:Bind Overview.Wish.Value, Mode=OneWay}" /><Run Text="&#x2009;" /><Run Foreground="{StaticResource HeroTextBrush}" Text="{x:Bind Overview.Wish.Unit, Mode=OneWay}" />
+                                <Run FontWeight="SemiBold" Text="{x:Bind Overview.Wish.Value, Mode=OneWay}" /><Run Text="&#x2009;" /><Run Foreground="{ThemeResource GlassDetailBrush}" Text="{x:Bind Overview.Wish.Unit, Mode=OneWay}" />
                             </TextBlock>
                         </StackPanel>
                     </Button>
