@@ -39,7 +39,17 @@
             <Grid.OpacityTransition>
                 <ScalarTransition Duration="0:0:0.4" />
             </Grid.OpacityTransition>
-            <Grid x:Name="VideoHost" />
+            <Image x:Name="VideoImage" Stretch="Fill" />
+            <!-- 视频里有很亮的画面，标题后面要暗一点才看得清 -->
+            <Border>
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Offset="0" Color="#59000000" />
+                        <GradientStop Offset="0.2" Color="#47000000" />
+                        <GradientStop Offset="0.45" Color="#00000000" />
+                    </LinearGradientBrush>
+                </Border.Background>
+            </Border>
             <Image x:Name="VideoTitle" Stretch="Fill" />
         </Grid>
         <!-- 标题栏叠在背景上的部分固定用白字，背景上方较亮时也要看得清 -->

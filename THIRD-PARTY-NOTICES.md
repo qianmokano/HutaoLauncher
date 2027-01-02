@@ -184,6 +184,12 @@ SOFTWARE.
 - 用途：WinUI 3 界面，随程序发布
 - 许可证：Microsoft 软件许可条款，全文见发布目录中的 `licenses/WindowsAppSDK-license.txt`，其第三方声明见 `licenses/WindowsAppSDK-NOTICE.txt`
 
+## Win2D
+
+- 来源：https://github.com/microsoft/Win2D （NuGet 包 Microsoft.Graphics.Win2D）
+- 用途：绘制动态背景，随程序发布
+- 许可证：Microsoft 软件许可条款，全文见 http://www.microsoft.com/web/webpi/eula/eula_win2d_10012014.htm
+
 ## Microsoft Edge WebView2 SDK
 
 - 来源：https://www.nuget.org/packages/Microsoft.Web.WebView2

@@ -1,8 +1,10 @@
 using HutaoLauncher.Core.Events;
 using HutaoLauncher.ViewModels;
+using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.UI.Xaml;
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Media.Core;
 using Windows.Media.Playback;
@@ -56,6 +58,8 @@ public sealed partial class HomeBackdrop : UserControl
     private LauncherBackground? _video;
     private CancellationTokenSource? _loading;
     private MediaPlayer? _player;
+    private CanvasRenderTarget? _frame;
+    private CanvasImageSource? _canvas;
     private DateTimeOffset _failedAt;
     private LauncherBackground? _failed;
 
@@ -122,37 +126,65 @@ public sealed partial class HomeBackdrop : UserControl
             _player?.Pause();
     }
 
+    /// <summary>亚克力采不到 MediaPlayerElement 的画面，所以逐帧画到图片上，玻璃才会跟着变。</summary>
     private void OpenVideo(LauncherBackground background, StorageFile file, string? title)
     {
-        var player = _player = new MediaPlayer { IsMuted = true, IsLoopingEnabled = true };
+        var player = _player = new MediaPlayer { IsMuted = true, IsLoopingEnabled = true, IsVideoFrameServerEnabled = true };
         // 不在系统的媒体控制里显示，也不响应键盘上的播放键
         player.CommandManager.IsEnabled = false;
-        // 事件在其他线程触发，到界面线程时可能已经换了播放器
-        player.MediaFailed += (_, e) => DispatcherQueue.TryEnqueue(() =>
+        // 事件在其他线程触发，到界面线程时可能已经换了播放器。处理函数里只用 sender，引用 player 会循环引用，无法回收
+        player.MediaFailed += (sender, e) => DispatcherQueue.TryEnqueue(() =>
         {
-            if (_player != player)
+            if (_player != sender)
                 return;
             App.Log(new InvalidOperationException($"动态背景无法播放：{e.Error} {e.ErrorMessage}", e.ExtendedErrorCode));
             FailVideo(background);
         });
-        // 画面动起来才盖住静态图，避免黑屏
-        var started = false;
-        player.PlaybackSession.PositionChanged += (session, _) =>
+        // 界面线程忙时跳过中间的画面，不让它们排队
+        var pending = 0;
+        player.VideoFrameAvailable += (sender, _) =>
         {
-            if (started || session.Position <= TimeSpan.Zero)
+            if (Interlocked.Exchange(ref pending, 1) != 0)
                 return;
-            started = true;
-            DispatcherQueue.TryEnqueue(() =>
+            var queued = DispatcherQueue.TryEnqueue(() =>
             {
-                if (_player == player)
-                    VideoStage.Opacity = 1;
+                Volatile.Write(ref pending, 0);
+                if (_player == sender)
+                    DrawFrame(sender, background);
             });
+            if (!queued)
+                Volatile.Write(ref pending, 0);
         };
-        var element = new MediaPlayerElement { AreTransportControlsEnabled = false, Stretch = Stretch.Fill, IsTabStop = false };
-        element.SetMediaPlayer(player);
-        VideoHost.Children.Add(element);
         VideoTitle.Source = title is null ? null : new BitmapImage(new Uri(title));
         player.Source = MediaSource.CreateFromStorageFile(file);
+    }
+
+    private void DrawFrame(MediaPlayer player, LauncherBackground background)
+    {
+        try
+        {
+            if (_frame is null || _canvas is null)
+            {
+                var (width, height) = (player.PlaybackSession.NaturalVideoWidth, player.PlaybackSession.NaturalVideoHeight);
+                if (width == 0 || height == 0)
+                    return;
+                var device = CanvasDevice.GetSharedDevice();
+                _frame = new CanvasRenderTarget(device, width, height, 96);
+                _canvas = new CanvasImageSource(device, width, height, 96, CanvasAlphaMode.Ignore);
+                VideoImage.Source = _canvas;
+            }
+            player.CopyFrameToVideoSurface(_frame);
+            using (var drawing = _canvas.CreateDrawingSession(Colors.Black))
+                drawing.DrawImage(_frame);
+            // 画出第一帧才盖住静态图，避免黑屏
+            VideoStage.Opacity = 1;
+        }
+        catch (Exception e)
+        {
+            // 更新显卡驱动或显卡重置后画布会失效，过一会儿重新打开时再创建
+            App.Log(e);
+            FailVideo(background);
+        }
     }
 
     private void FailVideo(LauncherBackground background)
@@ -171,9 +203,10 @@ public sealed partial class HomeBackdrop : UserControl
         if (_player is not { } player)
             return;
         _player = null;
-        foreach (var element in VideoHost.Children.OfType<MediaPlayerElement>())
-            element.SetMediaPlayer(null);
-        VideoHost.Children.Clear();
+        VideoImage.Source = null;
+        _canvas = null;
+        _frame?.Dispose();
+        _frame = null;
         VideoTitle.Source = null;
         var source = player.Source as MediaSource;
         player.Source = null;
