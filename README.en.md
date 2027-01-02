@@ -12,7 +12,7 @@ A Genshin Impact launcher for Windows with support for the China, Bilibili and g
 [![Latest release](https://img.shields.io/github/v/release/qianmokano/HutaoLauncher?label=release)](https://github.com/qianmokano/HutaoLauncher/releases/latest)
 [![License](https://img.shields.io/github/license/qianmokano/HutaoLauncher?label=license)](LICENSE)
 
-[Download](https://github.com/qianmokano/HutaoLauncher/releases/latest) · [Installation](#installation) · [First launch](#first-launch) · [Usage](#usage) · [Data and privacy](#data-and-privacy) · [Contributing](#contributing)
+[Download](https://github.com/qianmokano/HutaoLauncher/releases/latest) · [Screenshots](#screenshots) · [Installation](#installation) · [First launch](#first-launch) · [Usage](#usage) · [Data and privacy](#data-and-privacy) · [Contributing](#contributing)
 
 </div>
 
@@ -21,6 +21,12 @@ A Genshin Impact launcher for Windows with support for the China, Bilibili and g
 
 > [!NOTE]
 > The launcher and its installer are only available in Simplified Chinese. This page gives the Chinese labels where you need them.
+
+## Screenshots
+
+![HutaoLauncher home page in dark mode showing wish countdowns, today's play time, resin and pity](docs/screenshots/home.png)
+
+The screenshots use a sample account and game records. See also [play time](#play-time) and [achievement progress](#achievements).
 
 ## Features
 
@@ -107,6 +113,8 @@ A saved login stops working after you sign out in the game or change your passwo
 
 ### Play time
 
+![Play time summary with a 15-day bar chart and a heatmap of daily play time over the past year](docs/screenshots/play-time.png)
+
 - Use "时长 → 更多 → 从 Starward 导入" (play time → more → import from Starward) to import your history. Starward counts Bilibili play time as China server time, and imported records keep that classification.
 - Turning off "记录时长" (record play time) ends the current session. Turning it back on starts a new session and excludes the time in between.
 - While the launcher is open, it also records games started elsewhere, but doesn't load the unlock component or start BetterGI for them. Click "应用解锁和联动" (apply unlock and integrations) if you want that.
@@ -162,6 +170,8 @@ A saved login stops working after you sign out in the game or change your passwo
 - It retries after connection problems, timeouts and server errors, but stops for the day if it hits something like human verification. Open the "战绩" (records) page to complete it.
 
 ### Achievements
+
+![Achievement progress by category on the left, with requirements, rewards and completion dates on the right](docs/screenshots/achievements.png)
 
 - There is no official API for achievements, and the launcher doesn't read them from the game. Tick them yourself or use [UIAF](https://uigf.org/zh/standards/uiaf.html) files to import and export them.
 - UIAF files don't contain a UID, so they are saved to the account selected on the page. Importing never marks a completed achievement as incomplete.

@@ -4,6 +4,7 @@
 
 - [结构](#结构)
 - [构建和测试](#构建和测试)
+- [更新 README 截图](#更新-readme-截图)
 - [发布新版本](#发布新版本)
 - [日常维护](#日常维护)
 
@@ -64,6 +65,16 @@ tools/test-update.ps1
 tools/build.ps1 -Publish -Installer
 tools/test-installer.ps1
 ```
+
+## 更新 README 截图
+
+在维护者的 Mac 上运行 `tools/screenshots.sh`。脚本将工作区里的源码复制到 Windows 构建机 `kano` 的临时目录，运行截图工具，再取回三张 PNG。构建机上的 Git 工作区和已经运行的启动器不受影响。
+
+也可以在 Windows 上以管理员身份运行 `tools/screenshots.ps1`。两种方式都需要 Windows 桌面已登录且解锁，并能联网读取官方背景和资讯。截图期间会弹出窗口，请勿移动或遮挡。要让桌面颜色透过窗口，请开启 Windows 的透明效果，露出桌面壁纸。脚本保留系统设置，不添加纯色底板。
+
+工具在临时副本中用示例数据打开启动器，固定使用深色主题、国服和官方列表的第一张静态背景，关闭动态背景。背景或页面未加载成功时会报错，保留原有截图。
+
+提交前检查 [启动页](screenshots/home.png)、[游戏时长](screenshots/play-time.png)和[成就](screenshots/achievements.png)的文字、图表和背景，确认没有个人信息。中英文 README 共用这三张图。
 
 ## 发布新版本
 

@@ -12,12 +12,18 @@
 [![最新版本](https://img.shields.io/github/v/release/qianmokano/HutaoLauncher?label=%E7%89%88%E6%9C%AC)](https://github.com/qianmokano/HutaoLauncher/releases/latest)
 [![许可证](https://img.shields.io/github/license/qianmokano/HutaoLauncher?label=%E8%AE%B8%E5%8F%AF%E8%AF%81)](LICENSE)
 
-[下载最新版](https://github.com/qianmokano/HutaoLauncher/releases/latest) · [安装](#安装) · [首次启动](#首次启动) · [使用说明](#使用说明) · [数据和隐私](#数据和隐私) · [参与开发](#参与开发)
+[下载最新版](https://github.com/qianmokano/HutaoLauncher/releases/latest) · [应用截图](#应用截图) · [安装](#安装) · [首次启动](#首次启动) · [使用说明](#使用说明) · [数据和隐私](#数据和隐私) · [参与开发](#参与开发)
 
 </div>
 
 > [!WARNING]
 > 帧率解锁会向游戏进程载入第三方组件，BetterGI 属于自动化工具。两者都可能违反用户协议，并导致掉线或账号处罚。
+
+## 应用截图
+
+![HutaoLauncher 深色主题启动页，显示祈愿倒计时、今日时长、树脂和已垫抽数](docs/screenshots/home.png)
+
+截图中的账号和游戏记录均为示例数据。另见[游戏时长](#时长记录)和[成就进度](#成就)。
 
 ## 功能
 
@@ -104,6 +110,8 @@
 
 ### 时长记录
 
+![游戏时长统计，包含最近 15 天的柱状图和近一年的每日时长热力图](docs/screenshots/play-time.png)
+
 - 在“时长 → 更多 → 从 Starward 导入”里可以导入历史时长。Starward 把 B 服时长记在国服下，导入后也算作国服。
 - 关闭“记录时长”会结束当前记录，重新开启后开始一条新记录，关闭期间不计时。
 - 电脑睡眠期间不计时，唤醒后开始一条新记录。如果睡眠时启动器没有打开，只从最近一次唤醒开始记录。
@@ -159,6 +167,8 @@
 - 断网、超时或服务器故障会自动重试。遇到人机验证等情况当天不再尝试，可以打开“战绩”页完成验证。
 
 ### 成就
+
+![成就页，左侧为各分类的完成进度，右侧为成就条件、奖励和达成日期](docs/screenshots/achievements.png)
 
 - 官方没有提供查询成就的接口，启动器也不会从游戏里读取成就。可以手动勾选，或用 [UIAF](https://uigf.org/zh/standards/uiaf.html) 文件导入和导出。
 - 文件里没有 UID，会保存到页面上选中的账号。导入时，已经达成的成就不会变回未达成。
