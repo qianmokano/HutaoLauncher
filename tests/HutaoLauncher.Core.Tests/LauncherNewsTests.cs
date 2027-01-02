@@ -96,6 +96,9 @@ public sealed class LauncherNewsTests : IDisposable
         Assert.Equal(Now, (await client.GetAsync(false, Now.AddHours(5)))!.FetchedAt);
         await client.GetAsync(false, Now.AddHours(5).AddMinutes(1));
         Assert.Single(_http.Requests);
+        // 系统时间往回校正后不用等到原来的时间
+        await client.GetAsync(false, Now.AddMinutes(-1));
+        Assert.Equal(2, _http.Requests.Count);
         Assert.Null(await client.GetAsync(true, Now));
     }
 
@@ -148,6 +151,17 @@ public sealed class LauncherNewsTests : IDisposable
         // 用户主动选择时立即重试
         Assert.NotNull(await client.GetBackgroundAsync(news.Select("b"), Now.AddMinutes(1), retry: true));
         Assert.NotNull(await client.GetBackgroundAsync(news.Select(""), Now.AddMinutes(6)));
+    }
+
+    [Fact]
+    public async Task Retries_background_after_the_clock_is_set_back()
+    {
+        _image = "<html>";
+        var client = Client;
+        var news = (await client.GetAsync(false, Now))!;
+        Assert.Null(await client.GetBackgroundAsync(news.Select(""), Now));
+        _image = "RIFF image";
+        Assert.NotNull(await client.GetBackgroundAsync(news.Select(""), Now.AddHours(-1)));
     }
 
     [Fact]

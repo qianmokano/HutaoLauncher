@@ -14,7 +14,7 @@ public sealed class GachaMetadata(IEnumerable<GachaMetaItem> items)
     /// <summary>补全缺少的 ID、名称、类型和星级。</summary>
     public GachaItem Complete(GachaItem item)
     {
-        var meta = item.ItemId.Length > 0 ? _byId.GetValueOrDefault(item.ItemId) : _byName.GetValueOrDefault(item.Name);
+        var meta = Find(item);
         return meta is null ? item : item with
         {
             ItemId = meta.ItemId,
@@ -25,6 +25,10 @@ public sealed class GachaMetadata(IEnumerable<GachaMetaItem> items)
         };
     }
 
+    private GachaMetaItem? Find(GachaItem item) => item.ItemId.Length > 0 ? _byId.GetValueOrDefault(item.ItemId) : _byName.GetValueOrDefault(item.Name);
+
+    internal bool Contains(GachaItem item) => Find(item) is not null;
+
     /// <summary>没有时返回 null。</summary>
     internal string? NameOf(string itemId) => _byId.GetValueOrDefault(itemId)?.Name;
 
@@ -32,7 +36,8 @@ public sealed class GachaMetadata(IEnumerable<GachaMetaItem> items)
 
     public List<GachaItem> Complete(IEnumerable<GachaItem> items) => [.. items.Select(Complete)];
 
-    internal bool Covers(IEnumerable<GachaItem> items) => items.All(x => IsComplete(Complete(x)));
+    /// <summary>全部能对照上。内容完整但对照不上的，名称可能是别的语言，也不算。</summary>
+    internal bool Covers(IEnumerable<GachaItem> items) => items.All(x => Contains(x) && IsComplete(Complete(x)));
 
     internal static bool IsComplete(GachaItem x) => x.ItemId.Length > 0 && x.Name.Length > 0 && x.Rank > 0;
 }
@@ -64,7 +69,7 @@ public sealed class GachaStore(Database database)
             x => x.GetInt64(0), ("$key", Cursor(uid, pool))).FirstOrDefault();
     }
 
-    /// <summary>在一个事务里保存，返回新增数量。已有的记录只补上缺少的物品 ID。</summary>
+    /// <summary>在一个事务里保存，返回新增数量。已有的记录只补上缺少的物品 ID，再按对照表把名称和类型统一成中文。</summary>
     public int Save(IEnumerable<GachaItem> items) => Save(items, null);
 
     internal int Save(IEnumerable<GachaItem> items, GachaItem? newest)
@@ -72,8 +77,10 @@ public sealed class GachaStore(Database database)
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
         var added = 0;
+        var uids = new HashSet<string>();
         foreach (var x in items)
         {
+            uids.Add(x.Uid);
             added += connection.Execute("""
                 INSERT OR IGNORE INTO gacha_item (uid, id, gacha_type, item_id, name, item_type, rank, time)
                 VALUES ($uid, $id, $type, $item, $name, $kind, $rank, $time)
@@ -83,6 +90,12 @@ public sealed class GachaStore(Database database)
                 connection.Execute("UPDATE gacha_item SET item_id = $item WHERE uid = $uid AND id = $id AND item_id = ''",
                     ("$item", x.ItemId), ("$uid", x.Uid), ("$id", x.Id));
         }
+        // 对照表里没有的保留原来的名称，以后有了再改
+        foreach (var uid in uids)
+            connection.Execute("""
+                UPDATE gacha_item SET name = m.name, item_type = m.item_type FROM gacha_meta AS m
+                WHERE gacha_item.uid = $uid AND m.item_id = gacha_item.item_id AND (gacha_item.name <> m.name OR gacha_item.item_type <> m.item_type)
+                """, ("$uid", uid));
         if (newest is not null)
             connection.Execute("""
                 INSERT INTO kv (key, value) VALUES ($key, $id)

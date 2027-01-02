@@ -68,6 +68,7 @@ public sealed partial class HomeBackdrop : UserControl
     private CanvasImageSource? _canvas;
     private DateTimeOffset _failedAt;
     private LauncherBackground? _failed;
+    private string _failedProblem = "";
 
     /// <summary>正在显示启动页，而且窗口没有最小化或隐藏；否则暂停播放。</summary>
     public bool IsActive
@@ -97,8 +98,14 @@ public sealed partial class HomeBackdrop : UserControl
         if (_video != background)
         {
             CloseVideo();
-            if (!IsActive || _failed == background && DateTimeOffset.Now - _failedAt < RetryDelay)
+            if (!IsActive)
                 return;
+            if (_failed == background && DateTimeOffset.Now - _failedAt < RetryDelay)
+            {
+                // 期间暂时不允许播放时，原因会被清空
+                News.VideoProblem = _failedProblem;
+                return;
+            }
             _video = background;
             var loading = _loading = new CancellationTokenSource();
             try
@@ -200,7 +207,7 @@ public sealed partial class HomeBackdrop : UserControl
         if (!News.HasVideoProblem)
             News.VideoProblem = "动态背景无法播放，可以关掉再打开这个开关重试";
         CloseVideo();
-        (_failed, _failedAt) = (background, DateTimeOffset.Now);
+        (_failed, _failedAt, _failedProblem) = (background, DateTimeOffset.Now, News.VideoProblem);
     }
 
     /// <summary>停止下载和播放并释放播放器，露出下面的静态图。</summary>

@@ -133,10 +133,25 @@ public sealed partial class GachaViewModel(GachaStore store, GachaClient client,
 
     private int _loadVersion;
 
+    /// <summary>正在替换列表，这时 <see cref="Uid"/> 的变化不是用户切换账号。</summary>
+    private bool _isReplacing;
+
+    /// <summary>当前提示是读取本地记录失败，重新读取时不再保留。</summary>
+    private bool _isLoadError;
+
+    public override void ClearMessage()
+    {
+        base.ClearMessage();
+        _isLoadError = false;
+    }
+
     async partial void OnUidChanged(string? value)
     {
         // 读取期间和失败时都不能用新 UID 分享旧卡片。切回同一个账号也要丢弃之前的读取。
         var version = ++_loadVersion;
+        // 提示是上一个账号的
+        if (!_isReplacing && value is not null)
+            ClearMessage();
         Pools = [];
         IsEmpty = false;
         try
@@ -152,7 +167,10 @@ public sealed partial class GachaViewModel(GachaStore store, GachaClient client,
         catch (System.Data.Common.DbException e)
         {
             if (version == _loadVersion)
+            {
                 Show(e.Message, InfoBarSeverity.Error);
+                _isLoadError = true;
+            }
         }
     }
 
@@ -189,21 +207,47 @@ public sealed partial class GachaViewModel(GachaStore store, GachaClient client,
         }
     }
 
-    public Task RefreshAsync() => RunAsync(() => ReloadAsync(Uid));
+    /// <summary>只重新读取本地记录。保留上次操作的提示，它可能是离开页面期间才出现的。</summary>
+    public Task RefreshAsync() => RunAsync(async () =>
+    {
+        if (_isLoadError)
+            ClearMessage();
+        var uid = Uid;
+        try
+        {
+            await ReloadAsync(uid);
+        }
+        catch (System.Data.Common.DbException)
+        {
+            _isLoadError = true;
+            throw;
+        }
+        if (Uid != uid)
+            ClearMessage();
+    }, keepMessage: true);
 
     private async Task ReloadAsync(string? uid)
     {
-        (Uids, _roles) = await Task.Run(() =>
+        var (uids, list) = await Task.Run(() =>
         {
             var roles = miyoushe.LoadRoles().Where(x => !x.IsGlobal).ToList();
             // 还没有记录的角色也列出来，选中后就能同步
             return ((IReadOnlyList<string>)[.. store.LoadUids().Union(roles.Select(x => x.Uid))], (IReadOnlyList<GameRole>)roles);
         });
-        OnPropertyChanged(nameof(HasRoles));
-        OnPropertyChanged(nameof(SourceText));
-        // 先清空，同一个 UID 有新记录时也会重新统计
-        Uid = null;
-        Uid = uid is not null && Uids.Contains(uid) ? uid : Uids.FirstOrDefault();
+        _isReplacing = true;
+        try
+        {
+            (Uids, _roles) = (uids, list);
+            OnPropertyChanged(nameof(HasRoles));
+            OnPropertyChanged(nameof(SourceText));
+            // 先清空，同一个 UID 有新记录时也会重新统计
+            Uid = null;
+            Uid = uid is not null && Uids.Contains(uid) ? uid : Uids.FirstOrDefault();
+        }
+        finally
+        {
+            _isReplacing = false;
+        }
         IsEmpty |= Uid is null;
     }
 

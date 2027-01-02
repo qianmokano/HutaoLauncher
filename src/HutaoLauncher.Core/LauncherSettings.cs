@@ -66,6 +66,19 @@ public sealed class LauncherSettings
         lock (_trackingLock)
             return _trackPlayTime ? TrackingSince : null;
     }
+
+    /// <summary>系统时间曾经偏快时，校正后开启时间会在未来，一直不记录。改为从现在开始，有改动时返回 true。</summary>
+    internal bool FixTrackingSince(DateTimeOffset now)
+    {
+        lock (_trackingLock)
+        {
+            if (!_trackPlayTime || TrackingSince <= now)
+                return false;
+            TrackingSince = now;
+            return true;
+        }
+    }
+
     public bool AutoSign { get; set; }
     /// <summary>每天自动从米游社同步祈愿记录。</summary>
     public bool AutoSyncGacha { get; set; }
@@ -198,6 +211,17 @@ public sealed class SettingsStore(string path)
         }
         settings ??= new LauncherSettings();
         settings.Sanitize();
+        if (settings.FixTrackingSince(DateTimeOffset.Now))
+        {
+            try
+            {
+                Save(settings);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // 关闭启动器时还会保存
+            }
+        }
         return settings;
     }
 

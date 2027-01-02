@@ -15,9 +15,16 @@ namespace HutaoLauncher.ViewModels;
 public sealed record RecordOwner(string Uid, GameRole? Role)
 {
     public string DisplayName => Role?.DisplayName ?? (Uid.Length == 0 ? "未指定账号" : Uid);
+
+    /// <summary>列表项默认用它作为朗读的名称。</summary>
+    public override string ToString() => DisplayName;
 }
 
-public sealed record RecordPeriod(BattleRecord Record, string Title, string Summary);
+public sealed record RecordPeriod(BattleRecord Record, string Title, string Summary)
+{
+    /// <summary>列表项默认用它作为朗读的名称。</summary>
+    public override string ToString() => Summary.Length == 0 ? Title : $"{Title}，{Summary}";
+}
 
 /// <summary>阵容或排行中的一个角色。</summary>
 public sealed partial class RecordAvatar(int id, string? iconUrl, string? name, string text) : ObservableObject
@@ -112,31 +119,43 @@ public sealed partial class RecordViewModel(MiyousheService miyoushe, BattleReco
         return Task.CompletedTask;
     }
 
-    /// <param name="deferred">在另一项操作之后补做，账号没有变化时不用处理，也要保留它的提示。</param>
+    /// <summary>当前账号的存档已经读取成功。</summary>
+    private bool _isLoaded;
+
+    /// <param name="deferred">在另一项操作之后补做，账号没有变化时不用处理。</param>
     private Task OpenAsync(bool deferred) => RunAsync(async () =>
     {
-        var uid = Owner?.Uid;
+        var (previous, wasLoaded) = (Owner, _isLoaded);
+        _isLoaded = false;
         var owners = await Task.Run(() =>
         {
             var roles = miyoushe.LoadRoles();
             return roles.Select(x => new RecordOwner(x.Uid, x))
                 .Concat(store.LoadUids().Where(x => roles.All(r => r.Uid != x)).Select(x => new RecordOwner(x, null))).ToList();
         });
-        if (deferred && owners.SequenceEqual(Owners))
+        if (deferred && wasLoaded && owners.SequenceEqual(Owners))
+        {
+            _isLoaded = true;
             return;
-        ClearMessage();
+        }
         // 先清空：替换列表会清掉下拉框的选择
         Owner = null;
         Owners = owners;
-        Owner = owners.FirstOrDefault(x => x.Uid == uid) ?? owners.FirstOrDefault();
+        Owner = owners.FirstOrDefault(x => x.Uid == previous?.Uid) ?? owners.FirstOrDefault();
+        // 离开页面期间出现的提示要留到回来后；换了账号或上次只是读取失败时不再适用
+        if (Owner != previous || !wasLoaded)
+            ClearMessage();
+        if (Owner?.Uid != previous?.Uid)
+            ClearData();
         NeedsLogin = Owner is null;
         await LoadAsync();
         await SyncIfOldAsync();
-    }, keepMessage: deferred);
+    }, keepMessage: true);
 
     public Task SelectAsync(RecordOwner owner) => owner == Owner ? Task.CompletedTask : RunAsync(async () =>
     {
         Owner = owner;
+        ClearData();
         await LoadAsync();
         await SyncIfOldAsync();
     });
@@ -159,7 +178,7 @@ public sealed partial class RecordViewModel(MiyousheService miyoushe, BattleReco
 
     public Task RefreshAsync() => RunAsync(() => SyncAsync(null));
 
-    /// <summary>每个角色上次自动查询的时间。失败后也不反复查询，避免加重风控，用户可以手动刷新。</summary>
+    /// <summary>每个角色上次查询的时间。失败后也不自动反复查询，避免加重风控，用户可以手动刷新。</summary>
     private readonly Dictionary<string, DateTimeOffset> _attempts = [];
 
     private async Task SyncIfOldAsync()
@@ -168,13 +187,17 @@ public sealed partial class RecordViewModel(MiyousheService miyoushe, BattleReco
             return;
         _attempts[role.Uid] = DateTimeOffset.Now;
         if (!(DateTimeOffset.Now - await Task.Run(() => miyoushe.GetRecordSyncTime(role)) < CacheTime))
+        {
+            ClearMessage();
             await SyncAsync(null);
+        }
     }
 
     private async Task SyncAsync(CaptchaResult? captcha)
     {
         if (Owner?.Role is not { } role)
             return;
+        _attempts[role.Uid] = DateTimeOffset.Now;
         try
         {
             await Task.Run(() => service.SyncAsync(role, captcha));
@@ -192,14 +215,28 @@ public sealed partial class RecordViewModel(MiyousheService miyoushe, BattleReco
         }
     }
 
+    /// <summary>切换账号后撤下旧账号的战绩时，记住选中的一期。</summary>
+    private int? _lastSchedule;
+
+    /// <summary>在读取新账号之前撤下旧账号的战绩，读取失败时也不会留下。</summary>
+    private void ClearData()
+    {
+        _lastSchedule = Period?.Record.ScheduleId ?? _lastSchedule;
+        Period = null;
+        Periods = [];
+        IsEmpty = false;
+    }
+
     private async Task LoadAsync()
     {
+        _isLoaded = false;
         var (owner, kind) = (Owner, Kind);
         var periods = owner is null ? [] : await Task.Run(() => store.Load(owner.Uid, kind).Select(x => ToPeriod(x, owner.Uid)).ToList());
         // 读取期间切换过
         if (owner != Owner || kind != Kind)
             return;
-        var selected = Period?.Record.ScheduleId;
+        _isLoaded = true;
+        var selected = Period?.Record.ScheduleId ?? _lastSchedule;
         Periods = periods;
         // 即使还是同一期，内容也可能更新了，所以先清空
         Period = null;

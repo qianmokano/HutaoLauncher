@@ -67,7 +67,10 @@ public sealed partial class AchievementGoalItem(int? id, string name) : Observab
         Percent = total == 0 ? 0 : Math.Floor(100.0 * finished / total);
     }
 
-    public override string ToString() => $"{Name}，{Progress}";
+    /// <summary>还没有读取当前账号的记录。</summary>
+    public void Clear() => (Progress, Percent) = ("", 0);
+
+    public override string ToString() => Progress.Length == 0 ? Name : $"{Name}，{Progress}";
 }
 
 public sealed partial class AchievementViewModel(AchievementStore store, GachaStore gacha, MiyousheService miyoushe) : PageViewModel
@@ -84,6 +87,12 @@ public sealed partial class AchievementViewModel(AchievementStore store, GachaSt
 
     /// <summary>每次进入页面都会新建，所以单独记住上次查看的账号，否则可能改到另一个账号。</summary>
     private static string? _lastUid;
+
+    /// <summary><see cref="_rows"/> 现在是哪个账号的记录，还没有读取成功时为 null。</summary>
+    private string? _loadedUid;
+
+    /// <summary>显示的记录属于当前账号，可以修改。</summary>
+    private bool IsLoaded => Owner is { } owner && owner.Uid == _loadedUid;
 
     public IReadOnlyList<AchievementGoalItem> Goals { get; } = [new(null, "全部"), .. AchievementCatalog.Current.Goals.Select(x => new AchievementGoalItem(x.Id, x.Name))];
 
@@ -122,6 +131,8 @@ public sealed partial class AchievementViewModel(AchievementStore store, GachaSt
         Owner = null;
         Owners = owners;
         Owner = owners.Find(x => x.Uid == uid) ?? owners.Find(x => saved.Contains(x.Uid)) ?? owners[0];
+        if (!IsLoaded)
+            ClearData();
         Goal ??= Goals[0];
         await LoadAsync();
         Filter();
@@ -130,9 +141,22 @@ public sealed partial class AchievementViewModel(AchievementStore store, GachaSt
     public Task SelectAsync(RecordOwner owner) => owner == Owner ? Task.CompletedTask : RunAsync(async () =>
     {
         Owner = owner;
+        ClearData();
         await LoadAsync();
         Filter();
     });
+
+    /// <summary>在读取新账号之前撤下旧账号的记录。所有账号共用这些行，读取失败时不能留下。</summary>
+    private void ClearData()
+    {
+        _loadedUid = null;
+        foreach (var row in _rows)
+            row.Update(null);
+        foreach (var goal in Goals)
+            goal.Clear();
+        SummaryText = "";
+        Filter();
+    }
 
     private async Task LoadAsync()
     {
@@ -140,6 +164,7 @@ public sealed partial class AchievementViewModel(AchievementStore store, GachaSt
             return;
         _lastUid = owner.Uid;
         var records = await Task.Run(() => store.Load(owner.Uid));
+        _loadedUid = owner.Uid;
         foreach (var row in _rows)
             row.Update(records.GetValueOrDefault(row.Stage.Id));
         var goals = _rows.ToLookup(x => x.GoalId);
@@ -162,6 +187,13 @@ public sealed partial class AchievementViewModel(AchievementStore store, GachaSt
 
     private void Filter()
     {
+        // 还不知道是否达成，不能显示成未达成
+        if (!IsLoaded)
+        {
+            Rows = [];
+            IsEmpty = false;
+            return;
+        }
         var text = SearchText.Trim();
         Rows = [.. _rows.Where(x => (Goal?.Id is not { } id || x.GoalId == id) && (!OnlyUnfinished || !x.IsFinished) && (text.Length == 0 || x.Matches(text)))];
         IsEmpty = Rows.Count == 0;
@@ -171,7 +203,8 @@ public sealed partial class AchievementViewModel(AchievementStore store, GachaSt
     /// <summary>不重新筛选，刚勾选的仍留在原处，点错了可以马上取消。</summary>
     public async Task MarkAsync(AchievementRow row, bool finished)
     {
-        if (!IsBusy && Owner is { } owner)
+        // 没有读取成功时，行里不是这个账号的记录，不能修改
+        if (!IsBusy && IsLoaded && Owner is { } owner)
         {
             await RunAsync(async () =>
             {

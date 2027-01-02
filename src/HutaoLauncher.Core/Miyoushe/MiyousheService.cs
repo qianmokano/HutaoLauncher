@@ -218,9 +218,13 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
 
     /// <summary>凭据失效时接口会拒绝请求，不会签到，所以换新凭据后再试一次是安全的。</summary>
     /// <param name="captcha">上次签到返回 <see cref="SignState.NeedVerification"/> 时，用户完成验证的结果。</param>
-    public Task<SignResult> SignAsync(GameRole role, CaptchaResult? captcha = null, CancellationToken ct = default)
-        => role.IsGlobal ? WithHoyolabAsync(role, x => _hoyolab.SignAsync(x, ct))
-            : WithCredentialsAsync(role.Aid, x => Client.SignAsync(x, role, captcha, ct), ct);
+    public async Task<SignResult> SignAsync(GameRole role, CaptchaResult? captcha = null, CancellationToken ct = default)
+        => (await SignAsync(role, captcha, null, ct).ConfigureAwait(false))!;
+
+    /// <param name="handledDate">官方仍是这一天时不提交，返回 null。</param>
+    private Task<SignResult?> SignAsync(GameRole role, CaptchaResult? captcha, string? handledDate, CancellationToken ct)
+        => role.IsGlobal ? WithHoyolabAsync(role, x => _hoyolab.SignAsync(x, handledDate, ct))
+            : WithCredentialsAsync(role.Aid, x => Client.SignAsync(x, role, captcha, handledDate, ct), ct);
 
     /// <summary>
     /// 为今天（北京时间）还没有处理过的角色签到，可以反复调用。
@@ -230,40 +234,48 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
     {
         var today = BeijingDate(now);
         var attempts = new List<AutoSignAttempt>();
-        // 国际服按账号签到，同一账号的其他角色不再重复
-        var accounts = new Dictionary<string, AutoSignAttempt>();
+        // 已经处理过的账号和处理的日期，要重试时日期为 null。国际服按账号签到，同一账号的其他角色不再重复
+        var accounts = new Dictionary<string, string?>();
         foreach (var role in store.LoadRoles())
         {
-            if (store.GetAutoSignDate(role.Uid) == today)
+            var handled = store.GetAutoSignDate(role.Uid);
+            if (handled == today)
                 continue;
             var session = SessionOf(role);
-            if (role.IsGlobal && accounts.TryGetValue(role.Aid, out var done))
+            if (role.IsGlobal && accounts.TryGetValue(role.Aid, out var known))
             {
-                if (IsDone(done))
-                    store.SetAutoSignDate(session, today);
+                if (known is not null)
+                    store.SetAutoSignDate(session, known);
                 continue;
             }
-            if (attempts.Count > 0)
+            if (accounts.Count > 0)
                 await Delay(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
             AutoSignAttempt attempt;
             try
             {
-                attempt = new AutoSignAttempt(role, await SignAsync(role, null, ct).ConfigureAwait(false), null);
+                if (await SignAsync(role, null, handled, ct).ConfigureAwait(false) is not { } result)
+                {
+                    // 本机时钟偏快，官方还在上次处理过的那一天
+                    accounts[role.Aid] = handled;
+                    continue;
+                }
+                attempt = new AutoSignAttempt(role, result, null);
             }
             catch (ApiException e)
             {
                 attempt = new AutoSignAttempt(role, null, e);
             }
             // 超时的请求可能已经签到成功，重试前会先查询状态，不会重复提交
-            if (IsDone(attempt))
-                store.SetAutoSignDate(session, today);
-            accounts[role.Aid] = attempt;
+            var date = DateOf(attempt);
+            if (date is not null)
+                store.SetAutoSignDate(session, date);
+            accounts[role.Aid] = date;
             attempts.Add(attempt);
         }
         return attempts;
 
-        // 本机时钟偏快时，官方可能还在前一天，这时的结果不能算作今天的
-        bool IsDone(AutoSignAttempt x) => !x.WillRetry && (x.Result?.Date is not { Length: > 0 } date || string.CompareOrdinal(date, today) >= 0);
+        // 本机时钟不准时，官方可能还在前一天，所以优先用官方的日期
+        string? DateOf(AutoSignAttempt x) => x.WillRetry ? null : (x.Result?.Date ?? x.Error?.SignDate) is { Length: > 0 } value ? value : today;
     }
 
     private static string BeijingDate(DateTimeOffset now) => now.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

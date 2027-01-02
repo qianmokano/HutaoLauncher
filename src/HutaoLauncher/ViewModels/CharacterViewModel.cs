@@ -159,28 +159,37 @@ public sealed partial class CharacterViewModel : PageViewModel
         await OpenAsync(deferred: false);
     }
 
-    /// <param name="deferred">在另一项操作之后补做，账号没有变化时不用处理，也要保留它的提示。</param>
+    /// <summary>当前账号的角色和目标已经读取成功。</summary>
+    private bool _isLoaded;
+
+    /// <param name="deferred">在另一项操作之后补做，账号没有变化时不用处理。</param>
     private async Task OpenAsync(bool deferred)
     {
-        await RunAsync(() => LoadRolesAsync(deferred), keepMessage: deferred);
-        // 读取失败时保留错误提示
-        if (!HasMessage)
+        await RunAsync(() => LoadRolesAsync(deferred), keepMessage: true);
+        // 读取失败时保留错误提示。之前留下的提示不影响更新
+        if (_isLoaded)
             await ActivateTabAsync();
     }
 
     private async Task LoadRolesAsync(bool deferred)
     {
-        var previous = Role;
+        var (previous, wasLoaded) = (Role, _isLoaded);
+        _isLoaded = false;
         var uid = _nextUid ?? previous?.Uid;
         _nextUid = null;
         var roles = await Task.Run(_miyoushe.LoadRoles);
-        if (deferred && uid == previous?.Uid && roles.SequenceEqual(Roles))
+        if (deferred && wasLoaded && uid == previous?.Uid && roles.SequenceEqual(Roles))
+        {
+            _isLoaded = true;
             return;
-        ClearMessage();
+        }
         // 先清空：替换列表会清掉下拉框的选择
         Role = null;
         Roles = roles;
         Role = roles.FirstOrDefault(x => x.Uid == uid) ?? roles.FirstOrDefault();
+        // 离开页面期间出现的提示要留到回来后；换了账号或上次只是读取失败时不再适用
+        if (Role != previous || !wasLoaded)
+            ClearMessage();
         NeedsLogin = Role is null;
         await LoadAsync(previous);
     }
@@ -201,7 +210,7 @@ public sealed partial class CharacterViewModel : PageViewModel
 
     private Task RefreshAsync() => RunAsync(() => SyncAsync(null));
 
-    /// <summary>每个账号上次自动查询的时间。失败后也不反复查询，避免加重风控，用户可以手动刷新。</summary>
+    /// <summary>每个账号上次查询的时间。失败后也不自动反复查询，避免加重风控，用户可以手动刷新。</summary>
     private readonly Dictionary<string, DateTimeOffset> _attempts = [];
 
     private DateTimeOffset? _fetchedAt;
@@ -209,6 +218,7 @@ public sealed partial class CharacterViewModel : PageViewModel
     /// <summary>显示上次的结果，不联网。</summary>
     private async Task LoadAsync(GameRole? previous)
     {
+        _isLoaded = false;
         var role = Role;
         // 两部分共用账号选择，在第一次异步读取前撤下旧账号的角色和目标。
         if (role != previous)
@@ -216,6 +226,7 @@ public sealed partial class CharacterViewModel : PageViewModel
         await Cultivation.SetRoleAsync(role);
         if (role is not null)
             Apply(await Task.Run(() => _service.Load(role)));
+        _isLoaded = true;
     }
 
     /// <summary>需要自动查询。不需要时不能执行操作，否则会清掉还没处理的提示。</summary>
@@ -223,16 +234,15 @@ public sealed partial class CharacterViewModel : PageViewModel
 
     private async Task SyncIfOldAsync()
     {
-        if (!IsOld || Role is not { } role)
-            return;
-        _attempts[role.Uid] = DateTimeOffset.Now;
-        await SyncAsync(null);
+        if (IsOld)
+            await SyncAsync(null);
     }
 
     private async Task SyncAsync(CaptchaResult? captcha)
     {
         if (Role is not { } role)
             return;
+        _attempts[role.Uid] = DateTimeOffset.Now;
         try
         {
             Apply(await Task.Run(() => _service.SyncAsync(role, captcha)));

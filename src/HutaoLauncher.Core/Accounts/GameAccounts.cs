@@ -47,7 +47,10 @@ public sealed class GameAccounts(Database database, IGameLoginSource source)
         return login.Uid;
     }
 
-    /// <summary>切换到已保存的账号，下次启动游戏时生效。当前账号保存过时，先更新它的登录信息。</summary>
+    /// <summary>
+    /// 切换到已保存的账号，下次启动游戏时生效。当前账号保存过时，先更新它的登录信息。
+    /// 切换到当前的角色是还原：保存的一份不变，游戏里不同的一份留作上一份。
+    /// </summary>
     public void Switch(GameAccount account)
     {
         if (IsGameRunning())
@@ -55,11 +58,25 @@ public sealed class GameAccounts(Database database, IGameLoginSource source)
         var target = LoadToken(account)
             ?? throw new InvalidOperationException($"{account.DisplayName} 的登录信息无法读取，请在游戏内重新登录后再保存。");
         UpdateCurrent(account);
+        // 先保存再写入，中途失败时不会丢失
+        if (UnsavedToken(account) is { } unsaved)
+        {
+            using var connection = database.Open();
+            connection.Execute("PRAGMA secure_delete = ON");
+            connection.Execute("UPDATE game_account SET previous = $previous WHERE biz = $biz AND uid = $uid",
+                ("$previous", Protect(unsaved)), ("$biz", account.Biz), ("$uid", account.Uid));
+        }
         source.Write(account.Biz, new GameLogin(target, account.Uid));
     }
 
+    /// <summary><see cref="Switch"/> 会替换原来的上一份登录信息，替换后不能再恢复。</summary>
+    public bool SwitchDiscardsPrevious(GameAccount account) => UnsavedToken(account) is not null && LoadToken(account, "previous") is not null;
+
+    /// <summary><see cref="RestorePrevious"/> 会丢掉现在保存的登录信息，因为上一份要留给游戏里更新的一份。</summary>
+    public bool RestoreDiscardsSaved(GameAccount account) => UnsavedToken(account) is not null && LoadToken(account) is not null;
+
     /// <summary>
-    /// 换回上一份登录信息并切换到这个账号，现在的一份留作上一份。
+    /// 换回上一份登录信息并切换到这个账号，现在的一份留作上一份。游戏里同一角色的登录信息与两份都不同时，留下游戏里的。
     /// 在游戏里换了账号但没有进入世界时，游戏记录的仍是原来的角色，新的登录信息会保存到原来的账号上，只能由用户换回。
     /// </summary>
     public void RestorePrevious(GameAccount account)
@@ -69,13 +86,16 @@ public sealed class GameAccounts(Database database, IGameLoginSource source)
         var target = LoadToken(account, "previous")
             ?? throw new InvalidOperationException($"{account.DisplayName} 没有可以恢复的登录信息，请在游戏内重新登录后再保存。");
         UpdateCurrent(account);
-        // 先写入游戏，失败时保存的内容不变
-        source.Write(account.Biz, new GameLogin(target, account.Uid));
+        var unsaved = UnsavedToken(account);
         using var connection = database.Open();
         connection.Execute("PRAGMA secure_delete = ON");
+        using var transaction = connection.BeginTransaction();
         // SQLite 的赋值都使用更新前的值
-        connection.Execute("UPDATE game_account SET secret = previous, previous = secret WHERE biz = $biz AND uid = $uid",
-            ("$biz", account.Biz), ("$uid", account.Uid));
+        connection.Execute("UPDATE game_account SET secret = previous, previous = coalesce($unsaved, secret) WHERE biz = $biz AND uid = $uid",
+            ("$unsaved", unsaved is null ? null : Protect(unsaved)), ("$biz", account.Biz), ("$uid", account.Uid));
+        // 写入游戏失败时会回滚，保存的内容不变
+        source.Write(account.Biz, new GameLogin(target, account.Uid));
+        transaction.Commit();
     }
 
     public void Rename(GameAccount account, string name)
@@ -99,6 +119,16 @@ public sealed class GameAccounts(Database database, IGameLoginSource source)
     {
         if (ReadCurrent(next.Biz) is { Uid.Length: > 0 } current && current.Uid != next.Uid && Load(next.Biz).Any(x => x.Uid == current.Uid))
             Save(next.Biz, current);
+    }
+
+    /// <summary>游戏现在就是这个角色，而且登录信息与保存的两份都不同时返回它，直接覆盖会丢失；否则返回 null。</summary>
+    private byte[]? UnsavedToken(GameAccount account)
+    {
+        if (ReadCurrent(account.Biz) is not { } current || current.Uid != account.Uid)
+            return null;
+        return IsSaved("secret") || IsSaved("previous") ? null : current.Token;
+
+        bool IsSaved(string column) => LoadToken(account, column) is { } saved && saved.AsSpan().SequenceEqual(current.Token);
     }
 
     private GameLogin? ReadCurrent(string biz)

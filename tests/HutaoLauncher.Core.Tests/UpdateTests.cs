@@ -283,6 +283,44 @@ public sealed class UpdateTests : IDisposable
         Assert.False(Exists(".update/lock"));
     }
 
+    // ---- 安装期间 ----
+    [Fact]
+    public void Maintenance_is_detected_until_it_ends()
+    {
+        var name = $@"Local\HutaoLauncher.Test.{Guid.NewGuid():N}";
+        Assert.False(Updater.IsUnderMaintenance(TimeSpan.Zero, name));
+
+        using var mutex = new Mutex(false, name);
+        Assert.False(Updater.IsUnderMaintenance(TimeSpan.Zero, name));
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        // 不释放就退出，与安装程序结束时一样
+        var installer = new Thread(() =>
+        {
+            mutex.WaitOne();
+            held.Set();
+            release.Wait();
+        });
+        installer.Start();
+        held.Wait();
+        Assert.True(Updater.IsUnderMaintenance(TimeSpan.FromMilliseconds(50), name));
+
+        release.Set();
+        Assert.False(Updater.IsUnderMaintenance(TimeSpan.FromSeconds(10), name));
+        installer.Join();
+        // 检查后已经释放，别的线程可以取得
+        var acquired = false;
+        var next = new Thread(() =>
+        {
+            acquired = mutex.WaitOne(0);
+            if (acquired)
+                mutex.ReleaseMutex();
+        });
+        next.Start();
+        next.Join();
+        Assert.True(acquired);
+    }
+
     // ---- 数据库 ----
     [Fact]
     public void Backup_skips_missing_data_folder()
@@ -343,6 +381,36 @@ public sealed class UpdateTests : IDisposable
         Assert.False(File.Exists(path + ".bak"));
     }
 
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("empty")]
+    [InlineData("damaged")]
+    public void Interrupted_update_keeps_backup_when_database_is_lost(string state)
+    {
+        var path = Path.Combine(_dir, "data.db");
+        var database = new Database(path);
+        using (var connection = database.Open())
+            for (var i = 0; i < 200; i++)
+                connection.Execute("INSERT INTO kv VALUES ($key, $value)", ("$key", $"{i}"), ("$value", new string('x', 500)));
+        database.Backup();
+        database.BeginUpdate();
+
+        var content = File.ReadAllBytes(path);
+        if (state == "missing")
+            File.Delete(path);
+        else if (state == "empty")
+            File.WriteAllBytes(path, []);
+        else
+        {
+            // 复制到一半时断电：大小不变，后面都是 0，仍能读出版本号
+            Array.Clear(content, 4096 * 2, content.Length - 4096 * 2);
+            File.WriteAllBytes(path, content);
+        }
+        Assert.False(Updater.TryFinishInterrupted(_layout, database));
+        Assert.True(database.UpdatePending);
+        Assert.True(File.Exists(path + ".bak"));
+    }
+
     [Fact]
     public void Restores_database_only_when_schema_changed()
     {
@@ -362,6 +430,7 @@ public sealed class UpdateTests : IDisposable
             connection.Execute("PRAGMA user_version = 999");
         database.RestoreIfUpgraded();
         Assert.Equal(1, Count());
+        Assert.False(File.Exists(path + ".restore"));
 
         database.DeleteBackup();
         Assert.False(File.Exists(path + ".bak"));

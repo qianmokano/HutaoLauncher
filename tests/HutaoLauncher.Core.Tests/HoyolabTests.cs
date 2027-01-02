@@ -118,9 +118,29 @@ public sealed class HoyolabTests : IDisposable
     {
         await Service.LoginHoyolabAsync(Login);
         _routes["sign"] = _ => FakeHttp.Ok("""{"code":"","gt_result":{"risk_code":5001,"gt":"g","challenge":"c","success":1,"is_risk":true}}""");
-        Assert.Equal(new SignResult(SignState.NeedVerification, 1), await Service.SignAsync(Asia));
+        Assert.Equal(new SignResult(SignState.NeedVerification, 1) { Date = "2026-12-29" }, await Service.SignAsync(Asia));
         _routes["sign"] = _ => FakeHttp.Error(-5003);
         Assert.Equal(SignState.AlreadySigned, (await Service.SignAsync(Europe)).State);
+    }
+
+    [Fact]
+    public async Task Verification_counts_for_the_server_day_of_all_roles()
+    {
+        await Service.LoginHoyolabAsync(Login);
+        var sign = _routes["sign"];
+        _routes["sign"] = _ => FakeHttp.Ok("""{"code":"","gt_result":{"risk_code":5001,"gt":"g","challenge":"c","success":1,"is_risk":true}}""");
+        // 本机已经是 30 日，官方还在 29 日
+        var now = Now.AddMinutes(61);
+        Assert.Equal(SignState.NeedVerification, Assert.Single(await Service.AutoSignAsync(now)).Result!.State);
+        Assert.Equal(("2026-12-29", "2026-12-29"), (_store.GetAutoSignDate(Asia.Uid), _store.GetAutoSignDate(Europe.Uid)));
+        Assert.Empty(await Service.AutoSignAsync(now.AddMinutes(10)));
+        Assert.Equal((2, 1), (Count("info"), Count("sign")));
+
+        _routes["info"] = _ => FakeHttp.Ok("""{"total_sign_day":1,"today":"2026-12-30","is_sign":false}""");
+        _routes["sign"] = sign;
+        Assert.Equal(SignState.Signed, Assert.Single(await Service.AutoSignAsync(now.AddMinutes(20))).Result!.State);
+        Assert.Empty(await Service.AutoSignAsync(now.AddMinutes(30)));
+        Assert.Equal(2, Count("sign"));
     }
 
     [Fact]

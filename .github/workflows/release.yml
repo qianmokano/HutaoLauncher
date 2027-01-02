@@ -33,6 +33,8 @@ jobs:
           name: release-${{ github.ref_name }}
           path: dist
       - name: 创建草稿
+        # 指定 bash 才会启用 pipefail，查询失败时停下
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

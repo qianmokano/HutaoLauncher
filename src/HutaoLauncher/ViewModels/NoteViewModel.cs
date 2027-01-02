@@ -41,12 +41,12 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
 
     /// <summary>没有查询到便笺时为 null。</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasNote), nameof(ResinValue), nameof(ResinMax))]
+    [NotifyPropertyChangedFor(nameof(HasNote), nameof(ResinPercent))]
     public partial ResinInfo? Resin { get; private set; }
 
     public bool HasNote => Resin is not null;
-    public double ResinValue => Resin?.Value ?? 0;
-    public double ResinMax => Resin?.Max ?? 1;
+    /// <summary>圆环的上限固定为 100。如果上限也会变，先更新数值时会被旧的上限截断。</summary>
+    public double ResinPercent => Resin is { Max: > 0 } x ? 100.0 * x.Value / x.Max : 0;
 
     [ObservableProperty]
     public partial string UpdatedText { get; private set; } = "";
@@ -111,9 +111,29 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
     public Task LogoutAsync() => Role is not { } role ? Task.CompletedTask : RunAsync(async () =>
     {
         await App.ViewModel.LogoutAsync(role.Aid);
+        ClearNote();
         await LoadRolesAsync(null);
-        await UpdateRemindersAsync();
-        await LoadRoleAsync(force: false);
+        // 通知出错时也要继续加载其他角色，最后再显示
+        string? problem = null;
+        try
+        {
+            await UpdateRemindersAsync();
+        }
+        catch (Exception e) when (e is IOException or System.Data.Common.DbException)
+        {
+            problem = e.Message;
+        }
+        try
+        {
+            await LoadRoleAsync(force: false);
+        }
+        catch (Exception e) when (problem is not null && e is Core.Web.ApiException or IOException or System.Data.Common.DbException)
+        {
+            if (e.Message != problem)
+                problem = $"{problem}\n{e.Message}";
+        }
+        if (problem is not null)
+            Show(problem, InfoBarSeverity.Error);
     });
 
     private async Task LoadRolesAsync(string? uid)
@@ -126,12 +146,17 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
         IsLoaded = true;
     }
 
-    private async Task LoadRoleAsync(bool force)
+    private void ClearNote()
     {
         Tiles = [];
         Resin = null;
         UpdatedText = "";
         (SignText, SignButtonText, CanSign) = (SignHint, "签到", true);
+    }
+
+    private async Task LoadRoleAsync(bool force)
+    {
+        ClearNote();
         if (Role is not { } role)
             return;
 
@@ -147,7 +172,9 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
             signError = e;
         }
         var note = force ? null : await Task.Run(() => service.LoadNote(role));
-        if (note is null || DateTimeOffset.Now - note.FetchedAt > CacheTime)
+        var now = DateTimeOffset.Now;
+        // 系统时间往回校正过时也要重新查询
+        if (note is null || now < note.FetchedAt || now - note.FetchedAt > CacheTime)
         {
             try
             {

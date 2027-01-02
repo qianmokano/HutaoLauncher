@@ -99,7 +99,7 @@ public sealed class PlayTimeTests : IDisposable
         async Task RecordAsync(Func<Task> play)
         {
             var exit = new TaskCompletionSource();
-            var recorder = new PlayTimeRecorder(_store, new LauncherSettings()) { Warn = Assert.Fail, Interval = TimeSpan.FromMilliseconds(10), Clock = clock.Read };
+            var recorder = new PlayTimeRecorder(_store, new LauncherSettings()) { Warn = Assert.Fail, Interval = TimeSpan.FromMilliseconds(10), Clock = clock.Read, SinceWake = () => null };
             var run = recorder.RunAsync("hk4e_cn", process, exit.Task, default);
             await play();
             exit.SetResult();
@@ -111,6 +111,57 @@ public sealed class PlayTimeTests : IDisposable
             for (var i = 0; i < 500 && _store.Load().Count < count; i++)
                 await Task.Delay(20);
         }
+    }
+
+    [Fact]
+    public async Task Sleep_while_launcher_was_closed_is_not_counted()
+    {
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        DateTimeOffset start = process.StartTime;
+        // 之前记录了 1 小时，关闭启动器后睡眠，唤醒 20 分钟后才打开
+        _store.Save(new PlaySession("hk4e_cn", process.Id, start, start.AddHours(1)));
+        var now = start.AddHours(9);
+        await RecordAsync(now, TimeSpan.FromMinutes(20));
+        Assert.Equal([TimeSpan.FromMinutes(20), TimeSpan.FromHours(1)], Durations());
+
+        // 再次打开启动器时接着唤醒后的一段，换算有少许误差也一样
+        await RecordAsync(now.AddMinutes(10), TimeSpan.FromMinutes(30) - TimeSpan.FromSeconds(5));
+        Assert.Equal([TimeSpan.FromMinutes(30), TimeSpan.FromHours(1)], Durations());
+
+        // 唤醒之后才打开游戏，或者没有睡眠过，从游戏启动时开始
+        await RecordAsync(now, TimeSpan.FromHours(20), "hk4e_global");
+        await RecordAsync(now, null, "hk4e_bilibili");
+        Assert.All(_store.Load().Where(x => x.Biz != "hk4e_cn"), x => Assert.Equal(9, x.Duration.TotalHours, 0.001));
+
+        // 保存到毫秒，比较时去掉误差
+        List<TimeSpan> Durations() => [.. _store.Load().Where(x => x.Biz == "hk4e_cn").Select(x => TimeSpan.FromSeconds(Math.Round(x.Duration.TotalSeconds)))];
+
+        Task RecordAsync(DateTimeOffset time, TimeSpan? sinceWake, string biz = "hk4e_cn")
+            => new PlayTimeRecorder(_store, new LauncherSettings())
+            {
+                Warn = Assert.Fail, Clock = () => (time, TimeSpan.Zero), SinceWake = () => sinceWake,
+            }.RunAsync(biz, process, Task.CompletedTask, default);
+    }
+
+    [Fact]
+    public async Task Tracking_start_in_the_future_does_not_stop_recording()
+    {
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        var now = new DateTimeOffset(process.StartTime).AddHours(1);
+        var settings = new LauncherSettings { TrackPlayTime = false };
+        settings.SetTracking(true, now.AddHours(5));
+        var clock = new FakeClock(now);
+        var recorder = new PlayTimeRecorder(_store, settings)
+        {
+            Warn = Assert.Fail, Interval = TimeSpan.FromMilliseconds(10), Clock = clock.Read, SinceWake = () => null,
+        };
+        var exit = new TaskCompletionSource();
+        var run = recorder.RunAsync("hk4e_cn", process, exit.Task, default);
+        clock.Advance(TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(10));
+        exit.SetResult();
+        await run;
+        Assert.Equal(now, settings.TrackingStart());
+        Assert.Equal(10, Assert.Single(_store.Load()).Duration.TotalMinutes, 0.01);
     }
 
     [Fact]
@@ -160,21 +211,47 @@ public sealed class PlayTimeTests : IDisposable
         List<PlaySession> sessions =
         [
             Session("2026-12-01 10:00", "2026-12-01 11:00"),
-            Session("2026-12-10 23:00", "2026-12-11 01:00"),
-            Session("2026-12-12 08:00", "2026-12-12 09:30"),
-            Session("2026-12-12 20:00", "2026-12-12 21:30"),
-            Session("2026-12-20 10:00", "2026-12-20 10:30"),
+            Session("2026-12-10 23:00", "2026-12-11 01:00", pid: 2),
+            Session("2026-12-12 08:00", "2026-12-12 09:30", pid: 3),
+            Session("2026-12-12 20:00", "2026-12-12 21:30", pid: 4),
+            Session("2026-12-20 10:00", "2026-12-20 10:30", pid: 5),
         ];
         var records = PlayTimeStats.Records(sessions, PlayTimeStats.ByDay(sessions, Beijing));
         Assert.Equal((TimeSpan.FromHours(6.5), 5, 5, TimeSpan.FromHours(1.3)), (records.Total, records.Sessions, records.PlayedDays, records.AverageDay));
         // 跨零点的一次算两天
         Assert.Equal((new DateOnly(2026, 12, 10), 3), (records.LongestStreak!.Start, records.LongestStreak.Days));
-        Assert.Equal(sessions[1], records.LongestSession);
+        Assert.Equal(new PlayLaunch(sessions[1].Start, TimeSpan.FromHours(2)), records.LongestSession);
         Assert.Equal(new PlayDay(new DateOnly(2026, 12, 12), TimeSpan.FromHours(3)), records.LongestDay);
-        Assert.Equal(sessions[4], records.Last);
+        Assert.Equal(new PlayLaunch(sessions[4].Start, TimeSpan.FromHours(0.5)), records.Last);
 
         var empty = PlayTimeStats.Records([], []);
         Assert.Equal((TimeSpan.Zero, null, null), (empty.AverageDay, empty.LongestStreak, empty.Last));
+    }
+
+    [Fact]
+    public void Records_count_split_segments_as_one_launch()
+    {
+        // 与 Load 一样最近的在前
+        List<PlaySession> sessions =
+        [
+            // 来源没有提供进程编号
+            Session("2026-12-03 12:00", "2026-12-03 12:10", "hk4e_bilibili", 0),
+            Session("2026-12-03 10:00", "2026-12-03 10:10", "hk4e_bilibili", 0),
+            // 编号被另一次启动重新使用
+            Session("2026-12-02 20:00", "2026-12-02 21:00", pid: 1),
+            Session("2026-12-02 10:00", "2026-12-02 11:00", pid: 2),
+            // 睡眠分开的同一次启动，中间打开过别的客户端
+            Session("2026-12-01 18:00", "2026-12-01 19:30", pid: 1),
+            Session("2026-12-01 12:00", "2026-12-01 12:30", "hk4e_global", 3),
+            Session("2026-12-01 10:00", "2026-12-01 11:00", pid: 1),
+        ];
+        var records = PlayTimeStats.Records(sessions, PlayTimeStats.ByDay(sessions, Beijing));
+        Assert.Equal(6, records.Sessions);
+        Assert.Equal(new PlayLaunch(At("2026-12-01 10:00"), TimeSpan.FromHours(2.5)), records.LongestSession);
+
+        // 重叠的部分只算一次
+        sessions = [Session("2026-12-01 10:00", "2026-12-01 12:00"), Session("2026-12-01 11:00", "2026-12-01 13:00")];
+        Assert.Equal(new PlayLaunch(At("2026-12-01 10:00"), TimeSpan.FromHours(3)), PlayTimeStats.Records(sessions, []).Last);
     }
 
     [Fact]

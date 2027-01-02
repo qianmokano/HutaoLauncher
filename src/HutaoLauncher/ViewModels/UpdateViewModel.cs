@@ -140,8 +140,7 @@ public sealed partial class UpdateViewModel : PageViewModel
 
     private static void CheckGameClosed()
     {
-        using var game = GameSession.FindRunningGame();
-        if (game is not null || App.ViewModel.Stage is not null)
+        if (GameSession.IsGameRunningInAnySession() || App.ViewModel.Stage is not null)
             throw new IOException("请退出游戏后再更新，游戏可能正在使用解锁组件。");
     }
 }

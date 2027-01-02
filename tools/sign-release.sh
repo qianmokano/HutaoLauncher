@@ -22,12 +22,19 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 die() { echo "$1" >&2; exit 1; }
 
-# 公开后会成为 latest，已有更新的版本时不能再公开，否则用户会收不到那个版本
+# 公开后会成为 latest，已有更新的版本时不能再公开，否则用户会收不到那个版本。
+# 也要包含 latest 的全部改动，否则会丢掉自动发布的版本
 check_latest() {
-  local latest
+  local latest commit
   latest="$(gh release list -R "$repo" --exclude-drafts --exclude-pre-releases --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')"
-  [ -z "$latest" ] || [ "$(printf '%s\n' "${latest#v}" "$version" | sort -V | tail -1)" = "$version" ] \
+  [ -n "$latest" ] || return 0
+  [ "$(printf '%s\n' "${latest#v}" "$version" | sort -V | tail -1)" = "$version" ] \
     || die "已经公开了更新的 ${latest}，不能再公开 ${tag}"
+  commit="$(gh api "repos/$repo/commits/$latest" --jq .sha)"
+  git -C "$root" cat-file -e "$commit^{commit}" 2>/dev/null \
+    || die "本机没有 ${latest} 的提交 ${commit}，请先运行 git fetch --tags origin"
+  git -C "$root" merge-base --is-ancestor "$commit" "$local_commit" \
+    || die "$tag 不包含已公开的 ${latest}，公开后会丢掉它的改动。请先合并 ${latest}，再重新打标签"
 }
 
 [ -f "$key" ] || die "没有找到私钥 $key"

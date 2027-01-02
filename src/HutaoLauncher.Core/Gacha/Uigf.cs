@@ -113,18 +113,29 @@ public static class Uigf
         }
     }
 
-    /// <summary>检查补全后的记录，缺少名称或星级时统计会出错，不能导入。</summary>
-    public static void EnsureComplete(IEnumerable<GachaItem> items)
+    /// <summary>
+    /// 检查补全后的记录，缺少名称或星级时统计会出错，不能导入。
+    /// 没有物品 ID 时只能按中文名称查，其他语言的以后也补不上，会让整个账号无法导出，同样不能导入；中文的先导入，同步或导出时再补。
+    /// </summary>
+    public static void EnsureComplete(IReadOnlyCollection<GachaItem> items)
     {
+        var foreign = items.Where(x => x.ItemId.Length == 0 && x.Name.Length > 0 && !IsChinese(x.Name)).ToList();
+        if (foreign.Count > 0)
+            throw new InvalidDataException($"有 {foreign.Count} 条记录没有物品 ID，名称也不是中文（例如“{foreign[0].Name}”），无法确定是什么物品，没有导入。请在原来的工具里把语言改成简体中文，或导出带有物品 ID 的文件，然后再导入。");
         if (items.Count(x => x.Name.Length == 0 || x.Rank is < 3 or > 5) is > 0 and var count)
             throw new InvalidDataException($"有 {count} 条记录缺少名称或星级，并且查不到对应的物品，没有导入。请检查网络后重试。");
     }
 
+    /// <summary>日文的假名不算。</summary>
+    private static bool IsChinese(string name) => name.Any(x => x is >= '\u4E00' and <= '\u9FFF') && !name.Any(x => x is >= '\u3040' and <= '\u30FF');
+
     /// <summary>导出一个账号的记录；标准要求每条都有物品 ID，缺少时拒绝导出。</summary>
     public static string Export(string uid, IReadOnlyCollection<GachaItem> items, string appVersion, DateTimeOffset now)
     {
-        if (items.Count(x => x.ItemId.Length == 0) is > 0 and var count)
-            throw new InvalidDataException($"有 {count} 条记录查不到物品 ID，没有导出。请检查网络后重试。");
+        var unknown = items.Where(x => x.ItemId.Length == 0).ToList();
+        if (unknown.Count > 0)
+            throw new InvalidDataException($"有 {unknown.Count} 条记录查不到物品 ID（例如“{unknown[0].Name}”），没有导出，记录仍保存在本机。"
+                + "如果没有联网，请联网后重试；仍然查不到时，可以在“更多”里选择“全部更新”，或重新导入带有物品 ID 的 UIGF 文件来补全。");
         var list = items.OrderBy(x => x.Id).Select(x => new Entry(x.Pool.ToString(), x.GachaType.ToString(), x.ItemId, "1", x.Time,
             x.Name, x.ItemType, x.Rank.ToString(), x.Id.ToString())).ToList();
         return JsonSerializer.Serialize(new Document(

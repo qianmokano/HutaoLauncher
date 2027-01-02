@@ -519,9 +519,20 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void QueueSave() => _saveTimer.Start();
 
+    private bool _saveClosed;
+
+    /// <summary>退出时最后保存一次。之后新打开的启动器可能已经在使用和修改设置，不能再用这里的覆盖。</summary>
+    public void SaveAndClose()
+    {
+        SaveNow();
+        _saveClosed = true;
+    }
+
     public void SaveNow()
     {
         _saveTimer.Stop();
+        if (_saveClosed)
+            return;
         try
         {
             _store.Save(_settings);

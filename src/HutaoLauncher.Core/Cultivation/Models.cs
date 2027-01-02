@@ -64,6 +64,21 @@ public sealed record CultivationData(DateTimeOffset FetchedAt, List<CultivationA
     public bool IsResultOld => UpdatedAt < FetchedAt;
 }
 
+/// <summary>没有材料的原因。</summary>
+public enum EmptyMaterialsReason
+{
+    /// <summary>提交过目标，官方没有返回材料。</summary>
+    None,
+    /// <summary>计入的目标都已经完成。</summary>
+    Done,
+    /// <summary>没有计入的目标。</summary>
+    AllDisabled,
+    /// <summary>有武器目标因为更换武器而没有计算。</summary>
+    WeaponChanged,
+    /// <summary>养成计算器里没有目标中的角色。</summary>
+    AvatarMissing,
+}
+
 public enum MaterialGroupKind { Today, OtherDomains, WeeklyBoss, Enemy, Other, Enough }
 
 /// <summary>同一个秘境或首领的材料；不按地点分的只有一项，名称为空。</summary>

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using HutaoLauncher.Controls;
 using HutaoLauncher.Core.Accounts;
 using HutaoLauncher.Core.Events;
 using HutaoLauncher.ViewModels;
@@ -174,9 +175,9 @@ public sealed partial class HomePage : Page
 
     private async void Background_Click(object sender, ItemClickEventArgs e)
     {
-        var previous = BackgroundList.SelectedItem;
+        // 点击前的选中项不一定是正在显示的，例如上一次选择还没有下载完
         if (!await News.SelectBackgroundAsync(((BackgroundItem)e.ClickedItem).Background))
-            BackgroundList.SelectedItem = previous;
+            BackgroundList.SelectedItem = BackgroundList.Items.OfType<BackgroundItem>().FirstOrDefault(x => x.Background == News.Current);
     }
 
     private void Post_Click(object sender, ItemClickEventArgs e) => OpenLink(((LauncherPost)e.ClickedItem).Url);
@@ -254,13 +255,17 @@ public sealed partial class HomePage : Page
     {
         if (Account.IsCurrentUnsaved && !await ConfirmAsync("当前账号还没有保存", "切换后，当前登录的账号需要在游戏内重新登录。可以先取消，保存后再切换。", "仍要切换"))
             return;
+        if (Account.SwitchDiscardsPrevious(account) && !await ConfirmAsync($"还原 {account.DisplayName} 保存的登录信息？",
+            "游戏现在的登录信息还没有保存，会代替这个账号原来的上一份，原来的上一份不能再恢复。", "仍要还原"))
+            return;
         Account.Switch(account);
     }
 
     private async Task RestorePreviousAsync(GameAccount account)
     {
         if (await ConfirmAsync($"恢复 {account.DisplayName} 的上一份登录信息？",
-            "切换后进入的是别的账号，或要求重新登录时使用。会切换到这个账号，并与现在保存的一份对调，不对可以再换回来。"
+            "切换后进入的是别的账号，或要求重新登录时使用。会切换到这个账号，"
+                + (Account.RestoreDiscardsSaved(account) ? "并把游戏现在的登录信息留作上一份。启动器现在保存的一份会被替换，不能再恢复。" : "并与现在保存的一份对调，不对可以再换回来。")
                 + (Account.IsCurrentUnsaved ? "当前登录的账号还没有保存，切换后需要在游戏内重新登录。" : ""), "恢复并切换"))
             Account.RestorePrevious(account);
     }
@@ -334,6 +339,13 @@ public sealed partial class HomePage : Page
     private bool? IsPreset(double fps, double preset) => fps == preset;
 
     private string GlanceTip(string name, string detail) => detail.Length > 0 ? $"{name}：{detail}" : name;
+
+    /// <summary>设置名称后，读屏不再读按钮里的文字，所以要包含数值。</summary>
+    private string GlanceName(string name, Glance glance)
+        => glance.Percent == StatTile.NoPercent ? GlanceTip(name, glance.Detail) : GlanceTip(name, $"{glance.Value} {glance.Unit}，{glance.Detail}");
+
+    /// <summary>兑换码按钮的名称，在列表的模板里使用，所以是静态的。</summary>
+    public static string CodeName(string code, string reward) => reward.Length > 0 ? $"{code}，{reward}" : code;
 
     private static Visibility Show(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
 

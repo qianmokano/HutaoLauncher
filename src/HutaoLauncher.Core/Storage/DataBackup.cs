@@ -139,7 +139,11 @@ public sealed class DataBackup(Database database)
                 || raw.Query("PRAGMA quick_check(1)", x => x.GetString(0)) is not ["ok"]
                 || raw.Query("SELECT COUNT(*) FROM sqlite_master WHERE type IN ('view', 'trigger')", x => x.GetInt32(0))[0] > 0)
                 throw new InvalidDataException("这不是 HutaoLauncher 的备份，或者文件已损坏。");
-            if (Database.Version(raw) > Database.LatestVersion)
+            var version = Database.Version(raw);
+            // 启动器写出的数据库至少是 1
+            if (version < 1)
+                throw new InvalidDataException("这不是 HutaoLauncher 的备份，或者文件已损坏。");
+            if (version > Database.LatestVersion)
                 throw new InvalidDataException("这份备份由更新版本的启动器创建，请先升级启动器。");
         }
         // 打开时会把旧版的备份升级到现在的表结构
@@ -159,7 +163,6 @@ public sealed class DataBackup(Database database)
         using var schema = new Database(Path.Combine(folder.Path, "schema.db")).Open();
         const string validUid = "length(uid) IN (9, 10) AND uid NOT GLOB '*[^0-9]*'";
         const string uid = validUid + " AND ";
-        const string archive = "json_valid(json) AND json_type(json) = 'object' AND ";
         const string ms = " BETWEEN 0 AND 253402214399999";
         Check("backup_info", $"typeof(created_ms) = 'integer' AND created_ms{ms}");
         foreach (var part in Parts)
@@ -168,10 +171,13 @@ public sealed class DataBackup(Database database)
             var columns = schema.Query($"PRAGMA table_info({table})", r => (Name: r.GetString(1), Type: r.GetString(2).ToLowerInvariant()));
             if (!columns.Select(x => x.Name).SequenceEqual(connection.Query($"PRAGMA table_xinfo({table})", r => r.GetString(1))))
                 throw new InvalidDataException("备份中的表结构不正确。");
+            // 官方的数组里没有 null，显示时会出错；字段的值可以是 null。列名要带上表名，否则指的是 json_tree 自己的隐藏列
+            var archive = $"json_valid(json) AND json_type(json) = 'object' AND NOT EXISTS (SELECT 1 FROM json_tree({table}.json) AS j WHERE j.type = 'null' AND typeof(j.key) = 'integer') AND ";
             var types = string.Join(" AND ", columns.Select(x => $"typeof({x.Name}) = '{x.Type}'"));
+            // 旧版在系统时间往回调后会写出“结束早于开始”的时长，恢复时会跳过，不能因此拒绝整份备份
             var values = table switch
             {
-                "play_session" => $"biz IN ('hk4e_cn','hk4e_global','hk4e_bilibili') AND pid BETWEEN 0 AND 2147483647 AND start_ms{ms} AND end_ms{ms} AND end_ms >= start_ms",
+                "play_session" => $"biz IN ('hk4e_cn','hk4e_global','hk4e_bilibili') AND pid BETWEEN 0 AND 2147483647 AND start_ms{ms} AND end_ms{ms}",
                 "gacha_item" => uid + "id > 0 AND gacha_type IN (100,200,301,302,400,500) AND rank BETWEEN 3 AND 5 AND datetime(time,'+0 seconds') = time AND time >= '0001-01-01'",
                 "gacha_meta" => "item_id <> '' AND rank BETWEEN 1 AND 5",
                 "battle_record" => uid + archive + $"kind IN ('abyss','theater','onslaught') AND schedule_id BETWEEN 0 AND 2147483647 AND start_ms{ms} AND end_ms{ms} AND fetched_ms{ms}",

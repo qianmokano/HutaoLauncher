@@ -19,7 +19,8 @@ public sealed class GameAccountTests : IDisposable
     {
         public GameLogin? Value { get; set; }
         public GameLogin? Read(string biz) => Value;
-        public void Write(string biz, GameLogin login) => Value = login;
+        public bool IsReadOnly { get; set; }
+        public void Write(string biz, GameLogin login) => Value = IsReadOnly ? throw new UnauthorizedAccessException() : login;
     }
 
     private GameAccounts Accounts => new(new Database(Path.Combine(_dir, "data.db")), _source) { IsGameRunning = () => _running };
@@ -59,6 +60,75 @@ public sealed class GameAccountTests : IDisposable
         _source.Value = Login("logged-out", "100000001");
         Accounts.Switch(Accounts.Load(China)[0]);
         Assert.Equal("saved", Token);
+    }
+
+    [Fact]
+    public void Switching_to_same_character_keeps_unsaved_login_as_previous()
+    {
+        _source.Value = Login("token-1", "100000001");
+        Accounts.SaveCurrent(China);
+        var account = Accounts.Load(China)[0];
+        // 没有变化时不产生上一份
+        Assert.False(Accounts.SwitchDiscardsPrevious(account));
+        Accounts.Switch(account);
+        Assert.False(Accounts.Load(China)[0].HasPrevious);
+
+        // 游戏更换了登录信息，还原后仍能换回。原来没有上一份，不用确认
+        _source.Value = Login("token-2", "100000001");
+        Assert.False(Accounts.SwitchDiscardsPrevious(account));
+        Accounts.Switch(account);
+        Assert.Equal("token-1", Token);
+        Accounts.RestorePrevious(account);
+        Assert.Equal("token-2", Token);
+        Accounts.Switch(account);
+        Assert.Equal("token-2", Token);
+
+        // 与上一份相同，已经保存过
+        _source.Value = Login("token-1", "100000001");
+        Assert.False(Accounts.SwitchDiscardsPrevious(account));
+        Accounts.Switch(account);
+        Assert.Equal("token-2", Token);
+
+        // 与两份都不同，会替换上一份
+        _source.Value = Login("token-3", "100000001");
+        Assert.True(Accounts.SwitchDiscardsPrevious(account));
+        Accounts.Switch(account);
+        Assert.Equal("token-2", Token);
+        Assert.False(Accounts.SwitchDiscardsPrevious(account));
+        Accounts.RestorePrevious(account);
+        Assert.Equal("token-3", Token);
+        foreach (var file in Directory.GetFiles(_dir))
+            Assert.DoesNotContain("token-", Encoding.Latin1.GetString(File.ReadAllBytes(file)));
+    }
+
+    [Fact]
+    public void Restoring_previous_keeps_unsaved_login()
+    {
+        _source.Value = Login("token-1", "100000001");
+        Accounts.SaveCurrent(China);
+        _source.Value = Login("token-2", "100000001");
+        Accounts.SaveCurrent(China);
+        var account = Accounts.Load(China)[0];
+        Assert.False(Accounts.RestoreDiscardsSaved(account));
+
+        // 保存的是 2，上一份是 1，游戏里是 3
+        _source.Value = Login("token-3", "100000001");
+        Assert.True(Accounts.RestoreDiscardsSaved(account));
+        // 写入失败时保存的内容不变
+        _source.IsReadOnly = true;
+        Assert.Throws<UnauthorizedAccessException>(() => Accounts.RestorePrevious(account));
+        _source.IsReadOnly = false;
+        Assert.True(Accounts.RestoreDiscardsSaved(account));
+        Accounts.RestorePrevious(account);
+        Assert.Equal("token-1", Token);
+        Assert.False(Accounts.RestoreDiscardsSaved(account));
+        Accounts.RestorePrevious(account);
+        Assert.Equal("token-3", Token);
+
+        // 游戏现在是别的角色时，与这个账号无关
+        _source.Value = Login("token-4", "200000002");
+        Assert.False(Accounts.SwitchDiscardsPrevious(account));
+        Assert.False(Accounts.RestoreDiscardsSaved(account));
     }
 
     [Fact]

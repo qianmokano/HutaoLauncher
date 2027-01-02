@@ -65,7 +65,7 @@ public sealed partial class GameEventClient(HttpClient http, string cacheFile)
         try
         {
             var old = Load(server);
-            if (old is not null && now - old.FetchedAt < CacheTime && now >= old.FetchedAt || _failed.Server == server && now - _failed.Time < RetryDelay)
+            if (old is not null && now - old.FetchedAt < CacheTime && now >= old.FetchedAt || _failed.Server == server && now >= _failed.Time && now - _failed.Time < RetryDelay)
                 return old;
             try
             {

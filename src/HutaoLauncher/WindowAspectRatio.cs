@@ -4,21 +4,31 @@ using Microsoft.UI.Xaml;
 
 namespace HutaoLauncher;
 
-/// <summary>拖动边框时保持窗口的比例。WinUI 没有对应的设置，只能处理窗口消息。最大化和贴靠不受影响。</summary>
+/// <summary>拖动边框时保持窗口的比例，并通知显示缩放的变化。WinUI 没有对应的设置，只能处理窗口消息。最大化和贴靠不受影响。</summary>
 internal static class WindowAspectRatio
 {
     private const uint WM_SIZING = 0x0214;
+    private const uint WM_DPICHANGED = 0x02E0;
 
     private delegate nint SubclassProc(nint window, uint message, nint wParam, nint lParam, nuint id, nuint data);
 
     /// <summary>系统只保存函数指针，要自己留住委托，否则会被回收。</summary>
     private static SubclassProc? _proc;
 
-    public static void Lock(Window window, double ratio)
+    /// <param name="scaleChanging">显示缩放变化、窗口还没有调整大小时调用。</param>
+    /// <param name="scaleChanged">窗口调整大小后调用，参数是新的缩放。</param>
+    public static void Lock(Window window, double ratio, Action scaleChanging, Action<double> scaleChanged)
     {
         var appWindow = window.AppWindow;
         _proc = (handle, message, wParam, lParam, _, _) =>
         {
+            if (message == WM_DPICHANGED)
+            {
+                scaleChanging();
+                var result = DefSubclassProc(handle, message, wParam, lParam);
+                scaleChanged((wParam & 0xFFFF) / 96.0);
+                return result;
+            }
             if (message != WM_SIZING)
                 return DefSubclassProc(handle, message, wParam, lParam);
             var (size, client) = (appWindow.Size, appWindow.ClientSize);

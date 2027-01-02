@@ -69,6 +69,22 @@ public sealed class CoreTests : IDisposable
     }
 
     [Fact]
+    public void Tracking_start_in_the_future_is_reset_and_saved()
+    {
+        var path = Path.Combine(_dir, "settings.json");
+        var store = new SettingsStore(path);
+        // 系统时间偏快时打开了记录，之后校正
+        var settings = new LauncherSettings { TrackPlayTime = false };
+        settings.SetTracking(true, DateTimeOffset.Now.AddDays(1));
+        store.Save(settings);
+
+        var loaded = store.Load();
+        Assert.True(loaded.TrackingStart() <= DateTimeOffset.Now);
+        // 已经写回文件，再次读取不会又改成新的时间
+        Assert.Equal(loaded.TrackingStart(), store.Load().TrackingStart());
+    }
+
+    [Fact]
     public void Theme_is_dark_unless_chosen()
     {
         var path = Path.Combine(_dir, "settings.json");

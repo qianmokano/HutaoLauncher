@@ -168,6 +168,24 @@ public sealed class CultivationTests : IDisposable
         Assert.True((finished with { WeaponId = 0 }).IsDone(data.Avatars[0]));
     }
 
+    [Fact]
+    public async Task Explains_why_there_are_no_materials()
+    {
+        var data = await Service.SyncAsync(Role);
+        var done = Plan with { Level = 80, Attack = 1, Skill = 1, Burst = 1, WeaponLevel = 80 };
+        var missing = Plan with { AvatarId = 3 };
+        var changed = done with { WeaponId = 11509 };
+        Assert.Equal(EmptyMaterialsReason.None, CultivationService.WhyEmpty(data, [Plan, missing]));
+        Assert.Equal(EmptyMaterialsReason.Done, CultivationService.WhyEmpty(data, [done]));
+        // 暂不计入的目标不影响原因
+        Assert.Equal(EmptyMaterialsReason.Done, CultivationService.WhyEmpty(data, [done, missing with { Enabled = false }]));
+        Assert.Equal(EmptyMaterialsReason.AllDisabled, CultivationService.WhyEmpty(data, [Plan with { Enabled = false }]));
+        Assert.Equal(EmptyMaterialsReason.AvatarMissing, CultivationService.WhyEmpty(data, [done, missing]));
+        Assert.Equal(EmptyMaterialsReason.WeaponChanged, CultivationService.WhyEmpty(data, [changed, missing]));
+        // 换了武器，但还有其他目标要计算
+        Assert.Equal(EmptyMaterialsReason.None, CultivationService.WhyEmpty(data, [changed with { Level = 90 }]));
+    }
+
     [Theory]
     [InlineData(80, true)]
     [InlineData(81, false)]

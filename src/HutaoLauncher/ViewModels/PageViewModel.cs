@@ -31,6 +31,9 @@ public abstract partial class PageViewModel : ObservableObject
         Message = message;
     }
 
+    /// <summary>可预期的错误，显示给用户；其他的是程序错误。</summary>
+    protected static bool IsExpected(Exception e) => e is ApiException or DbException or IOException or UnauthorizedAccessException or InvalidDataException;
+
     private Func<Task>? _next;
 
     /// <summary>有操作正在进行时，等它结束后再执行，只保留最后一次。用于忙碌时重新进入页面。</summary>
@@ -49,7 +52,7 @@ public abstract partial class PageViewModel : ObservableObject
         {
             await action();
         }
-        catch (Exception e) when (e is ApiException or DbException or IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception e) when (IsExpected(e))
         {
             Show(e.Message, InfoBarSeverity.Error);
         }
