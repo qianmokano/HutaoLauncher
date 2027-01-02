@@ -110,8 +110,8 @@
                         Background="{ThemeResource ControlStrongFillColorDisabledBrush}"
                         IsActive="True"
                         IsIndeterminate="False"
-                        Maximum="{x:Bind ViewModel.ResinMax, Mode=OneWay}"
-                        Value="{x:Bind ViewModel.ResinValue, Mode=OneWay}" />
+                        Maximum="100"
+                        Value="{x:Bind ViewModel.ResinPercent, Mode=OneWay}" />
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                         <TextBlock
                             HorizontalAlignment="Center"

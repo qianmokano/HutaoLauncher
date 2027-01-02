@@ -164,6 +164,7 @@ public sealed class Database(string path)
     }
 
     private string BackupPath => path + ".bak";
+    private string RestoringPath => path + ".restore";
     private string PendingPath => BackupPath + ".pending";
     public bool UpdatePending => File.Exists(PendingPath);
 
@@ -175,15 +176,23 @@ public sealed class Database(string path)
 
     internal void FinishUpdate() => File.Delete(PendingPath);
 
-    /// <summary>数据库没有被更新的版本升级过，这个版本能直接使用。不存在时也算。</summary>
+    /// <summary>
+    /// 数据库完好，也没有被更新的版本升级过，这个版本能直接使用。没有备份时，不存在也算；
+    /// 有备份时，不存在或比备份还旧说明数据已经丢失，不能删除备份。
+    /// </summary>
     internal bool IsSupported()
     {
         if (!File.Exists(path))
-            return true;
+            return !File.Exists(BackupPath);
         try
         {
             using var connection = OpenRaw(path);
-            return Version(connection) <= LatestVersion;
+            if (Version(connection) > LatestVersion || connection.Query("PRAGMA quick_check(1)", x => x.GetString(0)) is not ["ok"])
+                return false;
+            if (!File.Exists(BackupPath))
+                return true;
+            using var backup = OpenRaw(BackupPath);
+            return Version(connection) >= Version(backup);
         }
         catch (Exception e) when (e is DbException or DllNotFoundException or TypeInitializationException)
         {
@@ -214,9 +223,13 @@ public sealed class Database(string path)
             if (Version(current) == Version(backup))
                 return;
         }
+        // 先完整写入临时文件再替换，中途断电时不会留下写了一半的数据库
+        File.Copy(BackupPath, RestoringPath, overwrite: true);
+        using (var file = File.Open(RestoringPath, FileMode.Open, FileAccess.ReadWrite))
+            file.Flush(flushToDisk: true);
         File.Delete(path + "-wal");
         File.Delete(path + "-shm");
-        File.Copy(BackupPath, path, overwrite: true);
+        File.Move(RestoringPath, path, overwrite: true);
     }
 
     /// <summary>备份里有加密的登录凭据，更新成功后要删除，否则退出账号后仍会留在本机。</summary>
@@ -229,6 +242,7 @@ public sealed class Database(string path)
             return;
         foreach (var suffix in new[] { "", "-wal", "-shm" })
             File.Delete(BackupPath + suffix);
+        File.Delete(RestoringPath);
     }
 
     internal static SqliteConnection OpenRaw(string file)

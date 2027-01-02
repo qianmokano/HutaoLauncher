@@ -68,7 +68,7 @@ public sealed partial class MainWindow : Window
         Root.ActualThemeChanged += (_, _) => ApplyTitleBarTheme();
         Nav.SelectedItem = HomeItem;
         UpdatePaneWidth();
-        WindowAspectRatio.Lock(this, BackgroundRatio);
+        WindowAspectRatio.Lock(this, BackgroundRatio, ClearMinimumSize, SetMinimumSize);
         // 最小化、还原、隐藏和显示
         AppWindow.Changed += (_, _) => UpdateBackdropActive();
     }
@@ -178,25 +178,37 @@ public sealed partial class MainWindow : Window
         Activate();
     }
 
-    private async void Root_Loaded(object sender, RoutedEventArgs e)
+    /// <summary>按客户区的高度计算窗口大小。按显示缩放换算，并限制在所在屏幕的工作区内。</summary>
+    private (SizeInt32 Size, RectInt32 Area) SizeOf(double height, double scale)
     {
-        // 窗口尺寸按显示缩放换算，并限制在工作区内
-        var scale = Root.XamlRoot.RasterizationScale;
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
         // 边框不算在比例里。屏幕放不下时按比例缩小
         var (borderWidth, borderHeight) = (AppWindow.Size.Width - AppWindow.ClientSize.Width, AppWindow.Size.Height - AppWindow.ClientSize.Height);
-        var limit = Math.Min((area.Width - borderWidth) / BackgroundRatio, area.Height - borderHeight);
-        var size = SizeOf(675);
-        AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - size.Width) / 2, area.Y + (area.Height - size.Height) / 2, size.Width, size.Height));
-        var minimum = SizeOf(495);
-        _presenter.PreferredMinimumWidth = minimum.Width;
-        _presenter.PreferredMinimumHeight = minimum.Height;
+        height = Math.Min(height * scale, Math.Min((area.Width - borderWidth) / BackgroundRatio, area.Height - borderHeight));
+        return (new SizeInt32((int)Math.Round(height * BackgroundRatio) + borderWidth, (int)Math.Round(height) + borderHeight), area);
+    }
 
-        SizeInt32 SizeOf(double height)
-        {
-            height = Math.Min(height * scale, limit);
-            return new SizeInt32((int)Math.Round(height * BackgroundRatio) + borderWidth, (int)Math.Round(height) + borderHeight);
-        }
+    /// <summary>最小尺寸以像素为单位，拖到缩放不同的屏幕或修改系统缩放后要重新计算。</summary>
+    private void SetMinimumSize(double scale)
+    {
+        var (size, _) = SizeOf(495, scale);
+        _presenter.PreferredMinimumWidth = size.Width;
+        _presenter.PreferredMinimumHeight = size.Height;
+    }
+
+    /// <summary>系统按新的缩放调整窗口时，不能受原来的最小尺寸限制。</summary>
+    private void ClearMinimumSize()
+    {
+        _presenter.PreferredMinimumWidth = null;
+        _presenter.PreferredMinimumHeight = null;
+    }
+
+    private async void Root_Loaded(object sender, RoutedEventArgs e)
+    {
+        var scale = Root.XamlRoot.RasterizationScale;
+        var (size, area) = SizeOf(675, scale);
+        AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - size.Width) / 2, area.Y + (area.Height - size.Height) / 2, size.Width, size.Height));
+        SetMinimumSize(scale);
 
         Updater.SignalReady(Program.Arguments);
         if (Program.Arguments is [Updater.FailedArgument])

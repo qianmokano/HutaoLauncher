@@ -169,9 +169,10 @@ public sealed class DataBackup(Database database)
             if (!columns.Select(x => x.Name).SequenceEqual(connection.Query($"PRAGMA table_xinfo({table})", r => r.GetString(1))))
                 throw new InvalidDataException("备份中的表结构不正确。");
             var types = string.Join(" AND ", columns.Select(x => $"typeof({x.Name}) = '{x.Type}'"));
+            // 旧版在系统时间往回调后会写出“结束早于开始”的时长，恢复时会跳过，不能因此拒绝整份备份
             var values = table switch
             {
-                "play_session" => $"biz IN ('hk4e_cn','hk4e_global','hk4e_bilibili') AND pid BETWEEN 0 AND 2147483647 AND start_ms{ms} AND end_ms{ms} AND end_ms >= start_ms",
+                "play_session" => $"biz IN ('hk4e_cn','hk4e_global','hk4e_bilibili') AND pid BETWEEN 0 AND 2147483647 AND start_ms{ms} AND end_ms{ms}",
                 "gacha_item" => uid + "id > 0 AND gacha_type IN (100,200,301,302,400,500) AND rank BETWEEN 3 AND 5 AND datetime(time,'+0 seconds') = time AND time >= '0001-01-01'",
                 "gacha_meta" => "item_id <> '' AND rank BETWEEN 1 AND 5",
                 "battle_record" => uid + archive + $"kind IN ('abyss','theater','onslaught') AND schedule_id BETWEEN 0 AND 2147483647 AND start_ms{ms} AND end_ms{ms} AND fetched_ms{ms}",

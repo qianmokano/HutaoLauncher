@@ -41,12 +41,12 @@ public sealed partial class NoteViewModel(MiyousheService service, ToastSchedule
 
     /// <summary>没有查询到便笺时为 null。</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasNote), nameof(ResinValue), nameof(ResinMax))]
+    [NotifyPropertyChangedFor(nameof(HasNote), nameof(ResinPercent))]
     public partial ResinInfo? Resin { get; private set; }
 
     public bool HasNote => Resin is not null;
-    public double ResinValue => Resin?.Value ?? 0;
-    public double ResinMax => Resin?.Max ?? 1;
+    /// <summary>圆环的上限固定为 100。如果上限也会变，先更新数值时会被旧的上限截断。</summary>
+    public double ResinPercent => Resin is { Max: > 0 } x ? 100.0 * x.Value / x.Max : 0;
 
     [ObservableProperty]
     public partial string UpdatedText { get; private set; } = "";

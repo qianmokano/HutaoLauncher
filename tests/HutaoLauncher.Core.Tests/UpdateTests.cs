@@ -343,6 +343,36 @@ public sealed class UpdateTests : IDisposable
         Assert.False(File.Exists(path + ".bak"));
     }
 
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("empty")]
+    [InlineData("damaged")]
+    public void Interrupted_update_keeps_backup_when_database_is_lost(string state)
+    {
+        var path = Path.Combine(_dir, "data.db");
+        var database = new Database(path);
+        using (var connection = database.Open())
+            for (var i = 0; i < 200; i++)
+                connection.Execute("INSERT INTO kv VALUES ($key, $value)", ("$key", $"{i}"), ("$value", new string('x', 500)));
+        database.Backup();
+        database.BeginUpdate();
+
+        var content = File.ReadAllBytes(path);
+        if (state == "missing")
+            File.Delete(path);
+        else if (state == "empty")
+            File.WriteAllBytes(path, []);
+        else
+        {
+            // 复制到一半时断电：大小不变，后面都是 0，仍能读出版本号
+            Array.Clear(content, 4096 * 2, content.Length - 4096 * 2);
+            File.WriteAllBytes(path, content);
+        }
+        Assert.False(Updater.TryFinishInterrupted(_layout, database));
+        Assert.True(database.UpdatePending);
+        Assert.True(File.Exists(path + ".bak"));
+    }
+
     [Fact]
     public void Restores_database_only_when_schema_changed()
     {
@@ -362,6 +392,7 @@ public sealed class UpdateTests : IDisposable
             connection.Execute("PRAGMA user_version = 999");
         database.RestoreIfUpgraded();
         Assert.Equal(1, Count());
+        Assert.False(File.Exists(path + ".restore"));
 
         database.DeleteBackup();
         Assert.False(File.Exists(path + ".bak"));

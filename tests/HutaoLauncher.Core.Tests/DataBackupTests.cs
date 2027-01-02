@@ -294,6 +294,17 @@ public sealed class DataBackupTests : IDisposable
     }
 
     [Fact]
+    public void Sessions_ending_before_start_do_not_block_restore()
+    {
+        Fill(_old);
+        // v0.6.0 及更早的版本在系统时间往回调后会留下这样的记录
+        Execute(_old, $"INSERT INTO play_session (biz, pid, start_ms, end_ms, source) VALUES ('hk4e_cn', 2, {Now.AddDays(1).ToUnixTimeMilliseconds()}, {Now.ToUnixTimeMilliseconds()}, '')");
+        Assert.Equal(1, Transfer()[0].Added);
+        Assert.Equal(1, Count(_new, "play_session"));
+        Assert.Equal(2, Count(_new, "gacha_item"));
+    }
+
+    [Fact]
     public void Failed_restore_changes_nothing()
     {
         Fill(_old);
