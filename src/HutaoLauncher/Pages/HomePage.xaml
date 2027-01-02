@@ -12,16 +12,19 @@
             <AcrylicBrush x:Key="GlassHoverBrush" FallbackColor="#E6444444" TintColor="#505050" TintLuminosityOpacity="0.5" TintOpacity="0.3" />
             <!-- 浮层里的文字和控件更多，稍微深一点 -->
             <AcrylicBrush x:Key="GlassFlyoutBrush" FallbackColor="#F52C2C2C" TintColor="#1C1C1C" TintLuminosityOpacity="0.65" TintOpacity="0.4" />
-            <SolidColorBrush x:Key="GlassStrokeBrush" Color="#26FFFFFF" />
+            <!-- 控件不画边框，用阴影和背景分开；高度由各处的 Translation 决定 -->
+            <ThemeShadow x:Key="GlassShadow" />
 
             <Style x:Key="PillStyle" BasedOn="{StaticResource DefaultButtonStyle}" TargetType="Button">
                 <Setter Property="Height" Value="36" />
                 <Setter Property="Padding" Value="14,0" />
                 <Setter Property="CornerRadius" Value="18" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Shadow" Value="{StaticResource GlassShadow}" />
             </Style>
             <Style x:Key="GlassFlyoutStyle" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}" TargetType="FlyoutPresenter">
                 <Setter Property="Background" Value="{StaticResource GlassFlyoutBrush}" />
-                <Setter Property="BorderBrush" Value="{StaticResource GlassStrokeBrush}" />
+                <Setter Property="BorderThickness" Value="0" />
             </Style>
             <Style x:Key="PlainButtonStyle" BasedOn="{StaticResource DefaultButtonStyle}" TargetType="Button">
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -42,15 +45,13 @@
                 <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="GlassHoverBrush" />
                 <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="GlassBrush" />
                 <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="GlassBrush" />
-                <StaticResource x:Key="ButtonBorderBrush" ResourceKey="GlassStrokeBrush" />
-                <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="GlassStrokeBrush" />
-                <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="GlassStrokeBrush" />
-                <StaticResource x:Key="ButtonBorderBrushDisabled" ResourceKey="GlassStrokeBrush" />
                 <StaticResource x:Key="ComboBoxBackground" ResourceKey="GlassBrush" />
                 <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="GlassHoverBrush" />
                 <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="GlassBrush" />
                 <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="GlassBrush" />
-                <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="GlassStrokeBrush" />
+                <!-- 浮层里的按钮也不画边框 -->
+                <Thickness x:Key="ButtonBorderThemeThickness">0</Thickness>
+                <Thickness x:Key="InfoBarBorderThickness">0</Thickness>
                 <!-- 默认几乎透明，在背景上看不清 -->
                 <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="#FF242A38" />
             </Grid.Resources>
@@ -64,9 +65,10 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <StackPanel Grid.ColumnSpan="2" Spacing="8">
+            <StackPanel x:Name="Messages" Grid.ColumnSpan="2" Spacing="8">
                 <!-- 关闭的 InfoBar 仍会占用 Spacing，所以同时折叠 -->
                 <InfoBar
+                    Shadow="{StaticResource GlassShadow}"
                     Title="{x:Bind ViewModel.WarningTitle, Mode=OneWay}"
                     IsOpen="{x:Bind ViewModel.HasWarning, Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.HasWarning, Mode=OneWay}"
@@ -74,6 +76,7 @@
                     CloseButtonClick="Warning_Close"
                     Severity="Error" />
                 <InfoBar
+                    Shadow="{StaticResource GlassShadow}"
                     Title="{x:Bind Update.Title, Mode=OneWay}"
                     IsOpen="{x:Bind Update.IsPromptOpen, Mode=TwoWay}"
                     Visibility="{x:Bind Update.IsPromptOpen, Mode=OneWay}"
@@ -84,6 +87,7 @@
                     </InfoBar.ActionButton>
                 </InfoBar>
                 <InfoBar
+                    Shadow="{StaticResource GlassShadow}"
                     Title="游戏版本较新"
                     IsClosable="False"
                     IsOpen="{x:Bind ViewModel.IsUnlockOutdated, Mode=OneWay}"
@@ -91,7 +95,7 @@
                     Message="{x:Bind ViewModel.OutdatedMessage, Mode=OneWay}"
                     Severity="Warning" />
                 <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8">
-                    <Button AutomationProperties.Name="前瞻兑换码" Style="{StaticResource PillStyle}" Visibility="{x:Bind Codes.HasCodes, Mode=OneWay}">
+                    <Button AutomationProperties.Name="前瞻兑换码" Style="{StaticResource PillStyle}" Translation="0,0,16" Visibility="{x:Bind Codes.HasCodes, Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Foreground="{ThemeResource Star5Brush}" Glyph="&#xE8EC;" />
                             <TextBlock Text="前瞻兑换码" />
@@ -142,7 +146,7 @@
                             </Flyout>
                         </Button.Flyout>
                     </Button>
-                    <Button AutomationProperties.Name="今天可以刷" Style="{StaticResource PillStyle}" Visibility="{x:Bind Today.HasAny, Mode=OneWay}">
+                    <Button AutomationProperties.Name="今天可以刷" Style="{StaticResource PillStyle}" Translation="0,0,16" Visibility="{x:Bind Today.HasAny, Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE787;" />
                             <TextBlock Text="今天可以刷" />
@@ -259,6 +263,7 @@
                         Padding="0"
                         AutomationProperties.Name="切换背景"
                         Style="{StaticResource PillStyle}"
+                        Translation="0,0,16"
                         ToolTipService.ToolTip="切换背景"
                         Visibility="{x:Bind News.CanSelectBackground, Mode=OneWay}">
                         <FontIcon FontSize="14" Glyph="&#xE8B9;" />
@@ -335,6 +340,9 @@
                     </Button>
                     <ComboBox
                         MinWidth="116"
+                        BorderThickness="0"
+                        Shadow="{StaticResource GlassShadow}"
+                        Translation="0,0,16"
                         Height="36"
                         Padding="14,0,0,0"
                         VerticalAlignment="Center"
@@ -354,6 +362,7 @@
                     <Button
                         Height="36"
                         Style="{StaticResource PillStyle}"
+                        Translation="0,0,16"
                         MaxWidth="150"
                         AutomationProperties.Name="切换游戏账号"
                         IsEnabled="{x:Bind ViewModel.CanSelectGame, Mode=OneWay}"
@@ -381,9 +390,9 @@
                 HorizontalAlignment="Left"
                 VerticalAlignment="Bottom"
                 Background="{StaticResource GlassBrush}"
-                BorderBrush="{StaticResource GlassStrokeBrush}"
-                BorderThickness="1"
                 CornerRadius="10"
+                Shadow="{StaticResource GlassShadow}"
+                Translation="0,0,32"
                 PointerEntered="NewsCard_PointerEntered"
                 PointerExited="NewsCard_PointerExited">
                 <Grid.RowDefinitions>
@@ -492,9 +501,9 @@
                     Padding="14,7"
                     HorizontalAlignment="Right"
                     Background="{StaticResource GlassBrush}"
-                    BorderBrush="{StaticResource GlassStrokeBrush}"
-                    BorderThickness="1"
                     CornerRadius="18"
+                    Shadow="{StaticResource GlassShadow}"
+                    Translation="0,0,16"
                     Visibility="{x:Bind ViewModel.HasStatus, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <ProgressRing
@@ -515,6 +524,7 @@
                         AutomationProperties.Name="今日时长"
                         Click="Glance_Click"
                         Style="{StaticResource PillStyle}"
+                        Translation="0,0,16"
                         Tag="PlayTime"
                         ToolTipService.ToolTip="{x:Bind GlanceTip('今日时长', Overview.Time.Detail), Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -528,6 +538,7 @@
                         AutomationProperties.Name="原粹树脂"
                         Click="Glance_Click"
                         Style="{StaticResource PillStyle}"
+                        Translation="0,0,16"
                         Tag="Note"
                         ToolTipService.ToolTip="{x:Bind GlanceTip('原粹树脂', Overview.Resin.Detail), Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -541,6 +552,7 @@
                         AutomationProperties.Name="角色活动祈愿"
                         Click="Glance_Click"
                         Style="{StaticResource PillStyle}"
+                        Translation="0,0,16"
                         Tag="Gacha"
                         ToolTipService.ToolTip="{x:Bind GlanceTip('角色活动祈愿', Overview.Wish.Detail), Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -552,7 +564,7 @@
                     </Button>
                 </StackPanel>
                 <!-- 启动按钮和设置拼成一个胶囊 -->
-                <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="1">
+                <StackPanel HorizontalAlignment="Right" CornerRadius="26" Orientation="Horizontal" Shadow="{StaticResource GlassShadow}" Spacing="1" Translation="0,0,32">
                     <StackPanel.Resources>
                         <Style x:Key="LaunchStyle" BasedOn="{StaticResource AccentButtonStyle}" TargetType="Button">
                             <Setter Property="Height" Value="52" />

@@ -34,6 +34,9 @@ public sealed partial class HomePage : Page
     public HomePage()
     {
         InitializeComponent();
+        // InfoBar 不能在 XAML 里设置高度
+        foreach (var bar in Messages.Children.OfType<InfoBar>())
+            bar.Translation = new(0, 0, 16);
         _bannerTimer.Tick += (_, _) =>
         {
             if (News.Banners.Count > 1)
