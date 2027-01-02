@@ -83,9 +83,26 @@ public sealed partial class NewsViewModel(LauncherNewsClient client) : Observabl
     [ObservableProperty]
     public partial LauncherBackground? Current { get; private set; }
 
+    /// <summary>动态背景没有播放的原因，正常时为空。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasVideoProblem))]
+    public partial string VideoProblem { get; set; } = "";
+
+    public bool HasVideoProblem => VideoProblem.Length > 0;
+
     /// <summary>取得动态背景，按流量计费的网络上只使用已经下载过的。</summary>
-    public Task<BackgroundVideo?> GetVideoAsync(LauncherBackground background, CancellationToken ct)
-        => Task.Run(() => client.GetVideoAsync(background, !IsMetered(), DateTimeOffset.Now, ct), ct);
+    public async Task<BackgroundVideo?> GetVideoAsync(LauncherBackground background, CancellationToken ct)
+    {
+        VideoProblem = "";
+        var (isMetered, video) = await Task.Run(async () =>
+        {
+            var isMetered = IsMetered();
+            return (isMetered, await client.GetVideoAsync(background, !isMetered, DateTimeOffset.Now, ct));
+        }, ct);
+        if (video is null && !ct.IsCancellationRequested)
+            VideoProblem = isMetered ? "当前网络按流量计费，没有下载动态背景。换网络后关掉再打开这个开关" : "动态背景下载失败，可以关掉再打开这个开关重试";
+        return video;
+    }
 
     private static bool IsMetered()
     {

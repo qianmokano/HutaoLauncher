@@ -177,6 +177,22 @@ public sealed class LauncherNewsTests : IDisposable
     }
 
     [Fact]
+    public async Task Deletes_files_left_by_interrupted_downloads_once()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_dir, "launcher")).FullName;
+        var (old, current) = (Path.Combine(folder, "a.webm.1.tmp"), Path.Combine(folder, "b.webm.2.tmp"));
+        File.WriteAllText(old, "");
+        File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddMinutes(-1));
+        var client = Client;
+        File.WriteAllText(current, "");
+        File.SetLastWriteTimeUtc(current, DateTime.UtcNow.AddMinutes(1));
+        await client.GetAsync(false, Now);
+        Assert.False(File.Exists(old));
+        // 正在下载的不能删
+        Assert.True(File.Exists(current));
+    }
+
+    [Fact]
     public async Task Ignores_video_from_other_sites()
     {
         _video = "https://example.com/new.webm";

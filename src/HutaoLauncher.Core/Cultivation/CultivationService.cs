@@ -43,18 +43,20 @@ public sealed class CultivationService(MiyousheService miyoushe)
             if (data.List is not { Count: > 0 } || avatars.Count >= data.Total)
                 break;
         }
-        var result = new CultivationData(DateTimeOffset.Now, [.. avatars.DistinctBy(x => x.Id)], Load(role)?.Result);
+        // 材料仍是以前算的，要保留当时的时间
+        var old = Load(role);
+        var result = new CultivationData(DateTimeOffset.Now, [.. avatars.DistinctBy(x => x.Id)], old?.Result is { } x ? x with { ComputedAt = old.UpdatedAt } : null);
         miyoushe.SaveCultivation(session, result);
         return result;
     }
 
     /// <summary>计算全部目标合计的材料。</summary>
-    /// <param name="force">为 false 时，目标和练度都没有变化就不再查询。</param>
+    /// <param name="force">为 false 时，目标和练度都没有变化，而且读取练度后计算过，就不再查询。</param>
     public async Task<CultivationData> ComputeAsync(GameRole role, CultivationData data, IReadOnlyList<CultivationPlan> plans, bool force, CancellationToken ct = default)
     {
         var items = ToItems(data, plans);
         var key = items.ToJsonString();
-        if (!force && data.Result?.Key == key)
+        if (!force && data.Result?.Key == key && !data.IsResultOld)
             return data;
         var session = miyoushe.SessionOf(role);
         var result = new CultivationResult(key, true, []);
@@ -63,7 +65,7 @@ public sealed class CultivationService(MiyousheService miyoushe)
             var body = new JsonObject { ["items"] = items, ["uid"] = role.Uid, ["region"] = role.Region, ["lang"] = "zh-cn" };
             result = ToResult(key, Read<ComputeData>(await PostAsync(role, "v3/batch_compute", body, ct).ConfigureAwait(false)), data, plans);
         }
-        data = data with { Result = result };
+        data = data with { Result = result with { ComputedAt = DateTimeOffset.Now } };
         miyoushe.SaveCultivation(session, data);
         return data;
     }

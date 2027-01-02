@@ -239,7 +239,7 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
             var session = SessionOf(role);
             if (role.IsGlobal && accounts.TryGetValue(role.Aid, out var done))
             {
-                if (!done.WillRetry)
+                if (IsDone(done))
                     store.SetAutoSignDate(session, today);
                 continue;
             }
@@ -255,12 +255,15 @@ public sealed class MiyousheService(HttpClient http, AccountStore store)
                 attempt = new AutoSignAttempt(role, null, e);
             }
             // 超时的请求可能已经签到成功，重试前会先查询状态，不会重复提交
-            if (!attempt.WillRetry)
+            if (IsDone(attempt))
                 store.SetAutoSignDate(session, today);
             accounts[role.Aid] = attempt;
             attempts.Add(attempt);
         }
         return attempts;
+
+        // 本机时钟偏快时，官方可能还在前一天，这时的结果不能算作今天的
+        bool IsDone(AutoSignAttempt x) => !x.WillRetry && (x.Result?.Date is not { Length: > 0 } date || string.CompareOrdinal(date, today) >= 0);
     }
 
     private static string BeijingDate(DateTimeOffset now) => now.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

@@ -47,6 +47,8 @@ public sealed class LauncherNewsClient(HttpClient http, string folder)
     private static readonly TimeSpan VideoTimeout = TimeSpan.FromMinutes(10);
     private const string VideoType = "BACKGROUND_TYPE_VIDEO";
     private static readonly TimeSpan CacheTime = TimeSpan.FromHours(4);
+    private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
+    private bool _isCleaned;
     /// <summary>失败后也不在每次打开页面时重试。</summary>
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(5);
     /// <summary>不再使用的背景图保留一段时间，来回切换客户端时不用重新下载。</summary>
@@ -109,6 +111,7 @@ public sealed class LauncherNewsClient(HttpClient http, string folder)
         await _lock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            DeleteUnfinished();
             var old = Load(isGlobal);
             if (old is not null && now - old.FetchedAt < CacheTime && now >= old.FetchedAt
                 || _failed is { } failed && failed.IsGlobal == isGlobal && now - failed.Time < RetryDelay)
@@ -247,6 +250,15 @@ public sealed class LauncherNewsClient(HttpClient http, string folder)
     }
 
     private string PathOf(string url, string extension = ".img") => Path.Combine(folder, System.Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url)))[..32] + extension);
+
+    /// <summary>启动器在下载中途退出会留下临时文件。同时只有一个启动器，所以启动前的都已经没有用。</summary>
+    private void DeleteUnfinished()
+    {
+        if (_isCleaned || !Directory.Exists(folder))
+            return;
+        _isCleaned = true;
+        DeleteOld("*.tmp", TimeSpan.Zero, _startedAt, "");
+    }
 
     private void DeleteOld(string pattern, TimeSpan keep, DateTimeOffset now, string current)
     {

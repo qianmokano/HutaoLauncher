@@ -306,6 +306,23 @@ public sealed class MiyousheTests : IDisposable
         Assert.Equal(2, Count("sign"));
     }
 
+    [Theory]
+    [InlineData(true, SignState.AlreadySigned)]
+    [InlineData(false, SignState.Signed)]
+    public async Task Auto_sign_waits_for_the_server_day_when_clock_is_fast(bool signed, SignState state)
+    {
+        SignedIn();
+        string Info(string day, bool signed) => FakeHttp.Ok($$"""{"total_sign_day":1,"today":"{{day}}","is_sign":{{(signed ? "true" : "false")}},"first_bind":false}""");
+        // 本机已经是 30 日，官方还在 29 日
+        var now = BeijingEvening.AddMinutes(61);
+        _routes["info"] = _ => Info("2026-12-29", signed);
+        Assert.Equal(state, Assert.Single(await Service.AutoSignAsync(now)).Result!.State);
+        _routes["info"] = _ => Info("2026-12-30", false);
+        Assert.Equal(SignState.Signed, Assert.Single(await Service.AutoSignAsync(now.AddMinutes(10))).Result!.State);
+        Assert.Empty(await Service.AutoSignAsync(now.AddMinutes(20)));
+        Assert.Equal(signed ? 1 : 2, Count("sign"));
+    }
+
     [Fact]
     public async Task Auto_sign_retries_only_roles_that_failed_to_connect()
     {

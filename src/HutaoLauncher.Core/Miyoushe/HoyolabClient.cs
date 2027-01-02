@@ -28,7 +28,7 @@ public sealed class HoyolabClient(HttpClient http)
 
     private sealed record RoleList(List<RoleData>? List);
 
-    private sealed record SignInfo(int TotalSignDay, bool IsSign);
+    private sealed record SignInfo(int TotalSignDay, bool IsSign, string? Today);
 
     private sealed record Award(string Name, int Cnt);
 
@@ -131,12 +131,14 @@ public sealed class HoyolabClient(HttpClient http)
     public async Task<SignResult> SignAsync(Credentials x, CancellationToken ct = default)
     {
         var days = 0;
+        string? today = null;
         try
         {
             var info = await GetSignInfoAsync(x, ct).ConfigureAwait(false);
             days = info.TotalSignDay;
+            today = info.Today;
             if (info.IsSign)
-                return new SignResult(SignState.AlreadySigned, days);
+                return new SignResult(SignState.AlreadySigned, days) { Date = today };
             var request = Request(HttpMethod.Post, Sol + "sign?lang=zh-cn", x);
             request.Content = new StringContent(new JsonObject { ["act_id"] = SignActId }.ToJsonString(), Encoding.UTF8, "application/json");
             var data = await SendAsync<SignData>(AddSign(request), ct).ConfigureAwait(false);
@@ -146,13 +148,13 @@ public sealed class HoyolabClient(HttpClient http)
         }
         catch (ApiException e) when (e.Code == AlreadySigned)
         {
-            return new SignResult(SignState.AlreadySigned, days);
+            return new SignResult(SignState.AlreadySigned, days) { Date = today };
         }
         catch (ApiException e) when (e.Code == NoRole)
         {
             return new SignResult(SignState.NotBound);
         }
-        return new SignResult(SignState.Signed, days + 1, await GetRewardAsync(x, days + 1, ct).ConfigureAwait(false));
+        return new SignResult(SignState.Signed, days + 1, await GetRewardAsync(x, days + 1, ct).ConfigureAwait(false)) { Date = today };
     }
 
     private Task<SignInfo> GetSignInfoAsync(Credentials x, CancellationToken ct)

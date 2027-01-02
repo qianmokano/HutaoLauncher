@@ -132,6 +132,28 @@ public sealed class CultivationTests : IDisposable
     }
 
     [Fact]
+    public async Task Materials_are_not_shown_as_new_until_recomputed()
+    {
+        var data = await Service.ComputeAsync(Role, await Service.SyncAsync(Role), [Plan], force: false);
+        Assert.False(data.IsResultOld);
+        // 重新读取练度后，计算失败或启动器中途退出
+        await Service.SyncAsync(Role);
+        var saved = Service.Load(Role)!;
+        Assert.True(saved.IsResultOld);
+        Assert.Equal(data.UpdatedAt, saved.UpdatedAt);
+        // 再读取一次也不会变成新的
+        await Service.SyncAsync(Role);
+        Assert.Equal(data.UpdatedAt, Service.Load(Role)!.UpdatedAt);
+        // 目标和练度没有变化也要重新计算
+        Assert.True(CultivationService.IsCurrent(saved, [Plan]));
+        Assert.False((await Service.ComputeAsync(Role, Service.Load(Role)!, [Plan], force: false)).IsResultOld);
+        Assert.Equal(2, Count("batch_compute"));
+        // 旧版本没有保存计算时间
+        var legacy = data with { Result = data.Result! with { ComputedAt = null } };
+        Assert.Equal((legacy.FetchedAt, false), (legacy.UpdatedAt, legacy.IsResultOld));
+    }
+
+    [Fact]
     public async Task Changed_weapon_is_not_computed_and_not_done()
     {
         _weapon = 11509;

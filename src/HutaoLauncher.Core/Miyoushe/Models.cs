@@ -127,7 +127,11 @@ public enum SignState
 /// <param name="Days">本月累计签到天数。</param>
 /// <param name="Reward">最近一次签到的奖励，例如“原石 ×20”。</param>
 /// <param name="Captcha">需要验证时，官方给出的验证；没有给出时为 null。</param>
-public sealed record SignResult(SignState State, int Days = 0, string? Reward = null, Captcha? Captcha = null);
+public sealed record SignResult(SignState State, int Days = 0, string? Reward = null, Captcha? Captcha = null)
+{
+    /// <summary>官方返回的当天日期，格式是 yyyy-MM-dd；没有返回时为 null。</summary>
+    public string? Date { get; init; }
+}
 
 /// <summary>一个角色的祈愿记录自动同步结果。</summary>
 public sealed record AutoSyncAttempt(GameRole Role, int Added, Web.ApiException? Error)

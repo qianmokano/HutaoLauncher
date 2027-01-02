@@ -599,17 +599,27 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>无法记录的游戏进程，不再反复尝试。</summary>
     private int _unwatchable;
 
+    /// <summary>游戏在运行，但没有记录时长，所以 <see cref="Stage"/> 是 null。</summary>
+    [ObservableProperty]
+    public partial bool IsGameRunningUntracked { get; private set; }
+
     /// <summary>游戏不是从启动器打开时，也自动开始记录时长。</summary>
     internal async Task FindGameAsync(CancellationToken ct)
     {
-        if (!TrackPlayTime || Stage is not null)
+        if (Stage is not null)
             return;
         var process = await Task.Run(GameSession.FindRunningGame, ct);
         // 查找期间用户可能点了启动、关闭记录或退出。
-        if (process is null || ct.IsCancellationRequested || !TrackPlayTime || Stage is not null || process.Id == _unwatchable)
+        if (ct.IsCancellationRequested || Stage is not null)
             process?.Dispose();
+        else if (process is null || !TrackPlayTime || process.Id == _unwatchable)
+        {
+            IsGameRunningUntracked = process is not null;
+            process?.Dispose();
+        }
         else
         {
+            IsGameRunningUntracked = false;
             SelectRunning(process);
             _watch = WatchAsync(process, ct);
             await _watch;
@@ -738,6 +748,7 @@ public sealed partial class MainViewModel : ObservableObject
         SaveNow();
         // 先占住状态，等待期间不会再自动开始记录
         Stage = LaunchStage.Starting;
+        IsGameRunningUntracked = false;
         if (_watching is { } watching)
         {
             watching.Cancel();
@@ -771,6 +782,19 @@ public sealed partial class MainViewModel : ObservableObject
         {
             Stage = null;
         }
-        await FinishAsync();
+        // 更新提醒要联网，不等它结束就可以再次启动
+        _ = FinishLaunchAsync();
+    }
+
+    private async Task FinishLaunchAsync()
+    {
+        try
+        {
+            await FinishAsync();
+        }
+        catch (Exception e)
+        {
+            App.Log(e);
+        }
     }
 }
