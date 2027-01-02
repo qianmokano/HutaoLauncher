@@ -86,6 +86,19 @@ public sealed class UpdateLayout(string target)
             throw new InvalidDataException("安装包不完整。");
     }
 
+    /// <summary>安装目录里的程序文件都在。替换文件时先移走旧文件，清单最后复制，所以中断后至少会缺一个。</summary>
+    internal bool IsComplete()
+    {
+        try
+        {
+            return CanUpdate && ReadList(Target).All(x => File.Exists(Path.Combine(Target, x)));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>读取清单，结果包含清单本身。</summary>
     internal static List<string> ReadList(string folder)
     {

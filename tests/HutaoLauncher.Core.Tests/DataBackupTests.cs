@@ -119,7 +119,7 @@ public sealed class DataBackupTests : IDisposable
         var accounts = new AccountStore(_old) { Protect = x => x, Unprotect = x => x };
         accounts.Save(new Credentials("42", "mid", "SECRET-stoken", "SECRET-ltoken", "SECRET-cookie"), [new GameRole(Uid, "42", "cn_gf01", "SECRET-nickname", 60)]);
         accounts.DeviceFingerprint = "SECRET-fp";
-        Execute(_old, "INSERT INTO game_account VALUES ('hk4e_cn', '100000001', 'SECRET-name', CAST('SECRET-login' AS BLOB), 1)");
+        Execute(_old, "INSERT INTO game_account VALUES ('hk4e_cn', '100000001', 'SECRET-name', CAST('SECRET-login' AS BLOB), 1, CAST('SECRET-previous' AS BLOB))");
         new DataBackup(_old).Export(_file, Now);
 
         Assert.DoesNotContain("SECRET", Encoding.Latin1.GetString(File.ReadAllBytes(_file)));
@@ -313,6 +313,7 @@ public sealed class DataBackupTests : IDisposable
         {
             // 退回还没有成就的版本
             connection.Execute("DROP TABLE achievement");
+            connection.Execute("ALTER TABLE game_account DROP COLUMN previous");
             connection.Execute("PRAGMA user_version = 8");
         }
         using var backup = DataBackup.Open(_file);

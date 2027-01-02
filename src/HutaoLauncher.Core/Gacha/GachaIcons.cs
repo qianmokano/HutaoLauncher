@@ -35,20 +35,8 @@ public sealed class GachaIcons(HttpClient http, GachaStore store, GachaClient cl
         try
         {
             var url = await FindUrlAsync(itemId, fallback is null, ct).ConfigureAwait(false);
-            if (!Uri.TryCreate(url.Length > 0 ? url : fallback, UriKind.Absolute, out var uri) || !IsOfficial(uri))
+            if (!await OfficialImage.DownloadAsync(http, url.Length > 0 ? url : fallback, file, MaxBytes, ct).ConfigureAwait(false))
                 return Fail();
-            using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > MaxBytes)
-                return Fail();
-            await response.Content.LoadIntoBufferAsync(MaxBytes, ct).ConfigureAwait(false);
-            var bytes = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
-            if (!IsImage(bytes))
-                return Fail();
-            Directory.CreateDirectory(folder);
-            // 先写临时文件，避免中断后留下半张图
-            var temp = $"{file}.{Guid.NewGuid():N}.tmp";
-            await File.WriteAllBytesAsync(temp, bytes, ct).ConfigureAwait(false);
-            File.Move(temp, file, overwrite: true);
             return file;
         }
         catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException or ApiException
@@ -96,13 +84,4 @@ public sealed class GachaIcons(HttpClient http, GachaStore store, GachaClient cl
             _lock.Release();
         }
     }
-
-    private static bool IsOfficial(Uri uri)
-        => uri.Scheme == Uri.UriSchemeHttps
-            && (uri.Host.EndsWith(".mihoyo.com", StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith(".hoyoverse.com", StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>PNG、JPEG 或 WebP。</summary>
-    private static bool IsImage(ReadOnlySpan<byte> x)
-        => x.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47])
-        || x.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]) || x.StartsWith("RIFF"u8);
 }

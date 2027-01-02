@@ -46,13 +46,14 @@ public sealed partial class NotePage : Page
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
+            RequestedTheme = App.Window.Theme,
             Title = "退出当前账号？",
             Content = "会删除本机保存的登录凭据和这个账号的角色。",
             PrimaryButtonText = "退出",
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await dialog.ShowInTurnAsync() == ContentDialogResult.Primary)
             await ViewModel.LogoutAsync();
     }
 
@@ -64,6 +65,7 @@ public sealed partial class NotePage : Page
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
+            RequestedTheme = App.Window.Theme,
             Title = "扫码登录米游社",
             CloseButtonText = "取消",
             Content = new StackPanel
@@ -102,7 +104,7 @@ public sealed partial class NotePage : Page
             await bitmap.SetSourceAsync(new MemoryStream(new PngByteQRCode(data).GetGraphic(8)).AsRandomAccessStream());
             image.Source = bitmap;
         });
-        var dialogClosed = dialog.ShowAsync();
+        var dialogClosed = dialog.ShowInTurnAsync();
         await ViewModel.LoginAsync(progress, closing.Token);
         dialog.Hide();
         await dialogClosed;

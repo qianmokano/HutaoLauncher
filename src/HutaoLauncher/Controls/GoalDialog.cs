@@ -41,13 +41,14 @@ public static class GoalDialog
         var dialog = new ContentDialog
         {
             XamlRoot = root,
+            RequestedTheme = App.Window.Theme,
             Title = $"{avatar.Name}的养成目标",
             Content = new ScrollViewer { Content = panel },
             PrimaryButtonText = plan is null ? "加入养成" : "保存",
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Primary,
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        if (await dialog.ShowInTurnAsync() != ContentDialogResult.Primary)
             return null;
 
         int SkillAt(int index) => index < skills.Count ? skills[index]() : 1;

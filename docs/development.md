@@ -14,7 +14,7 @@
 | `src/HutaoLauncher` | WinUI 3 界面 |
 | `src/HutaoLauncher.Core` | 查找游戏、启动流程、帧率解锁、联动 |
 | `src/HutaoLauncher.Core/Accounts` | 保存和切换游戏账号 |
-| `src/HutaoLauncher.Core/Events` | 从游戏内公告读取祈愿和活动时间，从米游社读取前瞻兑换码 |
+| `src/HutaoLauncher.Core/Events` | 从游戏内公告读取祈愿和活动时间，从米游社读取前瞻兑换码，从官方启动器读取背景和资讯 |
 | `src/HutaoLauncher.Core/Reminders` | 便笺和战绩提醒 |
 | `src/HutaoLauncher.Core/Update` | 启动器自身的更新 |
 | `src/HutaoLauncher.Core/PlayTime`、`Gacha`、`Miyoushe` | 时长、祈愿记录、便笺和签到 |
@@ -73,7 +73,7 @@ tools/test-installer.ps1
 
 更新信息用 ECDSA 签名，启动器只接受内置公钥（`src/HutaoLauncher.Core/Update/*.pem`）能验证的版本。对应的私钥在 `~/.config/hutao-launcher`：`signing-key.pem` 平时使用，`backup-key.pem` 应移到离线的地方保存，主私钥丢失时用 `HUTAO_SIGNING_KEY` 指定它。两把都丢失后，已安装的启动器就无法再自动更新。
 
-签名的是 CI 构建出的安装包，签名前请确认草稿来自自己推送的标签。
+签名的是 CI 构建出的安装包，签名前请确认草稿来自自己推送的标签。脚本会用草稿里的 `build-info.txt` 核对安装包与标签是不是同一个提交，移动标签后要等 CI 重新完成。已经公开了更新的版本时，脚本会拒绝公开旧版本。
 
 ## 日常维护
 
@@ -91,6 +91,7 @@ tools/test-installer.ps1
 
 - **适配的游戏版本**取自当时正式服的版本，不是上游声明的。取不到时沿用原值。
 - **失败时**会开一个 Issue，关闭之前不再重试这个上游版本。如果是公开过程中断，在那次运行里点“Re-run failed jobs”继续；其他情况处理后关闭 Issue，或手动运行工作流。
+- **期间公开了别的版本时**：不会再公开基于旧版本的更新，会开一个 Issue。关闭它，下次检查会在新版本上重新生成。
 - **试运行**：手动运行工作流并勾选 `dry_run`，只构建和测试。再勾选 `force`，上游没有变化时也会执行。
 - **停用**：在 Actions 页面停用“跟进上游”。想改成人工批准，给 `release` 环境设置审批人即可。
 
@@ -131,6 +132,10 @@ tools/sync-upstream.sh 7.4   # 参数是上游已适配的游戏版本
 ### 活动倒计时缺少内容时
 
 公告没有结构化的活动时间，`src/HutaoLauncher.Core/Events/GameEvents.cs` 从正文里查找。官方换了写法后，对照公告修改其中的正则表达式，并把新的写法加进 `EventTests`。
+
+### 启动页没有背景或资讯时
+
+地址、启动器编号和游戏编号在 `src/HutaoLauncher.Core/Events/LauncherNews.cs`，取自官方的米哈游启动器和 HoYoPlay。B 服使用国服的内容。
 
 ### 查不到前瞻兑换码时
 

@@ -85,13 +85,14 @@ public sealed partial class CharacterPage : Page
         var dialog = new ContentDialog
         {
             XamlRoot = root,
+            RequestedTheme = App.Window.Theme,
             Title = $"删除{goal.Name}的养成目标？",
             Content = new TextBlock { Text = "只想暂时不计算它的材料时，可以改用“暂不计入”。", TextWrapping = TextWrapping.Wrap },
             PrimaryButtonText = "删除",
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await dialog.ShowInTurnAsync() == ContentDialogResult.Primary)
             await ViewModel.Cultivation.DeleteAsync(goal.Plan);
     }
 

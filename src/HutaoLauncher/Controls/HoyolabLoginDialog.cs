@@ -31,6 +31,7 @@ public static class HoyolabLoginDialog
         var dialog = new ContentDialog
         {
             XamlRoot = root,
+            RequestedTheme = App.Window.Theme,
             Title = "登录 HoYoLAB",
             CloseButtonText = "取消",
             Content = new StackPanel
@@ -132,7 +133,7 @@ public static class HoyolabLoginDialog
 
         var canceled = false;
         dialog.CloseButtonClick += (_, _) => canceled = true;
-        await dialog.ShowAsync();
+        await dialog.ShowInTurnAsync();
         closed = true;
         timer.Stop();
         web.Close();

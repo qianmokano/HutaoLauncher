@@ -50,13 +50,21 @@ jobs:
         run: tools/test-installer.ps1
       - name: 压缩
         shell: pwsh
-        run: Compress-Archive artifacts/publish/HutaoLauncher/* "artifacts/HutaoLauncher-$env:VERSION-win-x64.zip"
+        # build-info.txt 记录安装包来自哪个提交，签名前由 tools/sign-release.sh 核对
+        run: |
+          $zip = "artifacts/HutaoLauncher-$env:VERSION-win-x64.zip"
+          Compress-Archive artifacts/publish/HutaoLauncher/* $zip
+          $commit = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { throw '无法读取提交' }
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText("$PWD/artifacts/build-info.txt", "commit=$commit`nsha256=$hash`n")
       - uses: actions/upload-artifact@v7
         with:
           name: release-${{ inputs.tag }}
           path: |
             artifacts/HutaoLauncher-*-win-x64.zip
             artifacts/HutaoLauncher-*-Setup.exe
+            artifacts/build-info.txt
           if-no-files-found: error
           overwrite: true
           compression-level: 0

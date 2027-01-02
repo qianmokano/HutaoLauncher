@@ -69,6 +69,27 @@ public sealed class CoreTests : IDisposable
     }
 
     [Fact]
+    public void Theme_is_dark_unless_chosen()
+    {
+        var path = Path.Combine(_dir, "settings.json");
+        var store = new SettingsStore(path);
+        Assert.Equal(AppTheme.Dark, store.Load().Theme);
+
+        // 旧版的设置里没有主题
+        File.WriteAllText(path, "{}");
+        Assert.Equal(AppTheme.Dark, store.Load().Theme);
+
+        foreach (var theme in Enum.GetValues<AppTheme>())
+        {
+            store.Save(new LauncherSettings { Theme = theme });
+            Assert.Equal(theme, store.Load().Theme);
+        }
+
+        File.WriteAllText(path, """{"Theme":9}""");
+        Assert.Equal(AppTheme.Dark, store.Load().Theme);
+    }
+
+    [Fact]
     public void Each_client_keeps_its_own_launch_settings()
     {
         var store = new SettingsStore(Path.Combine(_dir, "settings.json"));

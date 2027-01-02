@@ -10,7 +10,22 @@
             <StackPanel MaxWidth="1020" Spacing="{StaticResource SettingsCardSpacing}">
                 <local:PageHeader Title="设置" />
 
-                <TextBlock Margin="0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.ProfileText, Mode=OneWay}" />
+                <TextBlock Margin="0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="外观" />
+                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Header="主题">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE790;" />
+                    </controls:SettingsCard.HeaderIcon>
+                    <ComboBox
+                        MinWidth="140"
+                        AutomationProperties.Name="主题"
+                        SelectedIndex="{x:Bind ViewModel.ThemeIndex, Mode=TwoWay}">
+                        <ComboBoxItem Content="深色" />
+                        <ComboBoxItem Content="浅色" />
+                        <ComboBoxItem Content="跟随系统" />
+                    </ComboBox>
+                </controls:SettingsCard>
+
+                <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.ProfileText, Mode=OneWay}" />
                 <TextBlock Style="{StaticResource TileLabelStyle}" Text="{x:Bind ViewModel.ProfileHint}" TextWrapping="Wrap" Visibility="{x:Bind HasText(ViewModel.ProfileHint)}" />
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Header="窗口模式">
                     <controls:SettingsCard.HeaderIcon>
@@ -80,6 +95,12 @@
                 </controls:SettingsCard>
 
                 <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="启动页" />
+                <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="主题色也会取自背景，关闭后使用 Windows 的主题色。从官方启动器的接口读取，不需要登录，也不发送账号信息" Header="显示官方背景和资讯">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE91B;" />
+                    </controls:SettingsCard.HeaderIcon>
+                    <ToggleSwitch AutomationProperties.Name="显示官方背景和资讯" IsOn="{x:Bind ViewModel.ShowNews, Mode=TwoWay}" />
+                </controls:SettingsCard>
                 <controls:SettingsCard CornerRadius="{StaticResource TileCornerRadius}" Description="从官方的游戏内公告读取，不需要登录，也不发送账号信息" Header="显示祈愿和活动倒计时">
                     <controls:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE787;" />

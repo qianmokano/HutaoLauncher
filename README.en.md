@@ -42,9 +42,10 @@ A Genshin Impact launcher for PC, supporting the China, Bilibili and global serv
 - **Screenshots**: browse in-game screenshots, copy them or open them in their folder, or select several to copy or move to the Recycle Bin.
 - **Backup and restore**: saves your records to one file that you can restore after reinstalling Windows or moving to another PC. Restoring merges them with the records already there.
 - **Reminders**: sends a Windows notification when your resin reaches a chosen amount, all expeditions finish, your Realm Currency is full, the Parametric Transformer is ready, or a Spiral Abyss, Imaginarium Theater or Stygian Onslaught period is about to end unfinished. The launcher doesn't need to stay in the background.
+- **Theme**: dark by default. You can switch to "浅色" (light) or "跟随系统" (follow the system) in settings. The accent color is taken from the official artwork on the home page. If you turn the artwork off, the Windows accent color is used. When several backgrounds are available, switch between them with the picture button at the top right of the home page. Animated backgrounds play by default and can be turned off there.
 - **Updates**: when a new version is found, one click downloads, verifies and installs it, then restarts the launcher. If the new version fails to start, the old one is restored automatically.
 
-The home page shows today's play time, your resin, your current pity and the build materials you can farm today. It only reads local data and doesn't go online. The countdowns come from official announcements and the livestream codes from official Miyoushe pages. Neither needs a login.
+The home page shows today's play time, your resin, your current pity and the build materials you can farm today. It only reads local data and doesn't go online. The artwork and news come from the official launcher's API, the countdowns from official announcements and the livestream codes from official Miyoushe pages. None of them needs a login.
 
 ## Installation
 
@@ -91,6 +92,8 @@ You can also right-click the launcher's taskbar icon to start any client it has 
 2. On the home page, click the account button next to the client and choose "保存当前登录的账号" (save the signed-in account).
 3. Repeat for your other accounts, then switch between them from the same menu. You can only switch while the game is closed.
 
+If you change accounts in the game but don't enter the world, the launcher can't tell who the login belongs to and may save it to the previous account. If switching then opens the wrong account, choose "恢复上一份登录信息" (restore the previous login) in the same menu.
+
 A saved login stops working after you sign out in the game or change your password. Sign in again and save it again. The Bilibili server uses its own login and isn't supported.
 
 ### Play time
@@ -98,6 +101,7 @@ A saved login stops working after you sign out in the game or change your passwo
 - Turning off "记录时长" ends the current session. Turning it back on starts a new session and excludes the time in between.
 
 - While the launcher is open, it also records games started elsewhere, but doesn't load the unlock component or start BetterGI for them. Click "应用解锁和联动" (apply unlock and integrations) if you want that.
+- Time while the computer is asleep is not counted. A new record starts after it wakes up.
 - If you close the window while the game is running, the launcher keeps recording in the background and exits when the game does. Turn off "记录时长" (record play time) if you don't want it to stay in the background.
 
 ### Check-in and human verification
@@ -187,6 +191,7 @@ Settings and data are stored on your PC in `%LocalAppData%\HutaoLauncher`:
 | `settings.json` | Settings |
 | `data.db` | Play time, wish history, battle records, Traveler's Diary, achievements, Miyoushe and HoYoLAB accounts, saved game accounts and the last fetched real-time notes and characters, build goals and materials (SQLite) |
 | `events.json` | Cached wish and event times. Safe to delete at any time |
+| `launcher` | Cached official artwork and news for the home page. Safe to delete at any time |
 | `codes.json` | Cached livestream codes. Safe to delete at any time |
 | `icons` | Character, weapon, artifact and material icons, downloaded from official miHoYo servers and cached. Safe to delete at any time |
 | `data.db.bak` | Temporary backup made during a launcher update, deleted the next time the launcher opens after updating |
@@ -200,6 +205,7 @@ The launcher goes online for the following:
 - **Build planner**: the current and target levels of the characters, weapons and talents you set goals for are sent to miHoYo's official calculator together with your UID.
 - **Device registration**: on the China server, the first time you fetch notes, battle records, characters, build materials or the Traveler's Diary, or check in, the launcher registers the device with miHoYo to get an identifier, because requests for notes are rejected without one. It submits a randomly generated device ID, your time zone, your language and the number of processor threads.
 - **Human verification**: the verification component is loaded from GeeTest (geetest.com), the provider Miyoushe uses. The page contains no login credentials.
+- **Official artwork and news**: read from the official launcher's API when you open the home page, at most once every 4 hours. The background and banner images are downloaded from miHoYo. No account information is sent, and it can be turned off in settings. Animated backgrounds are on by default. Each video is about 10–20 MB, and is downloaded and played only on AC power and never downloaded on metered networks. You can turn them off under "切换背景" (switch background).
 - **Wish and event countdowns**: read from the official in-game announcements when you open the home page, at most once every 4 hours. No account information is sent, and it can be turned off in settings.
 - **Livestream codes**: read from the official account's posts and the livestream page on Miyoushe when you open the home page, at most once every 6 hours, or every 3 minutes during the show. No account information is sent, and it can be turned off in settings.
 - **GitHub**: used to check for and download updates. Automatic checks run each time the launcher starts (skipped for an hour after finding no update), send no account or device information, and can be turned off in settings.

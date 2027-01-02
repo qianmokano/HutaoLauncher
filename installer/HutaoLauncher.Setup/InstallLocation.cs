@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Microsoft.Win32;
 
 namespace HutaoLauncher.Setup;
@@ -15,12 +17,28 @@ internal static class InstallLocation
 
     private static string ProgramFiles => Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
 
-    /// <summary>用安装程序装过的位置；没有时为 null。</summary>
+    /// <summary>用安装程序装过的位置；没有时为 null。自动更新中断后可能没有 exe，仍可以原地修复。</summary>
     public static string? GetInstalled()
     {
         using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         using var key = root.OpenSubKey($@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{App}_is1");
-        return key?.GetValue("InstallLocation") is string { Length: > 0 } x && File.Exists(Path.Combine(x, Exe)) ? Trim(x) : null;
+        return key?.GetValue("InstallLocation") is string { Length: > 0 } x && Directory.Exists(x) && (IsProtected(x) || IsOwnedByAdministrators(x)) ? Trim(x) : null;
+    }
+
+    /// <summary>与 HutaoLauncher.iss 一致。用户删除安装目录后，普通程序可能在原处重新创建了文件夹，不能当作已安装。</summary>
+    private static bool IsOwnedByAdministrators(string path)
+    {
+        try
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                return false;
+            var owner = (SecurityIdentifier)Directory.GetAccessControl(path, AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier));
+            return owner.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) || owner.IsWellKnown(WellKnownSidType.LocalSystemSid);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     /// <summary>已安装时沿用原位置，否则优先 D 盘。</summary>

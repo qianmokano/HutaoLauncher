@@ -78,6 +78,14 @@ function OpenEvent(Access: DWORD; Inherit: BOOL; Name: String): THandle;
   external 'OpenEventW@kernel32.dll stdcall';
 function CloseHandle(Handle: THandle): BOOL;
   external 'CloseHandle@kernel32.dll stdcall';
+function ReadAttributes(Name: String): DWORD;
+  external 'GetFileAttributesW@kernel32.dll stdcall';
+function GetNamedSecurityInfo(Name: String; ObjectType, Information: DWORD; var Owner: THandle; Group, Dacl, Sacl: THandle; var Descriptor: THandle): DWORD;
+  external 'GetNamedSecurityInfoW@advapi32.dll stdcall';
+function IsWellKnownSid(Sid: THandle; Kind: DWORD): BOOL;
+  external 'IsWellKnownSid@advapi32.dll stdcall';
+function LocalFree(Memory: THandle): THandle;
+  external 'LocalFree@kernel32.dll stdcall';
 
 { 与 Updater.cs 共用。持有到安装或卸载进程退出，覆盖替换文件及登记卸载信息的整个过程。 }
 function AcquireMaintenance: Boolean;
@@ -161,6 +169,27 @@ begin
     StringChangeEx(Result[I], '/', '\', True);
 end;
 
+{ 自动更新中断时，旧版和新版的清单可能还在 .update 里，安装目录里两个版本的文件都可能有 }
+function ReadAllLists(const Folder: String): TArrayOfString;
+var
+  Parts, Part: TArrayOfString;
+  I, J, Count: Integer;
+begin
+  SetArrayLength(Result, 0);
+  SetArrayLength(Parts, 3);
+  Parts[0] := Folder;
+  Parts[1] := Folder + '\.update\old';
+  Parts[2] := Folder + '\.update\new';
+  for I := 0 to 2 do
+  begin
+    Part := ReadList(Parts[I]);
+    Count := GetArrayLength(Result);
+    SetArrayLength(Result, Count + GetArrayLength(Part));
+    for J := 0 to GetArrayLength(Part) - 1 do
+      Result[Count + J] := Part[J];
+  end;
+end;
+
 procedure DeleteListed(const Root, Name: String);
 var
   Folder: String;
@@ -191,27 +220,60 @@ begin
   end;
 end;
 
+{ 文件夹由管理员创建，普通程序不能冒充。与 InstallLocation.cs 的 IsOwnedByAdministrators 一致。
+  指向别处的链接不算，它的权限保护不了目标。 }
+function IsOwnedByAdministrators(const Folder: String): Boolean;
+var
+  Owner, Descriptor: THandle;
+begin
+  Result := False;
+  if not DirExists(Folder) or ((ReadAttributes(Folder) and $400) <> 0) then { FILE_ATTRIBUTE_REPARSE_POINT }
+    Exit;
+  Owner := 0;
+  Descriptor := 0;
+  { SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION }
+  if GetNamedSecurityInfo(Folder, 1, 1, Owner, 0, 0, 0, Descriptor) <> 0 then
+    Exit;
+  Result := IsWellKnownSid(Owner, 22) or IsWellKnownSid(Owner, 26); { SYSTEM，管理员组 }
+  LocalFree(Descriptor);
+end;
+
+function RunIcacls(const Parameters: String): Boolean;
+var
+  Code: Integer;
+begin
+  Result := Exec(ExpandConstant('{sys}\icacls.exe'), Parameters, '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+end;
+
+function Protect(const Folder: String): Boolean;
+begin
+  Result := RunIcacls('"' + Folder + '" /setowner *S-1-5-32-544')
+    and RunIcacls('"' + Folder + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX');
+end;
+
 { 启动器以管理员身份运行，别的磁盘默认允许普通程序修改文件，所以要给安装目录单独设置权限：
-  管理员和系统可以修改，其他用户只能读取和运行。只对新建的空目录设置，不改动用户已有的文件。 }
+  管理员和系统可以修改，其他用户只能读取和运行。只对新建的空目录和以前安装的目录设置，不改动用户已有的文件。 }
 function PrepareFolder: String;
 var
   Folder: String;
-  Code: Integer;
 begin
   Result := '';
   Folder := ExpandConstant('{app}');
   if Pos(Lowercase(ExpandConstant('{commonpf}\')), Lowercase(Folder)) = 1 then
     Exit;
-  { 已登记的安装位置，上次安装时已经设置过 }
-  if CompareText(RemoveBackslash(GetPreviousLocation), Folder) = 0 then
+  { 已登记的安装位置，可以有文件。用户删除后，普通程序可能在原处重新创建了文件夹，这时当作新位置 }
+  if (CompareText(RemoveBackslash(GetPreviousLocation), Folder) = 0) and IsOwnedByAdministrators(Folder) then
+  begin
+    if not Protect(Folder) then
+      Result := '无法保护安装目录：' + Folder;
     Exit;
+  end;
   RemoveDir(Folder);
   if DirExists(Folder) or FileExists(Folder) then
     Result := '安装位置已经有文件，请选择别的位置：' + Folder
   else if not ForceDirectories(Folder) then
     Result := '无法创建安装目录：' + Folder
-  else if not Exec(ExpandConstant('{sys}\icacls.exe'), '"' + Folder + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX',
-    '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) or not IsEmpty(Folder) then
+  else if not Protect(Folder) or not IsEmpty(Folder) then
   begin
     RemoveDir(Folder);
     Result := '无法保护安装目录，请选择 NTFS 格式的本机硬盘：' + Folder;
@@ -238,7 +300,9 @@ begin
   if Result <> '' then
     Exit;
   PreviousFolder := RemoveBackslash(GetPreviousLocation);
-  if (CompareText(PreviousFolder, Folder) = 0) or not FileExists(PreviousFolder + '\{#Exe}') then
+  { 自动更新中断后可能没有 exe，但有 .update }
+  if (PreviousFolder = '') or (CompareText(PreviousFolder, Folder) = 0)
+    or not (FileExists(PreviousFolder + '\{#Exe}') or DirExists(PreviousFolder + '\.update')) then
     PreviousFolder := '';
   if PreviousFolder <> '' then
   begin
@@ -291,11 +355,11 @@ var
   I: Integer;
 begin
   if CurStep = ssInstall then
-    OldFiles := ReadList(ExpandConstant('{app}'));
+    OldFiles := ReadAllLists(ExpandConstant('{app}'));
   { 新位置已经接管卸载登记和快捷方式，不能再运行旧卸载程序。只删除清单里的程序文件。 }
   if (CurStep = ssDone) and (PreviousFolder <> '') then
   begin
-    Files := ReadList(PreviousFolder);
+    Files := ReadAllLists(PreviousFolder);
     for I := 0 to GetArrayLength(Files) - 1 do
       DeleteListed(PreviousFolder, Files[I]);
     DeleteListed(PreviousFolder, ListName);
@@ -346,7 +410,7 @@ begin
   if CurUninstallStep <> usUninstall then
     Exit;
   { 自动更新可能加了安装程序不知道的文件 }
-  Files := ReadList(ExpandConstant('{app}'));
+  Files := ReadAllLists(ExpandConstant('{app}'));
   for I := 0 to GetArrayLength(Files) - 1 do
     DeleteListed(ExpandConstant('{app}'), Files[I]);
   { 启动器为发送通知做的登记，见 ToastScheduler.cs }

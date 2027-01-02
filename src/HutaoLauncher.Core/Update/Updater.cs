@@ -104,6 +104,25 @@ public static class Updater
         database.FinishUpdate();
     }
 
+    /// <summary>
+    /// 更新曾经中断（例如断电）时，由正在运行的启动器调用。程序完整、数据也能使用，说明已经重新安装，
+    /// 或只差最后的收尾，可以结束这次更新；否则返回 false，保留备份。
+    /// </summary>
+    public static bool TryFinishInterrupted(UpdateLayout layout, Database database)
+    {
+        if (!layout.IsComplete() || !database.IsSupported())
+            return false;
+        try
+        {
+            database.FinishUpdate();
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     private static void WaitForExit(int processId)
     {
         try

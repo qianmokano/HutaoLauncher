@@ -5,6 +5,9 @@ namespace HutaoLauncher.Core;
 
 public enum WindowMode { GameDefault, Fullscreen, Borderless, Windowed }
 
+/// <summary>启动器的主题，顺序与设置页的选项一致。</summary>
+public enum AppTheme { Dark, Light, System }
+
 /// <summary>一个客户端的启动设置。</summary>
 public sealed record LaunchProfile(bool UnlockFps, int TargetFps, bool PowerSave, WindowMode WindowMode, string WindowSize, string ExtraArguments, bool StartBetterGi);
 
@@ -80,10 +83,20 @@ public sealed class LauncherSettings
     public bool ShowEvents { get; set; } = true;
     /// <summary>在启动页显示前瞻特别节目的兑换码，需要联网查询。</summary>
     public bool ShowCodes { get; set; } = true;
+    /// <summary>在启动页显示官方启动器的背景和资讯，需要联网读取。</summary>
+    public bool ShowNews { get; set; } = true;
+    /// <summary>启动页选的官方背景，国服和国际服分开保存；为空时使用最新的。</summary>
+    public string ChinaBackground { get; set; } = "";
+    public string GlobalBackground { get; set; } = "";
+    /// <summary>官方提供动态背景时播放视频，每个需要下载约 10–20 MB。</summary>
+    public bool PlayVideo { get; set; } = true;
+    /// <summary>上次从背景图取的主题色，启动时直接使用；为空时使用 Windows 的主题色。</summary>
+    public string AccentColor { get; set; } = "";
     /// <summary>用户不想再看到兑换码的那一次节目。</summary>
     public string DismissedCodes { get; set; } = "";
     public bool MinimizeAfterLaunch { get; set; } = true;
     public bool SidebarCollapsed { get; set; }
+    public AppTheme Theme { get; set; } = AppTheme.Dark;
     public bool AutoCheckUpdate { get; set; } = true;
     /// <summary>上次自动检查且没有新版本的时间；有新版本时不记录，下次打开仍会提示。</summary>
     public DateTimeOffset? UpdateCheckedAt { get; set; }
@@ -138,11 +151,16 @@ public sealed class LauncherSettings
         BetterGiPath ??= "";
         ProfileBiz ??= "";
         DismissedCodes ??= "";
+        AccentColor ??= "";
+        ChinaBackground ??= "";
+        GlobalBackground ??= "";
         Profiles ??= [];
         foreach (var biz in Profiles.Where(x => x.Value is null).Select(x => x.Key).ToList())
             Profiles.Remove(biz);
         if (!Enum.IsDefined(WindowMode))
             WindowMode = WindowMode.GameDefault;
+        if (!Enum.IsDefined(Theme))
+            Theme = AppTheme.Dark;
     }
 }
 

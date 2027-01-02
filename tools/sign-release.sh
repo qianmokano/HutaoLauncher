@@ -22,6 +22,14 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 die() { echo "$1" >&2; exit 1; }
 
+# 公开后会成为 latest，已有更新的版本时不能再公开，否则用户会收不到那个版本
+check_latest() {
+  local latest
+  latest="$(gh release list -R "$repo" --exclude-drafts --exclude-pre-releases --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')"
+  [ -z "$latest" ] || [ "$(printf '%s\n' "${latest#v}" "$version" | sort -V | tail -1)" = "$version" ] \
+    || die "已经公开了更新的 ${latest}，不能再公开 ${tag}"
+}
+
 [ -f "$key" ] || die "没有找到私钥 $key"
 [ "$(gh release view "$tag" -R "$repo" --json isDraft --jq .isDraft)" = true ] || die "$tag 不是草稿，不能重新签名"
 # 防止标签在 GitHub 上被移到别的提交
@@ -29,12 +37,20 @@ local_commit="$(git -C "$root" rev-parse "$tag^{commit}")"
 remote_commit="$(gh api "repos/$repo/commits/$tag" --jq .sha)"
 [ "$local_commit" = "$remote_commit" ] || die "$tag 在本机和 GitHub 上指向不同的提交"
 
+check_latest
+
 gh release view "$tag" -R "$repo" --json assets --jq '.assets[].name' | grep -qxF "$setup" || die "草稿里没有 $setup"
 
-gh release download "$tag" -R "$repo" -p "$zip" -D "$tmp"
+gh release download "$tag" -R "$repo" -p "$zip" -p build-info.txt -D "$tmp"
+[ -f "$tmp/build-info.txt" ] || die "草稿里没有 build-info.txt，不能确认安装包来自哪个提交"
+sha256="$(openssl dgst -sha256 -r "$tmp/$zip" | cut -d' ' -f1)"
+# 标签移动后，草稿里可能还是旧提交的安装包
+built_commit="$(sed -n 's/^commit=//p' "$tmp/build-info.txt" | tr -d '\r')"
+[ "$built_commit" = "$local_commit" ] || die "草稿里的安装包来自提交 ${built_commit}，不是 $tag 现在的 ${local_commit}。请等 CI 完成后再签名"
+[ "$(sed -n 's/^sha256=//p' "$tmp/build-info.txt" | tr -d '\r')" = "$sha256" ] || die "草稿里的 $zip 与 build-info.txt 不一致，请重新运行 CI"
 gh release view "$tag" -R "$repo" --json body --jq .body > "$tmp/notes"
 jq -n --arg version "$version" --arg url "https://github.com/$repo/releases/download/$tag/$zip" \
-  --argjson size "$(wc -c < "$tmp/$zip")" --arg sha256 "$(openssl dgst -sha256 -r "$tmp/$zip" | cut -d' ' -f1)" \
+  --argjson size "$(wc -c < "$tmp/$zip")" --arg sha256 "$sha256" \
   --rawfile notes "$tmp/notes" '{version: $version, url: $url, size: $size, sha256: $sha256, notes: ($notes | rtrimstr("\n"))}' > "$tmp/payload"
 
 openssl dgst -sha256 -sign "$key" -out "$tmp/signature" "$tmp/payload"
@@ -53,5 +69,7 @@ if [ -z "$yes" ]; then
   read -r -p "签名并公开 ${tag}？用户的启动器会收到这次更新 [y/N] " answer
   [ "$answer" = y ] || die "已取消"
 fi
+# 等待确认期间可能公开了别的版本
+check_latest
 gh release upload "$tag" "$tmp/update.json" -R "$repo" --clobber
 gh release edit "$tag" -R "$repo" --draft=false --latest

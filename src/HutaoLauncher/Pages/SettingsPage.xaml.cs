@@ -49,6 +49,7 @@ public sealed partial class SettingsPage : Page
         return await new ContentDialog
         {
             XamlRoot = root,
+            RequestedTheme = App.Window.Theme,
             Title = "恢复这份备份？",
             Content = new TextBlock
             {
@@ -58,7 +59,7 @@ public sealed partial class SettingsPage : Page
             PrimaryButtonText = "恢复",
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Primary,
-        }.ShowAsync() == ContentDialogResult.Primary;
+        }.ShowInTurnAsync() == ContentDialogResult.Primary;
     }
 
     private void BackupMessage_Close(InfoBar sender, object args) => Backup.ClearMessage();

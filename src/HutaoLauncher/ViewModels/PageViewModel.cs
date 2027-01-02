@@ -31,13 +31,20 @@ public abstract partial class PageViewModel : ObservableObject
         Message = message;
     }
 
+    private Func<Task>? _next;
+
+    /// <summary>有操作正在进行时，等它结束后再执行，只保留最后一次。用于忙碌时重新进入页面。</summary>
+    protected void RunNext(Func<Task> action) => _next = action;
+
     /// <summary>执行一项操作并显示可预期的错误；已有操作在进行时忽略。</summary>
-    protected async Task RunAsync(Func<Task> action)
+    /// <param name="keepMessage">保留上一项操作的提示。</param>
+    protected async Task RunAsync(Func<Task> action, bool keepMessage = false)
     {
         if (IsBusy)
             return;
         IsBusy = true;
-        ClearMessage();
+        if (!keepMessage)
+            ClearMessage();
         try
         {
             await action();
@@ -49,6 +56,11 @@ public abstract partial class PageViewModel : ObservableObject
         finally
         {
             IsBusy = false;
+        }
+        if (_next is { } next)
+        {
+            _next = null;
+            await next();
         }
     }
 }

@@ -76,6 +76,16 @@ function Assert-Installed($name) {
     Write-Host "${name}: passed"
 }
 
+function Assert-Protected($folder, $name) {
+    Assert (Get-Acl $folder).AreAccessRulesProtected "${name}: folder inherits permissions"
+    $write = [Security.AccessControl.FileSystemRights]'Write, Delete, ChangePermissions, TakeOwnership'
+    foreach ($item in $folder, "$folder\HutaoLauncher.exe") {
+        $open = (Get-Acl $item).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) |
+            Where-Object { $_.IdentityReference.Value -notin 'S-1-5-18', 'S-1-5-32-544' -and ($_.FileSystemRights -band $write) }
+        Assert (-not $open) "${name}: others can change $item"
+    }
+}
+
 try {
     # Takes over a folder that was unpacked by hand, with a file the new version no longer has
     New-Item -ItemType Directory -Force "$target\old" | Out-Null
@@ -186,19 +196,44 @@ try {
     Save-Screen 'setup-3-done'
     Assert ((Get-ItemProperty $key).InstallLocation.TrimEnd('\') -eq $first) 'window: installed somewhere else'
     if ($first -ne $target) {
-        Assert (Get-Acl $first).AreAccessRulesProtected 'window: folder inherits permissions'
-        $write = [Security.AccessControl.FileSystemRights]'Write, Delete, ChangePermissions, TakeOwnership'
-        foreach ($item in $first, "$first\HutaoLauncher.exe") {
-            $open = (Get-Acl $item).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) |
-                Where-Object { $_.IdentityReference.Value -notin 'S-1-5-18', 'S-1-5-32-544' -and ($_.FileSystemRights -band $write) }
-            Assert (-not $open) "window: others can change $item"
-        }
+        Assert-Protected $first 'window'
     }
     # The button now opens the launcher
     Invoke-Button $ui
     Start-Sleep 8
     Assert (@(Get-Process HutaoLauncher -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$first\HutaoLauncher.exe" }).Count -eq 1) 'window: launcher was not opened'
     Write-Host 'window: passed'
+
+    # An update stopped halfway: the executable is gone and the old files are in .update. Setup offers to repair it in place
+    Stop-Launcher
+    New-Item -ItemType Directory -Force "$first\.update\old" | Out-Null
+    Set-Content "$first\half.txt" 'old'
+    Move-Item "$first\HutaoLauncher.exe", "$first\files.txt" "$first\.update\old"
+    Add-Content "$first\.update\old\files.txt" 'half.txt'
+    $ui = Open-Setup '/UI'
+    Assert ((Get-Element $ui 'PathText').Current.Name -eq $first) 'repair: wrong default location'
+    Assert (Get-Element $ui 'PrimaryButton').Current.IsEnabled 'repair: refused'
+    $ui | Stop-Process
+    Assert ((Invoke-Setup $setup $first) -eq 0) 'repair: setup failed'
+    Assert (Test-Path "$first\HutaoLauncher.exe") 'repair: executable is missing'
+    Assert (-not (Test-Path "$first\half.txt")) 'repair: old files are left'
+    Write-Host 'repair: passed'
+
+    if ($first -ne $target) {
+        # Deleted by hand: still registered, but the new folder must be locked down again
+        Remove-Item $first -Recurse -Force
+        Assert ((Invoke-Setup $setup $first) -eq 0) 'deleted: setup failed'
+        Assert-Protected $first 'deleted'
+        # A folder that an ordinary program put in its place is not trusted
+        & icacls.exe $first /setowner *S-1-5-32-545 | Out-Null
+        Assert ($LASTEXITCODE -eq 0) 'planted: could not change the owner'
+        Assert ((Invoke-Setup $setup $first) -ne 0) 'planted: accepted a folder that others own'
+        & icacls.exe $first /setowner *S-1-5-32-544 | Out-Null
+        Assert ((Invoke-Setup $setup $first) -eq 0) 'planted: setup failed'
+        Write-Host 'deleted: passed'
+    }
+    Start-Process "$first\HutaoLauncher.exe" -WorkingDirectory $first
+    Start-Sleep 8
 
     # Another location: nothing is closed or removed while the game is running. Without the game the open
     # launcher is closed and the old location goes away

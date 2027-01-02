@@ -115,6 +115,8 @@ public sealed class Database(string path)
             PRIMARY KEY (uid, id)
         );
         """,
+        // 被覆盖前的登录信息，用来恢复
+        "ALTER TABLE game_account ADD COLUMN previous BLOB",
     ];
 
     internal static int LatestVersion => Migrations.Length;
@@ -172,6 +174,22 @@ public sealed class Database(string path)
     }
 
     internal void FinishUpdate() => File.Delete(PendingPath);
+
+    /// <summary>数据库没有被更新的版本升级过，这个版本能直接使用。不存在时也算。</summary>
+    internal bool IsSupported()
+    {
+        if (!File.Exists(path))
+            return true;
+        try
+        {
+            using var connection = OpenRaw(path);
+            return Version(connection) <= LatestVersion;
+        }
+        catch (Exception e) when (e is DbException or DllNotFoundException or TypeInitializationException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>更新启动器前备份。不升级表结构，数据库不存在时跳过。</summary>
     public void Backup()

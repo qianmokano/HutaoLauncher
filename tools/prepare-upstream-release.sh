@@ -100,6 +100,7 @@ fi
 
 say "已在 $base 上生成 ${branch}。"
 echo "changed=true"
+echo "base=$base"
 echo "tag=v$version"
 echo "branch=$branch"
 echo "commit=$(git -C "$tmp/tree" rev-parse HEAD)"

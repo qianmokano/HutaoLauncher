@@ -147,18 +147,36 @@ public sealed partial class CharacterViewModel : PageViewModel
     // ---- 读取和查询 ----
     public async Task OpenAsync()
     {
-        await RunAsync(LoadRolesAsync);
+        if (IsBusy)
+        {
+            // 上次的查询还没结束，期间账号可能变化了，也可能要显示另一个账号
+            RunNext(() => OpenAsync(deferred: true));
+            // 同一个账号的养成不用等
+            if (Tab != 0 && (_nextUid is null || _nextUid == Role?.Uid))
+                await Cultivation.ActivateAsync();
+            return;
+        }
+        await OpenAsync(deferred: false);
+    }
+
+    /// <param name="deferred">在另一项操作之后补做，账号没有变化时不用处理，也要保留它的提示。</param>
+    private async Task OpenAsync(bool deferred)
+    {
+        await RunAsync(() => LoadRolesAsync(deferred), keepMessage: deferred);
         // 读取失败时保留错误提示
         if (!HasMessage)
             await ActivateTabAsync();
     }
 
-    private async Task LoadRolesAsync()
+    private async Task LoadRolesAsync(bool deferred)
     {
         var previous = Role;
         var uid = _nextUid ?? previous?.Uid;
         _nextUid = null;
         var roles = await Task.Run(_miyoushe.LoadRoles);
+        if (deferred && uid == previous?.Uid && roles.SequenceEqual(Roles))
+            return;
+        ClearMessage();
         // 先清空：替换列表会清掉下拉框的选择
         Role = null;
         Roles = roles;

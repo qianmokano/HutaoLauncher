@@ -43,7 +43,7 @@ public static class Program
         if (layout.IsLocked())
             return false;
         var database = new Database(Database.DefaultPath);
-        if (database.UpdatePending)
+        if (database.UpdatePending && !Updater.TryFinishInterrupted(layout, database))
             return true;
         layout.CleanUp();
         try

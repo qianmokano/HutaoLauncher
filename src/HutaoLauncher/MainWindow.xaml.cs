@@ -1,11 +1,16 @@
+using CommunityToolkit.WinUI;
+using HutaoLauncher.Core;
 using HutaoLauncher.Core.Update;
 using HutaoLauncher.Pages;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Windows.Foundation;
 using Windows.Graphics;
+using Windows.UI;
+using Windows.UI.ViewManagement;
 
 namespace HutaoLauncher;
 
@@ -26,6 +31,17 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "App.ico"));
         _presenter = (OverlappedPresenter)AppWindow.Presenter;
+        ApplyTheme();
+        App.ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(App.ViewModel.Theme))
+                ApplyTheme();
+            else if (e.PropertyName == nameof(App.ViewModel.Accent))
+            {
+                App.ApplyAccent();
+                ReloadTheme();
+            }
+        };
         Closed += (_, _) => App.ViewModel.SaveNow();
         AppWindow.Closing += (sender, e) =>
         {
@@ -46,12 +62,84 @@ public sealed partial class MainWindow : Window
             if (IsHidden)
                 _ = ExitAsync();
         };
-        Nav.IsPaneOpen = !App.ViewModel.SidebarCollapsed;
+        Nav.RegisterPropertyChangedCallback(NavigationView.IsPaneOpenProperty, (_, _) => UpdatePaneWidth());
+        // 菜单按钮加载后才能设置；跟随系统时，系统主题变化后也要更新
+        AppTitleBar.Loaded += (_, _) => ApplyTitleBarTheme();
+        Root.ActualThemeChanged += (_, _) => ApplyTitleBarTheme();
         Nav.SelectedItem = HomeItem;
+        UpdatePaneWidth();
+        WindowAspectRatio.Lock(this, BackgroundRatio);
+        // 最小化、还原、隐藏和显示
+        AppWindow.Changed += (_, _) => UpdateBackdropActive();
     }
 
     /// <summary>切换到导航栏中的页面，<paramref name="tag"/> 对应菜单项的 Tag。</summary>
     public void Open(string tag) => Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(x => (string)x.Tag == tag);
+
+    /// <summary>当前主题。对话框不在窗口的元素树里，不会继承，要单独设置。</summary>
+    public ElementTheme Theme => Root.RequestedTheme;
+
+    private void ApplyTheme()
+    {
+        // 不设置 Application.RequestedTheme：它启动后不能再改，设置后 Default 也不再跟随系统
+        Root.RequestedTheme = App.ViewModel.Theme switch
+        {
+            AppTheme.Light => ElementTheme.Light,
+            AppTheme.System => ElementTheme.Default,
+            _ => ElementTheme.Dark,
+        };
+        ApplyTitleBarTheme();
+    }
+
+    /// <summary>
+    /// 启动页的标题栏叠在背景图上，固定用白字。菜单按钮在侧栏的底色上，展开后图标和名称也是，仍然跟随主题。
+    /// </summary>
+    private void ApplyTitleBarTheme()
+    {
+        AppTitleBar.RequestedTheme = IsHome && !IsPaneInline ? ElementTheme.Dark : ElementTheme.Default;
+        if (AppTitleBar.FindDescendant("PART_PaneToggleButton") is Button toggle)
+        {
+            toggle.RequestedTheme = Root.ActualTheme;
+            // 失去焦点时控件会用标题栏的颜色，与侧栏的底色不匹配，所以与侧栏的图标一样保持不变
+            if (toggle.FindDescendant("Content") is IconElement icon)
+                icon.Foreground = new SolidColorBrush(new AccessibilitySettings().HighContrast ? new UISettings().UIElementColor(UIElementType.WindowText)
+                    : Root.ActualTheme == ElementTheme.Light ? Color.FromArgb(0xE4, 0, 0, 0) : Microsoft.UI.Colors.White);
+        }
+        AppWindow.TitleBar.PreferredTheme = (IsHome ? ElementTheme.Dark : Root.RequestedTheme) switch
+        {
+            ElementTheme.Light => TitleBarTheme.Light,
+            ElementTheme.Dark => TitleBarTheme.Dark,
+            _ => TitleBarTheme.UseDefaultAppMode,
+        };
+    }
+
+    /// <summary>主题色变化后，切换一次主题才会更新正在显示的控件。</summary>
+    private void ReloadTheme()
+    {
+        Root.RequestedTheme = Root.ActualTheme == ElementTheme.Dark ? ElementTheme.Light : ElementTheme.Dark;
+        ApplyTheme();
+        (ContentFrame.Content as HomePage)?.ReloadTheme();
+    }
+
+    /// <summary>官方背景的宽高比，窗口按它锁定，启动页的背景不用裁剪。</summary>
+    public const double BackgroundRatio = 16.0 / 9;
+
+    private bool IsHome => ReferenceEquals(Nav.SelectedItem, HomeItem);
+
+    /// <summary>启动页的版本标题在左侧，展开的侧栏会盖住它，所以进入时收起，离开后恢复记住的状态。</summary>
+    private void RestorePane() => Nav.IsPaneOpen = !IsHome && !App.ViewModel.SidebarCollapsed;
+
+    /// <summary>看不到启动页时暂停动态背景。</summary>
+    private void UpdateBackdropActive() => Backdrop.IsActive = IsHome && AppWindow.IsVisible && _presenter.State != OverlappedPresenterState.Minimized;
+
+    /// <summary>侧栏展开并嵌在窗口里。窄窗口中的侧栏是浮出的，自带底色。</summary>
+    private bool IsPaneInline => Nav.IsPaneOpen && Nav.DisplayMode == NavigationViewDisplayMode.Expanded;
+
+    private void UpdatePaneWidth()
+    {
+        Backdrop.PaneWidth = IsPaneInline ? Nav.OpenPaneLength : Nav.CompactPaneLength;
+        ApplyTitleBarTheme();
+    }
 
     /// <summary>没有显示过或已经转到后台。</summary>
     public bool IsHidden => !AppWindow.IsVisible;
@@ -95,11 +183,20 @@ public sealed partial class MainWindow : Window
         // 窗口尺寸按显示缩放换算，并限制在工作区内
         var scale = Root.XamlRoot.RasterizationScale;
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
-        var width = Math.Min((int)(1200 * scale), area.Width);
-        var height = Math.Min((int)(676 * scale), area.Height);
-        AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - width) / 2, area.Y + (area.Height - height) / 2, width, height));
-        _presenter.PreferredMinimumWidth = Math.Min((int)(600 * scale), area.Width);
-        _presenter.PreferredMinimumHeight = Math.Min((int)(480 * scale), area.Height);
+        // 边框不算在比例里。屏幕放不下时按比例缩小
+        var (borderWidth, borderHeight) = (AppWindow.Size.Width - AppWindow.ClientSize.Width, AppWindow.Size.Height - AppWindow.ClientSize.Height);
+        var limit = Math.Min((area.Width - borderWidth) / BackgroundRatio, area.Height - borderHeight);
+        var size = SizeOf(675);
+        AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - size.Width) / 2, area.Y + (area.Height - size.Height) / 2, size.Width, size.Height));
+        var minimum = SizeOf(495);
+        _presenter.PreferredMinimumWidth = minimum.Width;
+        _presenter.PreferredMinimumHeight = minimum.Height;
+
+        SizeInt32 SizeOf(double height)
+        {
+            height = Math.Min(height * scale, limit);
+            return new SizeInt32((int)Math.Round(height * BackgroundRatio) + borderWidth, (int)Math.Round(height) + borderHeight);
+        }
 
         Updater.SignalReady(Program.Arguments);
         if (Program.Arguments is [Updater.FailedArgument])
@@ -114,6 +211,7 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
+            RequestedTheme = Theme,
             Title = "使用前请了解风险",
             Content = new TextBlock
             {
@@ -125,7 +223,7 @@ public sealed partial class MainWindow : Window
             CloseButtonText = "退出",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await dialog.ShowInTurnAsync() == ContentDialogResult.Primary)
         {
             App.ViewModel.AcceptRisk();
             _ = App.Update.AutoCheckAsync();
@@ -139,8 +237,8 @@ public sealed partial class MainWindow : Window
     {
         _isTogglingPane = Nav.DisplayMode == NavigationViewDisplayMode.Expanded;
         Nav.IsPaneOpen = !Nav.IsPaneOpen;
-        // 窄窗口中的侧栏只是临时浮出，不改变记住的状态
-        if (Nav.DisplayMode == NavigationViewDisplayMode.Expanded)
+        // 窄窗口和启动页中的侧栏只是临时展开，不改变记住的状态
+        if (!IsHome && Nav.DisplayMode == NavigationViewDisplayMode.Expanded)
             App.ViewModel.SidebarCollapsed = !Nav.IsPaneOpen;
     }
 
@@ -154,6 +252,9 @@ public sealed partial class MainWindow : Window
             return;
         _isTogglingPane = false;
         _shiftAnimation?.Stop();
+        // 启动页的内容不是居中的
+        if (ContentFrame.Content is HomePage)
+            return;
         var shift = ContentMargin(e.PreviousSize.Width) - ContentMargin(e.NewSize.Width);
         if (shift == 0)
             return;
@@ -185,13 +286,14 @@ public sealed partial class MainWindow : Window
 
     private void Nav_DisplayModeChanged(NavigationView sender, NavigationViewDisplayModeChangedEventArgs args)
     {
+        UpdatePaneWidth();
         if (args.DisplayMode != NavigationViewDisplayMode.Expanded)
             return;
         // 切换到宽布局后，控件可能会自行展开侧栏，等它处理完再恢复记住的状态
         DispatcherQueue.TryEnqueue(() =>
         {
             if (Nav.DisplayMode == NavigationViewDisplayMode.Expanded)
-                Nav.IsPaneOpen = !App.ViewModel.SidebarCollapsed;
+                RestorePane();
         });
     }
 
@@ -209,6 +311,12 @@ public sealed partial class MainWindow : Window
             "Screenshot" => typeof(ScreenshotPage),
             _ => typeof(HomePage),
         };
+        ContentLayer.Visibility = IsHome ? Visibility.Collapsed : Visibility.Visible;
+        Backdrop.Opacity = IsHome ? 1 : 0;
+        UpdateBackdropActive();
+        ApplyTitleBarTheme();
+        if (Nav.DisplayMode == NavigationViewDisplayMode.Expanded)
+            RestorePane();
         ContentFrame.Navigate(page, null, args.RecommendedNavigationTransitionInfo);
     }
 }

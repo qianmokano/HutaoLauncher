@@ -41,6 +41,8 @@ public sealed partial class AccountViewModel(GameAccounts accounts) : Observable
 
     public void Switch(GameAccount account) => Change(() => accounts.Switch(account));
 
+    public void RestorePrevious(GameAccount account) => Change(() => accounts.RestorePrevious(account));
+
     public void Rename(GameAccount account, string name) => Change(() => accounts.Rename(account, name));
 
     public void Delete(GameAccount account) => Change(() => accounts.Delete(account));

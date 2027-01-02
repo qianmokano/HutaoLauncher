@@ -50,6 +50,69 @@ public sealed class PlayTimeTests : IDisposable
         Assert.Equal(TimeSpan.FromHours(1), PlayTimeStats.Summarize(sessions, start).Total);
     }
 
+    /// <summary>可以分别拨动系统时间和不含睡眠的运行时间。</summary>
+    private sealed class FakeClock(DateTimeOffset now)
+    {
+        private readonly Lock _lock = new();
+        private DateTimeOffset _now = now;
+        private TimeSpan _active;
+
+        public void Advance(TimeSpan wall, TimeSpan active)
+        {
+            lock (_lock)
+                (_now, _active) = (_now + wall, _active + active);
+        }
+
+        public (DateTimeOffset, TimeSpan) Read()
+        {
+            lock (_lock)
+                return (_now, _active);
+        }
+    }
+
+    [Theory]
+    // 睡眠 8 小时，或把慢了 8 小时的系统时间校正过来
+    [InlineData(8)]
+    // 把快了的系统时间往回调
+    [InlineData(-3)]
+    public async Task Clock_jumps_are_not_counted(int hours)
+    {
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        DateTimeOffset start = process.StartTime;
+        var clock = new FakeClock(start.AddHours(1));
+        var minutes = TimeSpan.FromMinutes(10);
+
+        await RecordAsync(async () =>
+        {
+            await WaitAsync(1);
+            clock.Advance(TimeSpan.FromHours(hours) + minutes, minutes);
+            await WaitAsync(2);
+        });
+        // 重开启动器后接着最后一段，不能把睡眠补回来
+        if (hours > 0)
+            await RecordAsync(() => Task.CompletedTask);
+
+        var sessions = _store.Load();
+        Assert.Equal(2, sessions.Count);
+        Assert.Equal(70, sessions.Sum(x => x.Duration.TotalMinutes), 0.01);
+
+        async Task RecordAsync(Func<Task> play)
+        {
+            var exit = new TaskCompletionSource();
+            var recorder = new PlayTimeRecorder(_store, new LauncherSettings()) { Warn = Assert.Fail, Interval = TimeSpan.FromMilliseconds(10), Clock = clock.Read };
+            var run = recorder.RunAsync("hk4e_cn", process, exit.Task, default);
+            await play();
+            exit.SetResult();
+            await run;
+        }
+
+        async Task WaitAsync(int count)
+        {
+            for (var i = 0; i < 500 && _store.Load().Count < count; i++)
+                await Task.Delay(20);
+        }
+    }
+
     [Fact]
     public void Splits_at_local_midnight_and_merges_overlaps()
     {

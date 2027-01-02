@@ -315,6 +315,35 @@ public sealed class UpdateTests : IDisposable
     }
 
     [Fact]
+    public void Interrupted_update_ends_once_files_are_complete()
+    {
+        var path = Path.Combine(_dir, "data.db");
+        var database = new Database(path);
+        database.Open().Dispose();
+        database.Backup();
+        database.BeginUpdate();
+
+        // 断电时只移走了一部分旧文件
+        var file = Path.Combine(_layout.Target, "shared.dll");
+        File.Move(file, file + ".moved");
+        Assert.False(Updater.TryFinishInterrupted(_layout, database));
+        File.Move(file + ".moved", file);
+
+        // 程序完整，但数据已经被新版升级
+        using (var connection = database.Open())
+            connection.Execute("PRAGMA user_version = 999");
+        Assert.False(Updater.TryFinishInterrupted(_layout, database));
+        Assert.True(database.UpdatePending);
+        using (var connection = Database.OpenRaw(path))
+            connection.Execute($"PRAGMA user_version = {Database.LatestVersion}");
+
+        Assert.True(Updater.TryFinishInterrupted(_layout, database));
+        Assert.False(database.UpdatePending);
+        database.DeleteBackup();
+        Assert.False(File.Exists(path + ".bak"));
+    }
+
+    [Fact]
     public void Restores_database_only_when_schema_changed()
     {
         var path = Path.Combine(_dir, "data.db");

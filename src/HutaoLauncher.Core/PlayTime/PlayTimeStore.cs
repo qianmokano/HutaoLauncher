@@ -28,6 +28,16 @@ public sealed class PlayTimeStore(Database database)
             """, Parameters(session, Own));
     }
 
+    /// <summary>这个进程最近一段记录的开始时间。睡眠后会另开一段，重开启动器时要接着最后一段。</summary>
+    /// <param name="since">进程的创建时间，更早的属于用过同一编号的其他进程。</param>
+    public DateTimeOffset? FindLastStart(string biz, int pid, DateTimeOffset since)
+    {
+        using var connection = database.Open();
+        var start = connection.Query("SELECT MAX(start_ms) FROM play_session WHERE biz = $biz AND pid = $pid AND start_ms >= $since",
+            x => x.IsDBNull(0) ? (long?)null : x.GetInt64(0), ("$biz", biz), ("$pid", pid), ("$since", since.ToUnixTimeMilliseconds()))[0];
+        return start is { } ms ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null;
+    }
+
     /// <summary>全部会话，最近的在前。</summary>
     public List<PlaySession> Load()
     {

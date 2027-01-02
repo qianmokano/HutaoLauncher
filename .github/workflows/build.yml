@@ -14,6 +14,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scripts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: 发布脚本测试
+        run: python3 -B -m unittest discover -s tests -p "test_sign_release.py"
   windows:
     runs-on: windows-2022
     timeout-minutes: 30

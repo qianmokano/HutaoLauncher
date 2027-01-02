@@ -7,11 +7,7 @@ using HutaoLauncher.Core.Web;
 namespace HutaoLauncher.Core.Events;
 
 /// <param name="Detail">祈愿的 UP 角色或武器，活动为空。</param>
-public sealed record GameEvent(string Name, string Detail, bool IsWish, DateTimeOffset Start, DateTimeOffset End)
-{
-    /// <summary>已经过去的比例，0 到 100。</summary>
-    public double PercentAt(DateTimeOffset now) => End <= Start ? 0 : Math.Clamp(100 * (now - Start) / (End - Start), 0, 100);
-}
+public sealed record GameEvent(string Name, string Detail, bool IsWish, DateTimeOffset Start, DateTimeOffset End);
 
 /// <param name="Server">区服，例如 cn_gf01。</param>
 public sealed record GameEventList(string Server, DateTimeOffset FetchedAt, List<GameEvent> Events);
