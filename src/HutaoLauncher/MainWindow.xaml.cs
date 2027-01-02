@@ -223,7 +223,7 @@ public sealed partial class MainWindow : Window
             CloseButtonText = "退出",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await dialog.ShowInTurnAsync() == ContentDialogResult.Primary)
         {
             App.ViewModel.AcceptRisk();
             _ = App.Update.AutoCheckAsync();

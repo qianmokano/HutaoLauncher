@@ -3,16 +3,22 @@ namespace HutaoLauncher.Core.Web;
 /// <summary>从米哈游官方地址下载图片。</summary>
 internal static class OfficialImage
 {
-    /// <summary>不是官方域名、太大或不是图片时返回 false；网络和文件错误由调用方处理。</summary>
-    public static async Task<bool> DownloadAsync(HttpClient http, string? url, string file, int maxBytes, CancellationToken ct)
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
+
+    /// <summary>不是官方域名、太大或不是图片时返回 false；网络和文件错误由调用方处理，超时抛出 <see cref="OperationCanceledException"/>。</summary>
+    /// <param name="timeout">整个下载的时限，测试时缩短。</param>
+    public static async Task<bool> DownloadAsync(HttpClient http, string? url, string file, int maxBytes, CancellationToken ct, TimeSpan? timeout = null)
     {
         if (!IsOfficial(url, out var uri))
             return false;
-        using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        // HttpClient 的超时只管到响应头，连接中途静默断开时会一直等下去
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(timeout ?? Timeout);
+        using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > maxBytes)
             return false;
-        await response.Content.LoadIntoBufferAsync(maxBytes, ct).ConfigureAwait(false);
-        var bytes = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+        await response.Content.LoadIntoBufferAsync(maxBytes, limit.Token).ConfigureAwait(false);
+        var bytes = await response.Content.ReadAsByteArrayAsync(limit.Token).ConfigureAwait(false);
         if (!IsImage(bytes))
             return false;
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);

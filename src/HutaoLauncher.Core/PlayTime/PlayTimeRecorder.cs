@@ -7,10 +7,17 @@ namespace HutaoLauncher.Core.PlayTime;
 /// <summary>游戏运行期间定时保存时长，意外中断时最多少记一个间隔。</summary>
 internal sealed class PlayTimeRecorder(PlayTimeStore store, LauncherSettings settings)
 {
+    /// <summary>系统时间比实际多走或少走这么久，就是睡眠过或校正过时间。</summary>
+    private static readonly TimeSpan MaxDrift = TimeSpan.FromMinutes(1);
+
     private bool _failed;
 
     public TimeSpan Interval { get; init; } = TimeSpan.FromSeconds(30);
     public required Action<string> Warn { get; init; }
+
+    /// <summary>系统时间和不含睡眠的运行时间，测试时替换。</summary>
+    internal Func<(DateTimeOffset Now, TimeSpan Active)> Clock { get; init; } = () =>
+        (DateTimeOffset.Now, Native.QueryUnbiasedInterruptTime(out var time) ? TimeSpan.FromTicks((long)time) : TimeSpan.FromMilliseconds(Environment.TickCount64));
 
     /// <summary>记录到游戏退出或取消为止，不会抛出异常。运行中可以随时开关。</summary>
     /// <param name="exit">游戏退出时完成，与调用方共用。</param>
@@ -27,6 +34,12 @@ internal sealed class PlayTimeRecorder(PlayTimeStore store, LauncherSettings set
             return;
         }
 
+        var last = Clock();
+        Try(() => start = store.FindLastStart(biz, process.Id, start) ?? start);
+        // 进程启动后往回调过系统时间
+        if (start > last.Now)
+            start = last.Now;
+
         var paused = Channel.CreateUnbounded<(DateTimeOffset From, DateTimeOffset To)>();
         void Pause(DateTimeOffset from, DateTimeOffset to) => paused.Writer.TryWrite((from, to));
         settings.TrackingPaused += Pause;
@@ -38,6 +51,7 @@ internal sealed class PlayTimeRecorder(PlayTimeStore store, LauncherSettings set
                 SaveCurrent();
                 if (await Task.WhenAny(exit, Task.Delay(Interval, ct), changed) == changed)
                 {
+                    SkipSleep();
                     FlushPaused();
                     changed = paused.Reader.WaitToReadAsync().AsTask();
                 }
@@ -56,9 +70,20 @@ internal sealed class PlayTimeRecorder(PlayTimeStore store, LauncherSettings set
                 Save(segment.From, segment.To);
         }
 
+        // 睡眠或校正时间后从新的一段开始，上一段停在最后一次保存的时间
+        DateTimeOffset SkipSleep()
+        {
+            var clock = Clock();
+            var active = clock.Active - last.Active;
+            if ((clock.Now - last.Now - active).Duration() > MaxDrift)
+                start = clock.Now - active;
+            last = clock;
+            return clock.Now;
+        }
+
         void SaveCurrent()
         {
-            var now = DateTimeOffset.Now;
+            var now = SkipSleep();
             if (settings.TrackingStart() is { } from)
                 Save(from, now);
         }
@@ -69,9 +94,14 @@ internal sealed class PlayTimeRecorder(PlayTimeStore store, LauncherSettings set
                 from = start;
             if (to < from)
                 return;
+            Try(() => store.Save(new PlaySession(biz, process.Id, from, to)));
+        }
+
+        void Try(Action action)
+        {
             try
             {
-                store.Save(new PlaySession(biz, process.Id, from, to));
+                action();
             }
             catch (DbException e)
             {

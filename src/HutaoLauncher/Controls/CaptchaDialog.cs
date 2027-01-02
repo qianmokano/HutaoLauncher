@@ -105,7 +105,7 @@ public static class CaptchaDialog
         dialog.Opened += OnOpened;
         var canceled = false;
         dialog.CloseButtonClick += (_, _) => canceled = true;
-        await dialog.ShowAsync();
+        await dialog.ShowInTurnAsync();
         web.Close();
         return canceled ? null : error is null ? result : throw error;
     }

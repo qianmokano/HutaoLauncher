@@ -235,6 +235,16 @@ public sealed partial class HomePage : Page
         }
         items.Add(rename);
         items.Add(delete);
+        if (Account.Accounts.All(x => !x.HasPrevious))
+            return;
+        var restore = new MenuFlyoutSubItem { Text = "恢复上一份登录信息" };
+        foreach (var account in Account.Accounts.Where(x => x.HasPrevious))
+        {
+            var restoreItem = new MenuFlyoutItem { Text = account.DisplayName };
+            restoreItem.Click += async (_, _) => await RestorePreviousAsync(account);
+            restore.Items.Add(restoreItem);
+        }
+        items.Add(restore);
     }
 
     private async Task SwitchAsync(GameAccount account)
@@ -242,6 +252,14 @@ public sealed partial class HomePage : Page
         if (Account.IsCurrentUnsaved && !await ConfirmAsync("当前账号还没有保存", "切换后，当前登录的账号需要在游戏内重新登录。可以先取消，保存后再切换。", "仍要切换"))
             return;
         Account.Switch(account);
+    }
+
+    private async Task RestorePreviousAsync(GameAccount account)
+    {
+        if (await ConfirmAsync($"恢复 {account.DisplayName} 的上一份登录信息？",
+            "切换后进入的是别的账号，或要求重新登录时使用。会切换到这个账号，并与现在保存的一份对调，不对可以再换回来。"
+                + (Account.IsCurrentUnsaved ? "当前登录的账号还没有保存，切换后需要在游戏内重新登录。" : ""), "恢复并切换"))
+            Account.RestorePrevious(account);
     }
 
     private async Task DeleteAsync(GameAccount account)
@@ -254,7 +272,7 @@ public sealed partial class HomePage : Page
     {
         var box = new TextBox { Text = account.Name, PlaceholderText = account.Uid, MaxLength = 20 };
         var dialog = new ContentDialog { XamlRoot = XamlRoot, RequestedTheme = App.Window.Theme, Title = "重命名账号", Content = box, PrimaryButtonText = "保存", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Primary };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await dialog.ShowInTurnAsync() == ContentDialogResult.Primary)
             Account.Rename(account, box.Text);
     }
 
@@ -270,7 +288,7 @@ public sealed partial class HomePage : Page
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Close,
         };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        return await dialog.ShowInTurnAsync() == ContentDialogResult.Primary;
     }
 
     private void Code_Click(object sender, RoutedEventArgs e)

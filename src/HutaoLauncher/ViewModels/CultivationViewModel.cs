@@ -103,6 +103,9 @@ public sealed partial class CultivationViewModel(CultivationService service, Cul
     public partial string UpdatedText { get; private set; } = "";
 
     // ---- 读取和计算 ----
+    /// <summary>正在进行的操作属于切换前的账号，它的结果不会使用。</summary>
+    private bool _isBusyForOther;
+
     /// <summary>切换账号，只读取本地数据。</summary>
     public async Task SetRoleAsync(GameRole? role)
     {
@@ -110,6 +113,7 @@ public sealed partial class CultivationViewModel(CultivationService service, Cul
         {
             ClearMessage();
             _role = role;
+            _isBusyForOther = IsBusy;
             _plans = [];
             _data = null;
             Apply();
@@ -128,6 +132,14 @@ public sealed partial class CultivationViewModel(CultivationService service, Cul
             return Task.CompletedTask;
         // 可能已经过了 4 点
         Apply();
+        if (IsBusy)
+        {
+            // 等它结束后再查询现在的账号，否则会一直没有数据
+            if (_isBusyForOther)
+                RunNext(ActivateAsync);
+            return Task.CompletedTask;
+        }
+        _isBusyForOther = false;
         // 不需要联网时不执行操作，否则会清掉还没处理的提示
         if (_data is { } data && !IsOld(data))
             return CultivationService.IsCurrent(data, _plans) ? Task.CompletedTask : RunAsync(() => ComputeAsync(role, force: false));

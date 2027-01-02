@@ -4,7 +4,8 @@ using HutaoLauncher.Core.Storage;
 namespace HutaoLauncher.Core.Accounts;
 
 /// <param name="Name">用户起的名字，可能为空。</param>
-public sealed record GameAccount(string Biz, string Uid, string Name)
+/// <param name="HasPrevious">还留有上一份登录信息，可以换回。</param>
+public sealed record GameAccount(string Biz, string Uid, string Name, bool HasPrevious)
 {
     public string DisplayName => Name.Length > 0 ? $"{Name}（{Uid}）" : Uid;
 }
@@ -29,8 +30,8 @@ public sealed class GameAccounts(Database database, IGameLoginSource source)
     public List<GameAccount> Load(string biz)
     {
         using var connection = database.Open();
-        return connection.Query("SELECT biz, uid, name FROM game_account WHERE biz = $biz ORDER BY saved_ms",
-            x => new GameAccount(x.GetString(0), x.GetString(1), x.GetString(2)), ("$biz", biz));
+        return connection.Query("SELECT biz, uid, name, previous IS NOT NULL FROM game_account WHERE biz = $biz ORDER BY saved_ms",
+            x => new GameAccount(x.GetString(0), x.GetString(1), x.GetString(2), x.GetBoolean(3)), ("$biz", biz));
     }
 
     /// <summary>游戏当前登录的账号。Uid 为空表示登录过，但不知道是哪个角色；没有登录时返回 null。</summary>
@@ -53,10 +54,28 @@ public sealed class GameAccounts(Database database, IGameLoginSource source)
             throw new InvalidOperationException("游戏正在运行，请先退出游戏再切换账号。");
         var target = LoadToken(account)
             ?? throw new InvalidOperationException($"{account.DisplayName} 的登录信息无法读取，请在游戏内重新登录后再保存。");
-        // 游戏会更换登录信息，保留旧的可能要重新登录。切换到同一个角色是为了还原，不能先覆盖
-        if (ReadCurrent(account.Biz) is { Uid.Length: > 0 } current && current.Uid != account.Uid && Load(account.Biz).Any(x => x.Uid == current.Uid))
-            Save(account.Biz, current);
+        UpdateCurrent(account);
         source.Write(account.Biz, new GameLogin(target, account.Uid));
+    }
+
+    /// <summary>
+    /// 换回上一份登录信息并切换到这个账号，现在的一份留作上一份。
+    /// 在游戏里换了账号但没有进入世界时，游戏记录的仍是原来的角色，新的登录信息会保存到原来的账号上，只能由用户换回。
+    /// </summary>
+    public void RestorePrevious(GameAccount account)
+    {
+        if (IsGameRunning())
+            throw new InvalidOperationException("游戏正在运行，请先退出游戏再切换账号。");
+        var target = LoadToken(account, "previous")
+            ?? throw new InvalidOperationException($"{account.DisplayName} 没有可以恢复的登录信息，请在游戏内重新登录后再保存。");
+        UpdateCurrent(account);
+        // 先写入游戏，失败时保存的内容不变
+        source.Write(account.Biz, new GameLogin(target, account.Uid));
+        using var connection = database.Open();
+        connection.Execute("PRAGMA secure_delete = ON");
+        // SQLite 的赋值都使用更新前的值
+        connection.Execute("UPDATE game_account SET secret = previous, previous = secret WHERE biz = $biz AND uid = $uid",
+            ("$biz", account.Biz), ("$uid", account.Uid));
     }
 
     public void Rename(GameAccount account, string name)
@@ -75,6 +94,13 @@ public sealed class GameAccounts(Database database, IGameLoginSource source)
         connection.Execute("DELETE FROM game_account WHERE biz = $biz AND uid = $uid", ("$biz", account.Biz), ("$uid", account.Uid));
     }
 
+    /// <summary>切换前更新当前账号的登录信息。游戏会更换它，保留旧的可能要重新登录。切换到同一个角色是为了还原，不能先覆盖。</summary>
+    private void UpdateCurrent(GameAccount next)
+    {
+        if (ReadCurrent(next.Biz) is { Uid.Length: > 0 } current && current.Uid != next.Uid && Load(next.Biz).Any(x => x.Uid == current.Uid))
+            Save(next.Biz, current);
+    }
+
     private GameLogin? ReadCurrent(string biz)
     {
         if (source.Read(biz) is not { } login)
@@ -85,19 +111,24 @@ public sealed class GameAccounts(Database database, IGameLoginSource source)
 
     private void Save(string biz, GameLogin login)
     {
+        // 加密结果每次不同，要解密后比较。没有变化时不能覆盖上一份
+        if (LoadToken(biz, login.Uid, "secret") is { } saved && saved.AsSpan().SequenceEqual(login.Token))
+            return;
         using var connection = database.Open();
         connection.Execute("PRAGMA secure_delete = ON");
         connection.Execute("""
             INSERT INTO game_account (biz, uid, name, secret, saved_ms) VALUES ($biz, $uid, '', $secret, $now)
-            ON CONFLICT (biz, uid) DO UPDATE SET secret = excluded.secret
+            ON CONFLICT (biz, uid) DO UPDATE SET previous = secret, secret = excluded.secret
             """, ("$biz", biz), ("$uid", login.Uid), ("$secret", Protect(login.Token)), ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
     }
 
-    private byte[]? LoadToken(GameAccount account)
+    private byte[]? LoadToken(GameAccount account, string column = "secret") => LoadToken(account.Biz, account.Uid, column);
+
+    private byte[]? LoadToken(string biz, string uid, string column)
     {
         using var connection = database.Open();
-        var secret = connection.Query("SELECT secret FROM game_account WHERE biz = $biz AND uid = $uid", x => x.GetFieldValue<byte[]>(0),
-            ("$biz", account.Biz), ("$uid", account.Uid)).FirstOrDefault();
+        var secret = connection.Query($"SELECT {column} FROM game_account WHERE biz = $biz AND uid = $uid", x => x.IsDBNull(0) ? null : x.GetFieldValue<byte[]>(0),
+            ("$biz", biz), ("$uid", uid)).FirstOrDefault();
         try
         {
             return secret is null ? null : Unprotect(secret);

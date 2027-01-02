@@ -72,7 +72,7 @@ public static class GachaShareDialog
             await image.AsStreamForRead().CopyToAsync(output);
             status.Text = $"已保存到 {file.Path}";
         });
-        await dialog.ShowAsync();
+        await dialog.ShowInTurnAsync();
 
         // 完成后不关闭，可以接着保存或修改选项
         async void Run(ContentDialogButtonClickEventArgs e, Func<Task> action)

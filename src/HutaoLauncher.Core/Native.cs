@@ -34,6 +34,10 @@ internal static class Native
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern bool QueryFullProcessImageNameW(nint process, uint flags, [Out] char[] path, ref uint length);
 
+    /// <summary>开机以来的时间，不含睡眠和休眠，单位是 100 纳秒。</summary>
+    [DllImport("kernel32.dll")]
+    public static extern bool QueryUnbiasedInterruptTime(out ulong time);
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int MessageBoxW(nint owner, string text, string caption, uint type);
 

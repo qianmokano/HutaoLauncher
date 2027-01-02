@@ -92,6 +92,8 @@ You can also right-click the launcher's taskbar icon to start any client it has 
 2. On the home page, click the account button next to the client and choose "保存当前登录的账号" (save the signed-in account).
 3. Repeat for your other accounts, then switch between them from the same menu. You can only switch while the game is closed.
 
+If you change accounts in the game but don't enter the world, the launcher can't tell who the login belongs to and may save it to the previous account. If switching then opens the wrong account, choose "恢复上一份登录信息" (restore the previous login) in the same menu.
+
 A saved login stops working after you sign out in the game or change your password. Sign in again and save it again. The Bilibili server uses its own login and isn't supported.
 
 ### Play time
@@ -99,6 +101,7 @@ A saved login stops working after you sign out in the game or change your passwo
 - Turning off "记录时长" ends the current session. Turning it back on starts a new session and excludes the time in between.
 
 - While the launcher is open, it also records games started elsewhere, but doesn't load the unlock component or start BetterGI for them. Click "应用解锁和联动" (apply unlock and integrations) if you want that.
+- Time while the computer is asleep is not counted. A new record starts after it wakes up.
 - If you close the window while the game is running, the launcher keeps recording in the background and exits when the game does. Turn off "记录时长" (record play time) if you don't want it to stay in the background.
 
 ### Check-in and human verification

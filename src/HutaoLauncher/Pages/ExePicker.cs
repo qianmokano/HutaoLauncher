@@ -20,6 +20,6 @@ internal static class ExePicker
             Title = "不是正确的程序",
             Content = hint,
             CloseButtonText = "好",
-        }.ShowAsync();
+        }.ShowInTurnAsync();
     }
 }

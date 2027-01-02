@@ -133,7 +133,7 @@ public static class HoyolabLoginDialog
 
         var canceled = false;
         dialog.CloseButtonClick += (_, _) => canceled = true;
-        await dialog.ShowAsync();
+        await dialog.ShowInTurnAsync();
         closed = true;
         timer.Stop();
         web.Close();

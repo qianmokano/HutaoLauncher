@@ -41,6 +41,7 @@ jobs:
     outputs:
       proceed: ${{ steps.decide.outputs.proceed }}
       upstream: ${{ steps.prepare.outputs.upstream }}
+      base: ${{ steps.prepare.outputs.base }}
       tag: ${{ steps.prepare.outputs.tag }}
       branch: ${{ steps.prepare.outputs.branch }}
       commit: ${{ steps.prepare.outputs.commit }}
@@ -104,6 +105,7 @@ jobs:
     permissions:
       contents: write
     env:
+      BASE: ${{ needs.prepare.outputs.base }}
       TAG: ${{ needs.prepare.outputs.tag }}
       COMMIT: ${{ needs.prepare.outputs.commit }}
       BRANCH: ${{ needs.prepare.outputs.branch }}
@@ -118,6 +120,14 @@ jobs:
         with:
           name: release-${{ needs.prepare.outputs.tag }}
           path: dist
+      - name: 确认期间没有公开别的版本
+        # 否则会缺少那个版本的改动，还会取代它成为 latest。已经公开过自己时，是在重新运行后面的步骤
+        run: |
+          latest="$(gh release view --json tagName --jq .tagName)"
+          if [ "$latest" != "$BASE" ] && [ "$latest" != "$TAG" ]; then
+            echo "::error::$TAG 基于 ${BASE}，但现在最新的是 ${latest}"
+            exit 1
+          fi
       - name: 推送标签
         run: |
           if existing="$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}")"; then
@@ -202,7 +212,7 @@ jobs:
             elif gh release view "$TAG" --json tagName >/dev/null 2>&1; then
               hint="$TAG 已经公开，用户能收到更新，但没有合并回 \`main\`，请手动合并标签 ${TAG}。"
             else
-              hint="$TAG 没有公开。请在运行页面点“Re-run failed jobs”继续。"
+              hint="$TAG 没有公开。请在运行页面点“Re-run failed jobs”继续。如果期间公开了别的版本，不要重新运行，直接关闭这个 Issue，下次检查会在新版本上重新生成。"
             fi
             hint="$hint"$'\n\n关闭这个 Issue 之前，定时检查会跳过这个上游版本。'
           fi

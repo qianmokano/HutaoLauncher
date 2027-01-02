@@ -104,7 +104,7 @@ public sealed partial class UpdateViewModel : PageViewModel
         await RunAsync(async () =>
         {
             if (App.Database.UpdatePending)
-                throw new IOException("上次更新未完成，已暂停自动更新。请保留安装目录中的 .update 和数据目录中的 data.db.bak，确认数据恢复正常后再移走 data.db.bak.pending。");
+                throw new IOException("上次更新没有完成，已暂停自动更新。请重新下载并运行最新的安装程序；如果用的是压缩包，请解压覆盖到原来的文件夹。然后重新打开启动器。");
             CheckGameClosed();
             try
             {

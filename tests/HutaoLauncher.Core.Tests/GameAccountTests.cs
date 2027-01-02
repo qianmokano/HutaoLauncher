@@ -62,6 +62,44 @@ public sealed class GameAccountTests : IDisposable
     }
 
     [Fact]
+    public void Restores_login_overwritten_by_another_account()
+    {
+        _source.Value = Login("token-c", "300000003");
+        Accounts.SaveCurrent(China);
+        _source.Value = Login("token-a", "100000001");
+        Accounts.SaveCurrent(China);
+        // 没有变化时再保存，不能把上一份也换掉
+        Accounts.SaveCurrent(China);
+        var c = Accounts.Load(China)[0];
+        Assert.All(Accounts.Load(China), x => Assert.False(x.HasPrevious));
+
+        // 在游戏里登录了另一个账号，但没有进入世界，游戏记录的角色还是 a
+        _source.Value = Login("token-other", "100000001");
+        Accounts.Switch(c);
+        var a = Accounts.Load(China)[1];
+        Assert.True(a.HasPrevious);
+        Accounts.Switch(a);
+        Assert.Equal("token-other", Token);
+
+        // 没有变化时切换走，上一份仍然保留
+        Accounts.Switch(c);
+        Accounts.RestorePrevious(a);
+        Assert.Equal(("token-a", "100000001"), (Token, _source.Value!.Uid));
+        Accounts.Switch(c);
+        Accounts.Switch(a);
+        Assert.Equal("token-a", Token);
+        // 换错了可以再换回来
+        Accounts.RestorePrevious(a);
+        Assert.Equal("token-other", Token);
+
+        Assert.Throws<InvalidOperationException>(() => Accounts.RestorePrevious(c));
+        _running = true;
+        Assert.Throws<InvalidOperationException>(() => Accounts.RestorePrevious(a));
+        foreach (var file in Directory.GetFiles(_dir))
+            Assert.DoesNotContain("token-", Encoding.Latin1.GetString(File.ReadAllBytes(file)));
+    }
+
+    [Fact]
     public void Refuses_to_switch_while_game_is_running()
     {
         _source.Value = Login("a", "100000001");

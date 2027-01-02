@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# 标签移到别的提交后，只保留最新的一次
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   package:
     uses: ./.github/workflows/package.yml
@@ -31,4 +36,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
+        # 重新推送标签或重新运行时替换原来的草稿，不能留下两个同名的
+        run: |
+          draft="$(gh release list --limit 100 --json tagName,isDraft --jq ".[] | select(.tagName == \"$GITHUB_REF_NAME\") | .isDraft" | sort -u)"
+          case "$draft" in
+            '') gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --generate-notes --title "$GITHUB_REF_NAME" ;;
+            true) gh release upload "$GITHUB_REF_NAME" dist/* --clobber ;;
+            *) echo "::error::$GITHUB_REF_NAME 已经公开，不能替换"; exit 1 ;;
+          esac

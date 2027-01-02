@@ -48,7 +48,7 @@ public static class GoalDialog
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Primary,
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        if (await dialog.ShowInTurnAsync() != ContentDialogResult.Primary)
             return null;
 
         int SkillAt(int index) => index < skills.Count ? skills[index]() : 1;

@@ -75,7 +75,17 @@ public sealed partial class LedgerViewModel(MiyousheService miyoushe, LedgerStor
     public bool HasSourceNote => SourceNote.Length > 0;
 
     // ---- 读取和查询 ----
-    public Task OpenAsync() => RunAsync(async () =>
+    public Task OpenAsync()
+    {
+        if (!IsBusy)
+            return OpenAsync(deferred: false);
+        // 上次的查询还没结束，期间账号可能变化了
+        RunNext(() => OpenAsync(deferred: true));
+        return Task.CompletedTask;
+    }
+
+    /// <param name="deferred">在另一项操作之后补做，账号没有变化时不用处理，也要保留它的提示。</param>
+    private Task OpenAsync(bool deferred) => RunAsync(async () =>
     {
         var uid = Owner?.Uid;
         var owners = await Task.Run(() =>
@@ -84,6 +94,9 @@ public sealed partial class LedgerViewModel(MiyousheService miyoushe, LedgerStor
             return roles.Select(x => new RecordOwner(x.Uid, x))
                 .Concat(store.LoadUids().Where(x => roles.All(r => r.Uid != x)).Select(x => new RecordOwner(x, null))).ToList();
         });
+        if (deferred && owners.SequenceEqual(Owners))
+            return;
+        ClearMessage();
         // 先清空：替换列表会清掉下拉框的选择
         Owner = null;
         Owners = owners;
@@ -91,7 +104,7 @@ public sealed partial class LedgerViewModel(MiyousheService miyoushe, LedgerStor
         NeedsLogin = Owner is null;
         await LoadAsync();
         await SyncIfOldAsync();
-    });
+    }, keepMessage: deferred);
 
     public Task SelectAsync(RecordOwner owner) => owner == Owner ? Task.CompletedTask : RunAsync(async () =>
     {

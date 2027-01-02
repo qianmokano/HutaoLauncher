@@ -53,7 +53,7 @@ public sealed partial class NotePage : Page
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await dialog.ShowInTurnAsync() == ContentDialogResult.Primary)
             await ViewModel.LogoutAsync();
     }
 
@@ -104,7 +104,7 @@ public sealed partial class NotePage : Page
             await bitmap.SetSourceAsync(new MemoryStream(new PngByteQRCode(data).GetGraphic(8)).AsRandomAccessStream());
             image.Source = bitmap;
         });
-        var dialogClosed = dialog.ShowAsync();
+        var dialogClosed = dialog.ShowInTurnAsync();
         await ViewModel.LoginAsync(progress, closing.Token);
         dialog.Hide();
         await dialogClosed;
