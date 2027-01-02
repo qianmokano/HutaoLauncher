@@ -4,7 +4,7 @@
 
 # HutaoLauncher
 
-A Genshin Impact launcher for PC, supporting the China, Bilibili and global servers
+A Genshin Impact launcher for Windows with support for the China, Bilibili and global servers
 
 [简体中文](README.md) | English
 
@@ -12,7 +12,7 @@ A Genshin Impact launcher for PC, supporting the China, Bilibili and global serv
 [![Latest release](https://img.shields.io/github/v/release/qianmokano/HutaoLauncher?label=release)](https://github.com/qianmokano/HutaoLauncher/releases/latest)
 [![License](https://img.shields.io/github/license/qianmokano/HutaoLauncher?label=license)](LICENSE)
 
-[Download](https://github.com/qianmokano/HutaoLauncher/releases/latest) · [Installation](#installation) · [Data and privacy](#data-and-privacy) · [Contributing](#contributing)
+[Download](https://github.com/qianmokano/HutaoLauncher/releases/latest) · [Screenshots](#screenshots) · [Installation](#installation) · [First launch](#first-launch) · [Usage](#usage) · [Data and privacy](#data-and-privacy) · [Contributing](#contributing)
 
 </div>
 
@@ -22,44 +22,47 @@ A Genshin Impact launcher for PC, supporting the China, Bilibili and global serv
 > [!NOTE]
 > The launcher and its installer are only available in Simplified Chinese. This page gives the Chinese labels where you need them.
 
+## Screenshots
+
+![HutaoLauncher home page in dark mode showing wish countdowns, today's play time, resin and pity](docs/screenshots/home.png)
+
+The screenshots use a sample account and game records. See also [play time](#play-time) and [achievement progress](#achievements).
+
 ## Features
 
-- **Game launch**: finds the game through the registry entries of the official HoYoPlay launcher, or lets you pick it manually. You can set the window mode and the game window size. Launch settings are kept separately for each client.
-- **Countdowns**: the home page shows the time left for current wishes and limited-time events. Can be turned off.
-- **Livestream codes**: shows redemption codes from the version preview livestream on the home page and copies them with a click (China and Bilibili servers only). Can be turned off.
-- **Desktop shortcut**: starts a chosen client directly without showing the launcher window. You can also start one by right-clicking the taskbar icon.
-- **Account switching**: saves the login of several game accounts and switches between them on the home page (not available for the Bilibili server).
-- **FPS unlock**: removes the 60 FPS cap, adjustable while the game is running.
-- **BetterGI integration**: starts BetterGI with the game and begins recognition automatically.
-- **Play time**: records and summarizes your play time, and can import history from Starward.
-- **Wish history**: syncs your wishes (without opening the game, if you play on the China server and are signed in to Miyoushe) and tracks pity, rate-up results and your 50/50 win rate. Imports [UIGF](https://uigf.org) v2 to v4 and exports v4, and can create an image to share.
-- **Real-time notes and daily check-in**: sign in by scanning a QR code with the Miyoushe app (China server) or through the built-in HoYoLAB page (global servers), view your real-time notes, and check in manually or automatically.
-- **Battle records**: view your Spiral Abyss, Imaginarium Theater and Stygian Onslaught results and teams. Each period is saved on your PC, so you can still view it after it is gone from the official API.
-- **Characters**: view the level, constellation, talents, weapon, artifacts and stats of the characters you own.
-- **Build planner**: set goals for several characters, see the combined materials you still need, and which domains are open today. The home page shows the materials you can farm today.
-- **Traveler's Diary**: view the Primogems and Mora you earned each month and where the Primogems came from. Every month is saved on your PC, so you can still view it after it is gone from the official API.
-- **Achievements**: keeps track of your achievements by category. Imports and exports [UIAF](https://uigf.org/zh/standards/uiaf.html).
-- **Screenshots**: browse in-game screenshots, copy them or open them in their folder, or select several to copy or move to the Recycle Bin.
-- **Backup and restore**: saves your records to one file that you can restore after reinstalling Windows or moving to another PC. Restoring merges them with the records already there.
-- **Reminders**: sends a Windows notification when your resin reaches a chosen amount, all expeditions finish, your Realm Currency is full, the Parametric Transformer is ready, or a Spiral Abyss, Imaginarium Theater or Stygian Onslaught period is about to end unfinished. The launcher doesn't need to stay in the background.
-- **Theme**: dark by default. You can switch to "浅色" (light) or "跟随系统" (follow the system) in settings. The accent color is taken from the official artwork on the home page. If you turn the artwork off, the Windows accent color is used. When several backgrounds are available, switch between them with the picture button at the top right of the home page. Animated backgrounds play by default and can be turned off there.
-- **Updates**: when a new version is found, one click downloads, verifies and installs it, then restarts the launcher. If the new version fails to start, the old one is restored automatically.
-
-The home page shows today's play time, your resin, your current pity and the build materials you can farm today. It only reads local data and doesn't go online. The artwork and news come from the official launcher's API, the countdowns from official announcements and the livestream codes from official Miyoushe pages. None of them needs a login.
+| Task | Where to go |
+|---|---|
+| Start the game | Select a client on "启动" (home) and [switch game accounts](#switching-game-accounts) on the China or global servers. You can also launch directly from a [desktop shortcut](#desktop-shortcut) or the taskbar menu. |
+| Set launch options | Use "启动设置" (launch settings) for [FPS unlock and BetterGI](#fps-unlock-and-bettergi) and play time recording. Open "设置" (settings) for window mode, window size and extra launch arguments. |
+| Check today's progress | The [home page](#home-page-and-theme) shows play time, resin, pity, materials you can farm today, official news, event countdowns and [livestream codes](#livestream-codes). |
+| Manage daily tasks | Open "便笺" (notes) to check resin and expeditions, [check in manually or automatically](#check-in-and-human-verification) and set [Windows reminders](#reminders). |
+| Plan character builds | Review [characters](#characters), including levels, constellations, talents, equipment and stats. Set [build goals](#build-planner) for several characters to see the combined materials you still need. |
+| Track wishes and achievements | [Sync wish history](#wish-history) under "抽卡" (wishes) to track pity, rate-up results and 50/50 wins, or create a share image. Track [achievements](#achievements) by category under "成就". |
+| Keep your records | Review [battle records](#battle-records), [Traveler's Diary](#travelers-diary) and [play time](#play-time), enable [automatic archiving](#automatic-archiving) or [move your data to a new PC](#backup-and-restore). |
+| Organize screenshots | Open "截图" (screenshots) to browse screenshots, open their folder or select several to copy or move to the Recycle Bin. |
 
 ## Installation
 
-Requires 64-bit Windows 10 version 2004 or later.
+Requires **64-bit Windows 10 version 2004 or later**. Use the official launcher to install or update Genshin Impact. HutaoLauncher only [updates itself](#after-a-game-update).
 
-1. Download `HutaoLauncher-<version>-Setup.exe` from the [releases page](https://github.com/qianmokano/HutaoLauncher/releases/latest).
-2. Run the installer. It has no code signing certificate, so Windows may show "Windows protected your PC". Click "More info", then "Run anyway".
-3. Choose where to install. The default is `D:\HutaoLauncher`, or `C:\Program Files\HutaoLauncher` if there is no D drive. You can also choose another local NTFS drive.
+1. Close the game and download `HutaoLauncher-<version>-Setup.exe` from the [releases page](https://github.com/qianmokano/HutaoLauncher/releases/latest).
+2. Run the installer. It has no code signing certificate, so Windows may show "Windows protected your PC". Confirm that the file came from this project's releases page before deciding whether to proceed under "More info".
+3. Choose an installation folder. The installer prefers `D:\HutaoLauncher` and falls back to `Program Files\HutaoLauncher` on the system drive if D is unsuitable. Choose a local NTFS drive with at least 800 MB free.
 
-If the launcher is already installed, the installer keeps its current location. Choosing a different one removes the program from the old location and leaves your settings and data unchanged.
+When reinstalling, the installer closes the launcher and keeps the current location by default. If you choose a different empty folder, it removes the old copy after a successful installation. Your settings and data stay in place. The launcher cannot open during installation, removal or updates.
 
 ### Using the zip package
 
-You can also download and extract `HutaoLauncher-<version>-win-x64.zip`. Put the whole folder somewhere standard users can't write to, such as `C:\Program Files\HutaoLauncher`, and not in Downloads or on the desktop. [Security notes](#security-notes) explains why.
+You can also extract the entire `HutaoLauncher-<version>-win-x64.zip` archive and run `HutaoLauncher.exe`. Use a folder that standard users cannot write to, such as `C:\Program Files\HutaoLauncher`. Avoid Downloads and the desktop for the reasons in [Security notes](#security-notes).
+
+### First launch
+
+1. Open HutaoLauncher and read the risk notice. The launcher checks the registry entries created by the official launchers, including HoYoPlay. If it finds multiple clients, choose one at the top right of "启动" (home).
+2. If it finds none, click "选择游戏程序" (choose game executable). Select `YuanShen.exe` for China or Bilibili, or `GenshinImpact.exe` for global servers. HutaoLauncher identifies Bilibili from `config.ini` in the game folder. To correct a selection, use "启动设置 → 游戏程序 → 更换" (launch settings → game executable → change).
+3. Open "启动设置" (launch settings) to the right of "启动游戏" (start game). **FPS unlock is on by default with a target of 120 FPS.** Turn off "解锁帧率" before starting if you don't want to use it. You can also toggle BetterGI and play time recording here.
+4. Click "启动游戏". Signing in to Miyoushe or HoYoLAB is optional for launching the game. To view notes, battle records or characters, open "便笺" (notes) and choose "扫码登录米游社" (scan with the Miyoushe app for China) or "登录 HoYoLAB" (sign in to HoYoLAB for global servers).
+
+Each client remembers its window mode, window size, extra arguments, background power saving, FPS settings and BetterGI toggle. The first time you switch to a new client, it inherits the current settings.
 
 ### Uninstalling
 
@@ -74,6 +77,18 @@ The launcher runs as administrator. If ordinary programs can modify it, or the p
 - **Known limitation**: the paths of these two programs come from the current user's settings and registry. Malware running under your account could still change them, and the launcher can't fully prevent this.
 
 ## Usage
+
+### FPS unlock and BetterGI
+
+- In "启动设置" (launch settings), you can remove the game's 60 FPS cap and adjust the target frame rate while playing.
+- With BetterGI integration enabled, BetterGI starts with the game and begins recognition automatically. If the launcher can't find it, open "设置 → BetterGI 位置" (settings → BetterGI location) and click "浏览" (browse) to select the executable.
+
+### Home page and theme
+
+- Click today's play time, Original Resin or Character Event Wish pity at the bottom to open "时长" (play time), "便笺" (notes) or "抽卡" (wishes). These figures come from local records. Resin is estimated from the most recently fetched notes, and pity updates when you [sync wish history](#wish-history).
+- Open "今天可以刷" (farm today) to see available domains and missing materials. Click an account to open its [build planner](#build-planner).
+- When multiple backgrounds or an animated one are available, use "切换背景" (switch background) at the top right to choose artwork or turn off "播放动态背景" (play animated backgrounds). In "设置 → 外观" (settings → appearance), switch from the default dark theme to "浅色" (light) or "跟随系统" (follow the system).
+- Official artwork and news, wish and event countdowns, and livestream codes use the network without requiring a login. You can turn each group off in "设置 → 启动页" (settings → home page). The accent color comes from the artwork and switches to the Windows accent color when artwork and news are off.
 
 ### Desktop shortcut
 
@@ -98,8 +113,10 @@ A saved login stops working after you sign out in the game or change your passwo
 
 ### Play time
 
-- Turning off "记录时长" ends the current session. Turning it back on starts a new session and excludes the time in between.
+![Play time summary with a 15-day bar chart and a heatmap of daily play time over the past year](docs/screenshots/play-time.png)
 
+- Use "时长 → 更多 → 从 Starward 导入" (play time → more → import from Starward) to import your history. Starward counts Bilibili play time as China server time, and imported records keep that classification.
+- Turning off "记录时长" (record play time) ends the current session. Turning it back on starts a new session and excludes the time in between.
 - While the launcher is open, it also records games started elsewhere, but doesn't load the unlock component or start BetterGI for them. Click "应用解锁和联动" (apply unlock and integrations) if you want that.
 - Time while the computer is asleep is not counted. A new record starts after it wakes up. If the launcher was closed during the sleep, recording starts from the last wake-up.
 - If you close the window while the game is running, the launcher keeps recording in the background and exits when the game does. Turn off "记录时长" (record play time) if you don't want it to stay in the background.
@@ -113,13 +130,14 @@ A saved login stops working after you sign out in the game or change your passwo
 
 ### Wish history
 
-- Once a China server character is signed in to Miyoushe on the "便笺" (notes) page, "更新记录" (update records) syncs directly from the official API without opening the game. For other accounts, open the wish history in the game first.
-- "每天自动更新" (update daily) in the "更多" (more) menu updates signed-in characters once a day while the launcher is running. It is off by default. This uses an unofficial API. If it stops working, choose "从游戏缓存更新" (update from game cache) instead.
-- "生成分享图" (create share image) in the same menu makes the image on your PC only, and can hide part of your UID.
+- Click "更新记录" (update records) on the "抽卡" (wishes) page. China server characters signed in to Miyoushe on the "便笺" (notes) page can sync without opening the game. For other accounts, open the wish history in the game first.
+- Sync regularly because the official API only covers recent wishes. If entries are missing, use "更多 → 全部更新" (more → full update) to fetch all records still available.
+- "更多 → 每天自动更新" (more → update daily) is off by default. When enabled, it syncs characters signed in to Miyoushe once a day while the launcher is running. This uses an unofficial API. If it stops working, choose "从游戏缓存更新" (update from game cache).
+- In "更多" (more), you can import [UIGF](https://uigf.org) v2 through v4 files, export v4 files or generate a share image on your PC. You can hide part of your UID in the image.
 
 ### Battle records
 
-- After signing in, open the "战绩" (records) page. The official API only covers the most recent periods, so open the page at least once per period, or turn on [automatic archiving](#automatic-archiving), to keep a complete history.
+- After signing in, open "战绩" (records) to see your Spiral Abyss, Imaginarium Theater and Stygian Onslaught results and teams. The official API only covers the most recent periods, so open the page at least once per period or turn on [automatic archiving](#automatic-archiving) to keep a complete history.
 - Opening the page fetches records at most once an hour per character. They are not fetched in the background unless automatic archiving or the battle reminder is on.
 - Saved records are kept after you sign out.
 
@@ -134,7 +152,7 @@ A saved login stops working after you sign out in the game or change your passwo
 - Pick a character on the "角色" (characters) page, click "加入养成" (add to planner) and set your goals, then open the "养成" (planner) tab to see what you still need. Only the goals are saved, so the amounts go down after you level up in the game and refresh.
 - Materials are computed by the official enhancement calculator, which needs permission to read your game data. The launcher tells you if it is off, and only changes this account setting when you click "开启同步" (enable sync).
 - Data is only fetched when you open the planner, change a goal or refresh manually. Levels are read automatically at most once an hour.
-- When a goal still needs materials from a domain that is open today, the home page shows them under "今天可以刷" (farm today). It updates at 4:00 server time, and clicking it opens the planner. It only covers accounts on the selected client, and the amounts are from the last time the planner fetched them, so refresh the planner after farming.
+- "今天可以刷" (farm today) lists missing materials from domains open today for accounts on the selected client. The schedule updates at 04:00 server time. Quantities come from the last time the planner fetched them, so refresh the planner after farming.
 - If the official API doesn't return your inventory, only the total amounts are shown. When a weapon is exactly level 20, 40, 50, 60, 70 or 80, the calculator can't tell whether it is already ascended, so one ascension may be counted twice.
 - After you switch weapons, the old weapon goal is no longer counted and needs to be set again.
 - Goals are kept after you sign out. The fetched levels and materials are deleted.
@@ -153,7 +171,9 @@ A saved login stops working after you sign out in the game or change your passwo
 
 ### Achievements
 
-- There is no official API for achievements, and the launcher doesn't read them from the game. Tick them yourself, or import a UIAF file exported by another tool.
+![Achievement progress by category on the left, with requirements, rewards and completion dates on the right](docs/screenshots/achievements.png)
+
+- There is no official API for achievements, and the launcher doesn't read them from the game. Tick them yourself or use [UIAF](https://uigf.org/zh/standards/uiaf.html) files to import and export them.
 - UIAF files don't contain a UID, so they are saved to the account selected on the page. Importing never marks a completed achievement as incomplete.
 - For achievements with several stages, ticking a later stage also ticks the earlier ones.
 - The achievement list is updated with the launcher. Newer achievements that aren't in the list yet are still saved, and appear after you update.
@@ -164,13 +184,18 @@ A saved login stops working after you sign out in the game or change your passwo
 
 ### Backup and restore
 
-- Use "备份数据" (back up data) and "恢复数据" (restore data) in settings. A backup contains your play time, wish history, battle records, Traveler's Diary, achievements and build goals. It doesn't contain logins or launcher settings, so you need to sign in and set up the launcher again on a new PC.
-- Restoring merges the backup with the records on your PC and never clears them. You can restore the same backup more than once. The newer version of a battle record or diary month is kept, completed achievements never become incomplete, and existing build goals don't change.
+In "设置 → 存档" (settings → archives), click "备份" (back up) to save play time, wish history, battle records, Traveler's Diary, achievements and build goals to a single `.hutaobackup` file. On the new PC, click "选择备份" (choose backup), check the date and record counts, then click "恢复" (restore). Logins and launcher settings are excluded.
+
+- Restoring merges records with those on your PC. You can restore the same backup more than once. For the same battle period, the launcher favors more complete details. If both copies cover the same details, it keeps the newer one.
+- A diary month is replaced only if the backup entry is newer and neither Primogem nor Mora income is lower than in the local entry.
+- Completed achievements stay complete, and existing build goals stay unchanged.
 - Achievements you unticked and build goals you deleted after making the backup come back when you restore it.
 - Newer launcher versions can restore backups from older ones, but not the other way around.
 - Backup files aren't encrypted and contain your UID and game records, so don't share them publicly.
 
 ### Reminders
+
+Open "便笺 → 提醒" (notes → reminders) to schedule Windows notifications for a resin threshold, completed expeditions, full Realm Currency, Parametric Transformer cooldown or unfinished battle periods. Once scheduled, notifications work even when the launcher is closed.
 
 - With any reminder other than the battle one on, the launcher fetches your real-time notes each time the game exits and reschedules notifications from the latest data. If you have played on another device, opening the "便笺" (notes) page also updates them.
 - You may not get a notification if the PC is off or asleep when it is due.
@@ -181,6 +206,8 @@ A saved login stops working after you sign out in the game or change your passwo
 ### After a game update
 
 The launcher tells you when your game is newer than the version the FPS unlock component supports. You can still start the game with FPS unlock turned off, then turn it back on once a launcher update adds support.
+
+To update HutaoLauncher, open "设置 → 关于" (settings → about) and click "检查更新" (check for updates). If an update is available, click "更新并重启" (update and restart) to download, verify and install it. The launcher attempts to restore the previous version if the new one fails to start. If the button reads "打开下载页" (open download page), download the new version from the releases page and [install it manually](#installation).
 
 ## Data and privacy
 
